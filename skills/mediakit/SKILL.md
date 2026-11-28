@@ -260,7 +260,8 @@ lines, never below the readability floor (~31px at 1920 high); a cue
 that still overflows burns at the floor and reports `fit.fits=false`,
 so split that cue instead of shrinking further. Pass `--platform
 tiktok` (or reels/shorts/youtube/...) and the default margin becomes
-that platform's own bottom UI depth (tiktok 520px at 1920 high) with
+that platform's own bottom UI depth plus a 2% inset inside the safe
+zone (tiktok 558px at 1920 high) with
 the fit width narrowed to its text-safe rect — explicit `--margin-v`
 still wins. `.ass` files carry their own styles, so `--max-lines` and
 `--platform` are ignored there (reported in `fit_note`). Style with

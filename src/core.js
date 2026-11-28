@@ -4421,10 +4421,15 @@ function canvasWordMeasurer() {
 }
 
 // Default margin_v for a platform: the platform's bottom UI depth
-// (frame bottom minus safe-zone bottom edge), scaled to this frame.
+// (frame bottom minus safe-zone bottom edge), scaled to this frame,
+// PLUS an inset so the caption's bottom edge sits INSIDE the safe
+// zone instead of exactly on its edge — the old value put it on the
+// boundary (tiktok 520px at 1920 high → bottom edge at y=1400 =
+// y1, measured lượt 201). Inset is 2% of the frame height, min 12px.
 function platformCaptionMargin(platform, vh) {
   const spec = PLATFORMS[platform];
-  return Math.round((spec.height - spec.safeZone.y1) * vh / spec.height);
+  return Math.round((spec.height - spec.safeZone.y1) * vh / spec.height)
+    + Math.max(12, Math.round(vh * 0.02));
 }
 
 // Fit width budget: the platform's text-safe rect when a platform is
@@ -4520,9 +4525,9 @@ export async function burnCaptions({ input, output, captions = null, wordsFile =
   // of platform overlays at any size: ~60px type on 1080x1920, sitting
   // ~500px above the bottom edge (TikTok/Shorts cover the bottom ~480px
   // with their own UI). Explicit values always win. With --platform the
-  // margin default is that platform's own bottom UI depth instead of
-  // the 26% rule (e.g. tiktok 520px at 1920 high, youtube 100px at
-  // 1080 high). Applies to .srt/.vtt; .ass files carry their own styles.
+  // margin default is that platform's own bottom UI depth + a 2%
+  // inset inside the safe zone (e.g. tiktok 558px at 1920 high,
+  // youtube 122px at 1080 high). Applies to .srt/.vtt; .ass files carry their own styles.
   const requestedSize = fontSize === null ? Math.round(vh * 0.031) : num(fontSize, "font_size", { min: 8, max: 200, integer: true });
   const margin = marginV === null
     ? (platform !== null ? platformCaptionMargin(platform, vh) : Math.round(vh * 0.26))
@@ -22717,6 +22722,40 @@ function planAssembleVideo(shots, fps) {
 // — those need libass, which assemble does not use for layers.
 const ASSEMBLE_TEXT_POSITIONS = ["top", "center", "bottom"];
 const ASSEMBLE_MAX_TEXT_LAYERS = 4;
+
+// Safe-zone clamp for assemble text layers (lượt 202 — dogfood lượt
+// 201: a "top" title rendered at y=h*0.08 = 154px on a 1920-high
+// frame, ABOVE TikTok's safe-zone top edge (200px); a "bottom" layer
+// ends at 0.92H, far below the zone bottom 1400px). `zone` is
+// fractions {top, bottom} (see reviewSafeZoneFractions). The render
+// clamps with drawtext max/min expressions, so the real text_h —
+// not a JS estimate of it — decides the edge. Center needs no clamp:
+// every platform zone contains the frame center. Returns the
+// drawtext y expression plus, for diagnose/plan, the requested and
+// clamped band edges in px at `frameHeight`.
+export function textLayerSafeZoneY(position, { frameHeight, zone }) {
+  const H = frameHeight;
+  const zTop = Math.round(zone.top * H);
+  const zBottom = Math.round((1 - zone.bottom) * H);
+  if (position === "top") {
+    const requested = Math.round(0.08 * H);
+    return {
+      y: `max(h*0.08\\,${zTop})`,
+      moved: requested < zTop,
+      requested_y_px: requested, clamped_y_px: Math.max(requested, zTop),
+    };
+  }
+  if (position === "bottom") {
+    const requestedBottom = Math.round(0.92 * H);
+    return {
+      y: `min(h-text_h-h*0.08\\,${zBottom}-text_h)`,
+      moved: requestedBottom > zBottom,
+      requested_bottom_px: requestedBottom, clamped_bottom_px: Math.min(requestedBottom, zBottom),
+    };
+  }
+  return { y: "(h-text_h)/2", moved: false, requested_y_px: null, clamped_y_px: null };
+}
+
 function parseAssembleTextLayers(raw, label, id, duration, width, height, brandDefaults = null) {
   if (raw === undefined || raw === null) return [];
   const list = Array.isArray(raw) ? raw : [raw];
@@ -22986,6 +23025,21 @@ async function validateAssembleManifest(doc, manifestAbs) {
     }
   }
   const styleValues = await assembleStyleValues(style);
+  // Delivery platform (optional, lượt 202): one id picks the safe
+  // zone the whole film is laid out for — text layers clamp into
+  // it at render, and the burned captions sit inside it too.
+  // Unknown ids fail validate (a typo must never silently lay the
+  // film out for the wrong UI). Without a platform the film keeps
+  // the legacy positions (top h*0.08, bottom 0.92H).
+  let platform = null;
+  let safeZone = null;
+  if (doc.platform !== undefined && doc.platform !== null) {
+    platform = String(doc.platform).toLowerCase();
+    if (!PLATFORMS[platform]) {
+      throw new MediaKitError(`assemble platform must be one of ${Object.keys(PLATFORMS).join(", ")}, got: ${doc.platform}`, "INVALID_ARG");
+    }
+    safeZone = reviewSafeZoneFractions({ platform });
+  }
   if (!doc.voice || typeof doc.voice !== "object" || Array.isArray(doc.voice)) {
     throw new MediaKitError("assemble manifest needs a voice {path, lead?, tail?} — the voice is the master clock", "INVALID_ARG");
   }
@@ -23374,9 +23428,10 @@ async function validateAssembleManifest(doc, manifestAbs) {
     width, height, fps,
     preset: preset ? preset.id : null,
     brand: brandResolved,
+    platform: platform ?? null,
   })).digest("hex");
   return {
-    manifest: manifestAbs, manifestDir, title, width, height, fps, style, styleValues,
+    manifest: manifestAbs, manifestDir, title, width, height, fps, style, styleValues, platform, safeZone,
     preset: preset ? preset.id : null, preset_applied: presetApplied, preset_overrides: presetOverrides,
     brand: brand ? brand.id : null, brand_applied: brandApplied, brand_overrides: brandOverrides,
     voice: { path: voicePath, lead, tail, duration_seconds: voiceDuration },
@@ -23930,6 +23985,14 @@ async function applyAssembleTextLayers(plan, shot, opts, inPath, onTextProgress 
   const { fps, crf, preset } = opts;
   const scale = opts.width / plan.width;
   const handleInSec = (shot.handleInFrames ?? 0) / fps;
+  // Safe-zone clamp (lượt 202): with a platform, the legacy y
+  // (h*0.08 from the top / bottom) can land in the platform UI
+  // zone — clamp with drawtext max/min so the real text_h decides,
+  // and narrow the wrap budget to the zone width so a centered line
+  // cannot spill past the side rails either. Without a platform
+  // the legacy positions and full-width wrap stay untouched.
+  const zone = plan.safeZone ?? null;
+  const wrapWidth = zone ? Math.round((1 - zone.left - zone.right) * opts.width) : opts.width;
   const tmpFiles = [];
   try {
     const jobs = [];
@@ -23937,14 +24000,16 @@ async function applyAssembleTextLayers(plan, shot, opts, inPath, onTextProgress 
       const tmpFile = path.join(path.dirname(inPath), `.assemble-text-${process.pid}-${i}.txt`);
       tmpFiles.push(tmpFile);
       const size = Math.max(8, Math.round(layer.size * scale));
-      const maxChars = Math.max(8, Math.floor(opts.width / (size * ASSEMBLE_TEXT_EM_PER_CHAR)));
+      const maxChars = Math.max(8, Math.floor(wrapWidth / (size * ASSEMBLE_TEXT_EM_PER_CHAR)));
       await writeFile(tmpFile, wrapTitleLines(layer.text, maxChars).join("\n"), "utf8");
       jobs.push({ layer, tmpFile, size });
     }
     const vf = jobs.map(({ layer, tmpFile, size }) => {
       const esc = tmpFile.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
-      const y = layer.position === "top" ? "h*0.08"
-        : layer.position === "center" ? "(h-text_h)/2" : "h-text_h-h*0.08";
+      const y = zone
+        ? textLayerSafeZoneY(layer.position, { frameHeight: opts.height, zone }).y
+        : layer.position === "top" ? "h*0.08"
+          : layer.position === "center" ? "(h-text_h)/2" : "h-text_h-h*0.08";
       const segStart = +(handleInSec + layer.start_seconds).toFixed(4);
       const segEnd = +(handleInSec + layer.end_seconds).toFixed(4);
       const box = layer.box ? `:box=1:boxcolor=black@0.6:boxborderw=${Math.round(size * 0.25)}` : "";
@@ -24147,6 +24212,12 @@ function assembleShotCacheKey(plan, shot, opts) {
     transition: shot.transition ? { type: shot.transition.type, frames: shot.transition.frames } : null,
     zoom: shot.zoom ?? null,
     text: shot.textLayers ?? null,
+    // Safe zone (lượt 202): the platform decides the text-layer y
+    // (and the wrap width), so a platform change must miss the
+    // cache — without this, a tiktok film reuses the legacy
+    // segment and the title stays at h*0.08 (measured: cache hit
+    // 1, both previews byte-identical in the title band).
+    safeZone: plan.safeZone ?? null,
     params: shot.params ?? null,
     width: opts.width, height: opts.height, fps: opts.fps, crf: opts.crf, preset: opts.preset,
   })).digest("hex");
@@ -24816,6 +24887,8 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     height: plan.height,
     fps: plan.fps,
     style: plan.style,
+    platform: plan.platform,
+    safe_zone: plan.safeZone,
     preset: plan.preset,
     preset_applied: plan.preset_applied,
     preset_overrides: plan.preset_overrides,
@@ -25215,12 +25288,23 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       // preview put 6 lines across y=0-540, R mean 42.9 in the
       // 300-450 band that must stay dark). A null stays null, so
       // burnCaptions' own height-relative defaults still apply.
+      // With a platform, the margin is also floored at the
+      // platform's own bottom UI depth + inset (lượt 202): the
+      // house style margin (500px) put the caption bottom 20px
+      // past TikTok's zone edge (y1=1400) — a style default must
+      // never push captions into the platform UI. A larger style
+      // margin still wins (max, never min).
       const burnScale = opts.height / plan.height;
+      let burnMarginV = bv.margin_v == null ? null : Math.max(0, Math.round(bv.margin_v * burnScale));
+      if (plan.platform) {
+        burnMarginV = Math.max(burnMarginV ?? 0, platformCaptionMargin(plan.platform, opts.height));
+      }
       await burnCaptions({
         input: muxedPath, output: finalPath, captions: plan.captions.path,
         fontSize: bv.font_size == null ? null : Math.max(8, Math.round(bv.font_size * burnScale)),
-        marginV: bv.margin_v == null ? null : Math.max(0, Math.round(bv.margin_v * burnScale)),
+        marginV: burnMarginV,
         style: bv.style ?? "background",
+        platform: plan.platform ?? null,
         onProgress: (p) => emitProgress("captions", p.fraction, p?.speed != null ? `captions · ${p.speed}x` : "captions"),
         timeoutMs: timeouts.captions_ms,
       });
@@ -27388,6 +27472,21 @@ export async function diagnoseFilm({ manifestPath, styleFile = null, stamp = fal
       for (const [j, layer] of (s.textLayers ?? []).entries()) {
         if (layer.lines.length > 4) textIssues.push(`shot ${s.id} text[${j}] wraps to ${layer.lines.length} lines — shorten the copy or shrink the size`);
         if (layer.position === "bottom" && plan.captions) textIssues.push(`shot ${s.id} text[${j}] sits at the bottom, in the burned-caption band — move it to top or center`);
+        // Safe zone (lượt 202): with a platform, the legacy top/bottom
+        // positions can land in the platform UI zone — the render
+        // clamps them inside, so the director hears about the move
+        // here, with the numbers, instead of discovering it on the
+        // frame. Center is inside every platform zone, so it never
+        // moves. Without a platform there is nothing to clamp
+        // against, and the legacy positions stand.
+        if (plan.platform && plan.safeZone) {
+          const z = textLayerSafeZoneY(layer.position, { frameHeight: plan.height, zone: plan.safeZone });
+          if (z.moved && layer.position === "top") {
+            textIssues.push(`shot ${s.id} text[${j}] "top" starts at ${z.requested_y_px}px, above the ${plan.platform} safe-zone top (${z.clamped_y_px}px) — render clamps it inside; move the copy or drop the platform to keep the legacy spot`);
+          } else if (z.moved && layer.position === "bottom") {
+            textIssues.push(`shot ${s.id} text[${j}] "bottom" ends at ${z.requested_bottom_px}px, below the ${plan.platform} safe-zone bottom (${z.clamped_bottom_px}px) — render clamps it inside; move the copy or drop the platform to keep the legacy spot`);
+          }
+        }
         if (s.template === "bounce" && layer.position === "top") {
           const apex = s.params?.apex ?? 0.12;
           const radius = s.params?.radius ?? 0.08;
@@ -27402,7 +27501,9 @@ export async function diagnoseFilm({ manifestPath, styleFile = null, stamp = fal
     if (textIssues.length) {
       for (const msg of textIssues) add("text_layer", "warn", msg);
     } else if (plan.shots.some((s) => (s.textLayers ?? []).length)) {
-      add("text_layer", "pass", "text layers fit: no tall blocks, none in the caption band");
+      add("text_layer", "pass", plan.platform
+        ? `text layers fit: no tall blocks, none in the caption band, all inside the ${plan.platform} safe zone`
+        : "text layers fit: no tall blocks, none in the caption band");
     }
 
     // Template fit (mcp-video-editor's effects catalog, lượt 162):

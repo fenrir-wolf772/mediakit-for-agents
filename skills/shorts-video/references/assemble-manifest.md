@@ -118,6 +118,20 @@ pictures — pictures fit the voice:
   the aspect ratio is never silently defaulted.
 - `style` is optional; when given it must be one of the locked ids
   in `styles.json` and it sets the caption burn values.
+- `platform` is optional: one of `tiktok`, `reels`, `shorts`,
+  `youtube`, `instagram-feed`, `instagram-story`, `linkedin` — the
+  delivery platform the film is laid out for. With a platform, text
+  layers clamp into that platform's safe zone at render (a `top`
+  title moves down to the zone top, a `bottom` layer up to the zone
+  bottom; `center` never moves) and the wrap budget narrows to the
+  zone width; the burned captions sit inside the zone too (the
+  caption margin is floored at the platform's bottom UI depth + a
+  2% inset, so a house style margin can never push them into the
+  platform UI). `diagnose` warns about any layer the render will
+  move, with the pixel numbers. Without a platform the film keeps
+  the legacy positions (`top` at 0.08H, `bottom` ending at 0.92H).
+  Unknown platform ids fail validation. The platform is part of
+  the shot segment cache key, so changing it rebuilds the shots.
 - `brand` is optional: one of `amber-teal`, `warm-story`,
   `minimal-line` — the full table lives in
   `skills/shorts-video/brands.json`, or your own ids from a
@@ -228,7 +242,10 @@ pictures — pictures fit the voice:
     `color` is a 6-digit hex (default white); `box` draws the
     black@0.6 box behind the text (default on); `start`/`end` are
     seconds inside the nominal shot (default the whole shot) and
-    are validated against the shot duration. Layers render in a
+    are validated against the shot duration. With a film-level
+    `platform`, `top`/`bottom` clamp into that platform's safe zone
+    at render (see `platform` above); without one, `top` sits at
+    0.08H and `bottom` ends at 0.92H. Layers render in a
     second pass over the built segment, so they work on every shot
     kind (image / video / color / canvas_scene) and are part of
     the segment cache key — changing only the text rebuilds just

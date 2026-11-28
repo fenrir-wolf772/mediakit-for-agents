@@ -15,7 +15,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, buildZoomChains, chunkCaptions, clearProbeCache, commitEditSession, compactManifestOps, compareDeterminismRuns, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, suggestSeamFix, summarizeProject, trackBeatsDP, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, buildZoomChains, chunkCaptions, clearProbeCache, commitEditSession, compactManifestOps, compareDeterminismRuns, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -1900,7 +1900,8 @@ const rotMetaManifestStep = rotMetaManifestJson.steps?.[0]?.result;
 checkOk(rotMetaManifestJson.steps_run === 1 && rotMetaManifestJson.steps.every((s) => s.status === "ok") && rotMetaManifestStep?.method === "metadata-only" && rotMetaManifestStep?.video_identical === true && rotMetaManifestStep?.output_rotation === 90 && rotMetaManifestStep?.dimensions === "360x640" && rotMetaManifestJson.final.dimensions === "640x360", "manifest rotate metadata_only step runs as a stream copy (method metadata-only, frames identical, rotation 90, display 360x640; final.dimensions is the stored 640x360, not display)", JSON.stringify({ step: rotMetaManifestStep, final: rotMetaManifestJson.final }));
 // Manifest: a burn_captions step carries max_lines + platform through
 // (the narrower tiktok safe-rect budget 952px shrinks one px further
-// than the plain 972px budget: 45px, not 46px; margin is tiktok's 520).
+// than the plain 972px budget: 45px, not 46px; margin is tiktok's
+// 520px UI depth + 38px inset = 558).
 await rm(path.join(root, "outputs/mcp-manifest-burn-fit.mp4"), { force: true });
 await rm(path.join(root, "outputs/.mediakit-manifest-cache"), { recursive: true, force: true });
 const burnFitManifestRes = await client.callTool({
@@ -1909,7 +1910,7 @@ const burnFitManifestRes = await client.callTool({
 });
 const burnFitManifestJson = JSON.parse(burnFitManifestRes.content[0].text);
 const burnFitStep = burnFitManifestJson.steps?.[0]?.result;
-checkOk(burnFitManifestJson.steps_run === 1 && burnFitStep?.font_size === 45 && burnFitStep?.margin_v === 520 && burnFitStep?.fit?.width_px === 952, "manifest burn_captions passes max_lines + platform through (font 45, margin 520, budget 952)", JSON.stringify(burnFitStep?.fit));
+checkOk(burnFitManifestJson.steps_run === 1 && burnFitStep?.font_size === 45 && burnFitStep?.margin_v === 558 && burnFitStep?.fit?.width_px === 952, "manifest burn_captions passes max_lines + platform through (font 45, margin 558, budget 952)", JSON.stringify(burnFitStep?.fit));
 // Manifest: a compress target-size step carries the quality proof
 // through in its step result.
 await rm(path.join(root, "outputs/mcp-manifest-compress-proof.mp4"), { force: true });
@@ -7833,9 +7834,10 @@ const capsShortJson = JSON.parse(capsShortRes.content[0].text);
 checkOk(capsShortJson.font_size === 60 && capsShortJson.fit?.shrunk === 0 && capsShortJson.fit?.fits === true, "burn_captions short cue keeps 60px with max_lines=2", JSON.stringify(capsShortJson.fit));
 
 // burn_captions --platform: the default margin becomes the
-// platform's own bottom UI depth — tiktok 520px at 1920 high,
-// youtube 100px of 1080 scaled to 67px at 720 high. An explicit
-// margin_v wins over the platform.
+// platform's own bottom UI depth + a 2% inset inside the safe zone
+// — tiktok 520+38=558px at 1920 high, youtube 100px of 1080 scaled
+// to 67px + 14px inset = 81px at 720 high. An explicit margin_v
+// wins over the platform.
 const capsTtRes = await client.callTool({
   name: "burn_captions",
   arguments: {
@@ -7846,7 +7848,7 @@ const capsTtRes = await client.callTool({
   },
 });
 const capsTtJson = JSON.parse(capsTtRes.content[0].text);
-checkOk(capsTtJson.margin_v === 520, "burn_captions platform=tiktok margin is 520px at 1920 high", `got ${capsTtJson.margin_v}`);
+checkOk(capsTtJson.margin_v === 558, "burn_captions platform=tiktok margin is 558px at 1920 high (520 depth + 38 inset)", `got ${capsTtJson.margin_v}`);
 checkOk(capsTtJson.platform === "tiktok", "burn_captions echoes its platform", `got ${capsTtJson.platform}`);
 const capsYtRes = await client.callTool({
   name: "burn_captions",
@@ -7858,7 +7860,7 @@ const capsYtRes = await client.callTool({
   },
 });
 const capsYtJson = JSON.parse(capsYtRes.content[0].text);
-checkOk(capsYtJson.margin_v === 67, "burn_captions platform=youtube margin is 67px at 720 high", `got ${capsYtJson.margin_v}`);
+checkOk(capsYtJson.margin_v === 81, "burn_captions platform=youtube margin is 81px at 720 high (67 depth + 14 inset)", `got ${capsYtJson.margin_v}`);
 const capsTtMRes = await client.callTool({
   name: "burn_captions",
   arguments: {
@@ -12297,6 +12299,81 @@ const diagTextRes = await client.callTool({ name: "diagnose", arguments: { manif
 const diagTextJson = JSON.parse(diagTextRes.content[0].text);
 checkOk(diagTextJson.checks?.some((c) => c.id === "text_layer" && c.severity === "warn" && /caption band/.test(c.message)), "diagnose warns on a bottom text layer sitting in the burned-caption band", JSON.stringify(diagTextJson.checks?.filter((c) => c.id === "text_layer")));
 checkOk(diagTextJson.verdict === "warn" && diagTextJson.warnings === 4, "the bottom-text film still warns overall (3 upscale + 1 text layer)", JSON.stringify({ verdict: diagTextJson.verdict, warnings: diagTextJson.warnings }));
+// Safe-zone text (lượt 202): pure clamp math first. TikTok's zone
+// top is 200px at 1920 high, so the legacy top title (154px) moves;
+// its zone bottom is 1400px, so the legacy bottom edge (1766px)
+// moves too. Center never moves. YouTube's zone top (64px at 1080
+// high) is already above the legacy 86px, so top stays — only the
+// bottom moves there (994px vs zone bottom 980px).
+const ttZone = reviewSafeZoneFractions({ platform: "tiktok" });
+const ttTop = textLayerSafeZoneY("top", { frameHeight: 1920, zone: ttZone });
+checkOk(ttTop.moved === true && ttTop.requested_y_px === 154 && ttTop.clamped_y_px === 200 && ttTop.y === "max(h*0.08\\,200)", "safe-zone clamp: tiktok top title moves 154px -> 200px (drawtext max)", JSON.stringify(ttTop));
+const ttBottom = textLayerSafeZoneY("bottom", { frameHeight: 1920, zone: ttZone });
+checkOk(ttBottom.moved === true && ttBottom.requested_bottom_px === 1766 && ttBottom.clamped_bottom_px === 1400 && ttBottom.y === "min(h-text_h-h*0.08\\,1400-text_h)", "safe-zone clamp: tiktok bottom layer moves 1766px -> 1400px (drawtext min on the real text_h)", JSON.stringify(ttBottom));
+const ttCenter = textLayerSafeZoneY("center", { frameHeight: 1920, zone: ttZone });
+checkOk(ttCenter.moved === false && ttCenter.y === "(h-text_h)/2", "safe-zone clamp: center never moves (every platform zone contains the frame center)", JSON.stringify(ttCenter));
+const ytZone = reviewSafeZoneFractions({ platform: "youtube" });
+const ytTop = textLayerSafeZoneY("top", { frameHeight: 1080, zone: ytZone });
+checkOk(ytTop.moved === false && ytTop.requested_y_px === 86 && ytTop.clamped_y_px === 86, "safe-zone clamp: youtube top stays (legacy 86px is already below the zone top 64px)", JSON.stringify(ytTop));
+const ytBottom = textLayerSafeZoneY("bottom", { frameHeight: 1080, zone: ytZone });
+checkOk(ytBottom.moved === true && ytBottom.requested_bottom_px === 994 && ytBottom.clamped_bottom_px === 980, "safe-zone clamp: youtube bottom moves 994px -> 980px", JSON.stringify(ytBottom));
+// Assemble film platform: validate echoes the platform + safe-zone
+// fractions; an unknown platform fails validate (diagnose reports
+// it as format_error, not a throw); diagnose warns a top title
+// that the render will clamp into the zone, with the numbers.
+const diagZoneStage = await stageAssembleManifest("assemble-film.json");
+const diagZoneDoc = JSON.parse(await readFile(diagZoneStage.manifestPath, "utf8"));
+diagZoneDoc.platform = "tiktok";
+diagZoneDoc.shots[0].text = [{ text: "TOP TITLE", position: "top", size: 90 }];
+await writeFile(diagZoneStage.manifestPath, JSON.stringify(diagZoneDoc), "utf8");
+const platValidateRes = await client.callTool({ name: "assemble", arguments: { manifest_path: diagZoneStage.manifestPath, mode: "validate" } });
+const platValidateJson = JSON.parse(platValidateRes.content[0].text);
+checkOk(platValidateJson.platform === "tiktok" && platValidateJson.safe_zone?.top === 0.1042 && platValidateJson.safe_zone?.bottom === 0.2708 && platValidateJson.safe_zone?.source === "platform:tiktok", "assemble validate echoes the film platform + safe-zone fractions", JSON.stringify({ platform: platValidateJson.platform, safe_zone: platValidateJson.safe_zone }));
+const diagZoneRes = await client.callTool({ name: "diagnose", arguments: { manifest_path: diagZoneStage.manifestPath } });
+const diagZoneJson = JSON.parse(diagZoneRes.content[0].text);
+checkOk(diagZoneJson.checks?.some((c) => c.id === "text_layer" && c.severity === "warn" && /safe-zone top \(200px\)/.test(c.message)), "diagnose warns a top title above the tiktok safe-zone top (154px, clamped to 200px)", JSON.stringify(diagZoneJson.checks?.filter((c) => c.id === "text_layer")));
+const diagBadPlatStage = await stageAssembleManifest("assemble-film.json");
+const diagBadPlatDoc = JSON.parse(await readFile(diagBadPlatStage.manifestPath, "utf8"));
+diagBadPlatDoc.platform = "myspace";
+await writeFile(diagBadPlatStage.manifestPath, JSON.stringify(diagBadPlatDoc), "utf8");
+const diagBadPlatRes = await client.callTool({ name: "diagnose", arguments: { manifest_path: diagBadPlatStage.manifestPath } });
+const diagBadPlatJson = JSON.parse(diagBadPlatRes.content[0].text);
+checkOk(diagBadPlatJson.verdict === "fail" && /platform must be one of/.test(diagBadPlatJson.format_error ?? ""), "diagnose fails a film with an unknown platform (format_error, not a throw)", JSON.stringify({ verdict: diagBadPlatJson.verdict, format_error: diagBadPlatJson.format_error }));
+// Render proof (differential, on disk): the same film + top title
+// rendered as a 1s preview twice — once legacy, once with
+// platform tiktok. The title box border is pure black@0.6, no
+// glyphs, and it extends boxborderw (11px at preview size) past
+// the drawtext y — so the legacy border band sits at y 66-77
+// (preview 540x960) and the clamped band at y 135-146. Each strip
+// must be darker on the render whose box is there, and plain
+// background on the other — same pixels, only the box moves.
+// (Calibrated by hand first: the first attempt reused the legacy
+// shot segment from the cache — the cache key did not include the
+// safe zone. Fixed by adding safeZone to assembleShotCacheKey.)
+const zonePrevLegacyStage = await stageAssembleManifest("assemble-film.json");
+const zonePrevLegacyDoc = JSON.parse(await readFile(zonePrevLegacyStage.manifestPath, "utf8"));
+zonePrevLegacyDoc.shots[0].text = [{ text: "TOP TITLE", position: "top", size: 90 }];
+await writeFile(zonePrevLegacyStage.manifestPath, JSON.stringify(zonePrevLegacyDoc), "utf8");
+const zonePrevLegacyRes = await client.callTool({ name: "assemble", arguments: { manifest_path: zonePrevLegacyStage.manifestPath, mode: "preview", output_dir: path.join(zonePrevLegacyStage.dir, "out"), preview_seconds: 1 } });
+const zonePrevLegacyJson = JSON.parse(zonePrevLegacyRes.content[0].text);
+checkOk(zonePrevLegacyRes.isError !== true && zonePrevLegacyJson.final?.duration_seconds >= 0.9, "safe-zone preview (legacy) renders 1s", JSON.stringify({ seconds: zonePrevLegacyJson.final?.duration_seconds }));
+const zonePrevPlatStage = await stageAssembleManifest("assemble-film.json");
+const zonePrevPlatDoc = JSON.parse(await readFile(zonePrevPlatStage.manifestPath, "utf8"));
+zonePrevPlatDoc.platform = "tiktok";
+zonePrevPlatDoc.shots[0].text = [{ text: "TOP TITLE", position: "top", size: 90 }];
+await writeFile(zonePrevPlatStage.manifestPath, JSON.stringify(zonePrevPlatDoc), "utf8");
+const zonePrevPlatRes = await client.callTool({ name: "assemble", arguments: { manifest_path: zonePrevPlatStage.manifestPath, mode: "preview", output_dir: path.join(zonePrevPlatStage.dir, "out"), preview_seconds: 1 } });
+const zonePrevPlatJson = JSON.parse(zonePrevPlatRes.content[0].text);
+checkOk(zonePrevPlatRes.isError !== true && zonePrevPlatJson.final?.duration_seconds >= 0.9 && zonePrevPlatJson.platform === "tiktok", "safe-zone preview (platform) renders 1s and echoes the platform", JSON.stringify({ seconds: zonePrevPlatJson.final?.duration_seconds, platform: zonePrevPlatJson.platform }));
+const legacyPrevPath = path.join(zonePrevLegacyStage.dir, "out", "preview.mp4");
+const platPrevPath = path.join(zonePrevPlatStage.dir, "out", "preview.mp4");
+const legacyTopBorder = await planeMean(legacyPrevPath, "140:11:200:66", "r", 0.5);
+const platTopBorder = await planeMean(platPrevPath, "140:11:200:66", "r", 0.5);
+const legacyClampedBorder = await planeMean(legacyPrevPath, "140:11:200:135", "r", 0.5);
+const platClampedBorder = await planeMean(platPrevPath, "140:11:200:135", "r", 0.5);
+console.log("safe-zone preview pixels: legacy y66-77 R =", legacyTopBorder, "vs platform =", platTopBorder, "| y135-146 legacy =", legacyClampedBorder, "vs platform =", platClampedBorder);
+checkOk(legacyTopBorder !== null && platTopBorder !== null && legacyTopBorder + 5 < platTopBorder, "rendered legacy title border darkens y66-77 (platform render keeps the background there)", `legacy R=${legacyTopBorder} platform R=${platTopBorder}`);
+checkOk(platClampedBorder !== null && legacyClampedBorder !== null && platClampedBorder + 5 < legacyClampedBorder, "rendered platform title border darkens y135-146 (legacy render keeps the background there)", `platform R=${platClampedBorder} legacy R=${legacyClampedBorder}`);
 // diagnose --stamp / --use-stamp (lượt 154, same stamp contract
 // as check): the sidecar keys on the film fingerprint (manifest +
 // voice + music + sfx + captions + assets + brand) plus the style
