@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "mediakit_version": "0.1.0",
-  "tool_count": 103,
+  "tool_count": 104,
   "transports": [
     "stdio",
     "http"
@@ -10,7 +10,7 @@
     {
       "name": "inspect",
       "description": "Measure a file and answer a question — probe, QC, tempo, hooks, chapters.",
-      "count": 28
+      "count": 29
     },
     {
       "name": "edit",
@@ -6300,6 +6300,107 @@
       }
     },
     {
+      "name": "review",
+      "family": "inspect",
+      "tier": "WRITE",
+      "summary": "Review a finished video the way a director does: run a format-recipe checklist with numeric thresholds (codec h264/hevc — plus the platform's own codecs when a…",
+      "description": "Review a finished video the way a director does: run a format-recipe checklist with numeric thresholds (codec h264/hevc — plus the platform's own codecs when a platform is named; aspect |w/h - ratio| < 0.01; 9:16 height >= 1920; audio track present unless the recipe allows none; video/audio stream starts within 0.05s; fps within 0.5 of the recipe fps or inside the platform's fps range; duration inside the recipe range or under the platform cap; loudness inside the recipe range, default MediaKit -14 +/-0.5 LUFS — cutfac's checkVideo, plus the LUFS they do not measure), then write the eye-check artifacts into <video-stem>.review/ (or output_dir): sheet.jpg — 12 frames by default (max 24), evenly spaced from the first frame to the last, 6 columns for portrait / 4 for landscape, each tile labelled with its timestamp and drawn with the safe-zone overlay (dimmed margins + yellow 2px outline: the platform's own zone when --platform is given, cutfac's combined 15/35/6/15 zone for 9:16 otherwise, no overlay for wider frames) — and one 6-frame strip per detected cut (frames at cut-0.25/-0.15/-0.05/+0.05/+0.15/+0.25s, max 8 strips; cuts come from MediaKit's content scene detector, because cutfac's gt(scene,0.3) finds zero cuts on real canvas_scene films). Returns the checks (a check with no expectation or no measurement is skipped, never a fake pass), at most 3 defects, verdict pass/needs_fixes, and review.json next to the sheet. A numbers pass is NOT a visual pass — the eye_check field says to read the sheet and strips with a human eye before shipping. Round is 1-3 (review stops after 3 rounds); platform, recipe, and recipe_file are one recipe source, never several at once.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to the finished video to review"
+          },
+          "platform": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Platform recipe to check against: tiktok, reels, shorts, youtube, instagram-feed, instagram-story, linkedin (aspect + fps range + loudness range + duration cap + safe zone all come from that platform's spec)"
+          },
+          "recipe": {
+            "type": "object",
+            "properties": {
+              "aspect": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Expected aspect: 9x16, 4x5, 3x4, 1x1, or 16x9"
+              },
+              "fps": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 240,
+                "description": "Expected fps (checked within 0.5)"
+              },
+              "duration_min": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Minimum duration in seconds"
+              },
+              "duration_max": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Maximum duration in seconds"
+              },
+              "require_audio": {
+                "type": "boolean",
+                "description": "Audio track required (default true)"
+              },
+              "lufs": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "description": "Loudness range [low, high] in LUFS (default -14.5 to -13.5)"
+              },
+              "min_height": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Minimum display height in px for 9:16 (default 1920)"
+              }
+            },
+            "additionalProperties": true,
+            "description": "Inline recipe object (same fields as a recipe file). Pass this OR platform OR recipe_file, never several."
+          },
+          "recipe_file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to a recipe JSON file {aspect, fps, duration_min, duration_max, require_audio, lufs: [low, high], min_height} — unknown fields are refused"
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24,
+            "default": 12,
+            "description": "Frames on the contact sheet (default 12, max 24)"
+          },
+          "round": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "default": 1,
+            "description": "Review round 1-3 (review stops after 3 rounds)"
+          },
+          "output_dir": {
+            "$ref": "#/properties/recipe_file",
+            "description": "Output directory for sheet.jpg, strips/ and review.json (default <video-stem>.review/ next to the video)"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
       "name": "diagnose",
       "family": "inspect",
       "tier": "READ",
@@ -6679,7 +6780,7 @@
       "family": "meta",
       "tier": "READ",
       "summary": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the…",
-      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 103 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 104 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6974,5 +7075,5 @@
       }
     }
   ],
-  "spec_hash": "78da89493087289d1e94b09244893627aee8187d130fb046d68b08456eefe81b"
+  "spec_hash": "17b00f4e35e9d0211c2a3859b487fa286ad0bc4b38ffd6154fb16cdc4da88a0d"
 }

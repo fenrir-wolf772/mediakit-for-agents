@@ -1158,6 +1158,18 @@ const COMMANDS = {
       ["--cut-sheet-path", "Path for the cut-sheet overview image (default <video-stem>.cut-sheet.png next to the video; ignored unless --cut-sheet)"],
     ],
   },
+  review: {
+    usage: "mediakit review <video.mp4> [--platform tiktok] [--recipe-file <recipe.json>] [--frames 12] [--round 1] [-o <dir>]",
+    desc: "Director's visual review of a finished video (cutfac's review_media + checkVideo): run a format-recipe checklist with numeric thresholds (codec h264/hevc, aspect |w/h - ratio| < 0.01, 9:16 height >= 1920, audio present, video/audio stream starts within 0.05s, fps within 0.5 of the recipe fps or inside the platform range, duration in range, loudness in range, default -14 +/-0.5 LUFS), then write the eye-check artifacts into <video-stem>.review/ (or -o <dir>): sheet.jpg — 12 frames by default (max 24), evenly spaced from the first frame to the last, 6 columns for portrait / 4 for landscape, each tile labelled with its timestamp and drawn with the safe-zone overlay (the platform's own zone with --platform, cutfac's combined 15/35/6/15 zone for 9:16 otherwise) — and one 6-frame strip per detected cut (frames at cut-0.25/-0.15/-0.05/+0.05/+0.15/+0.25s, max 8 strips; cuts come from MediaKit's content scene detector, because cutfac's gt(scene,0.3) finds zero cuts on real canvas_scene films). Returns the checks (a check with no expectation or no measurement is skipped, never a fake pass), at most 3 defects, verdict pass/needs_fixes, and review.json next to the sheet. A numbers pass is NOT a visual pass — read the sheet and strips with a human eye before shipping. --round is 1-3 (review stops after 3 rounds); --platform, --recipe-file are one recipe source, never both.",
+    args: [{ name: "input", required: true }],
+    options: [
+      ["--platform", "Platform recipe to check against: tiktok, reels, shorts, youtube, instagram-feed, instagram-story, linkedin"],
+      ["--recipe-file", "Path to a recipe JSON file {aspect, fps, duration_min, duration_max, require_audio, lufs: [low, high], min_height} — unknown fields are refused"],
+      ["--frames", "Frames on the contact sheet (default 12, max 24)"],
+      ["--round", "Review round 1-3 (default 1; review stops after 3 rounds)"],
+      ["-o, --output-dir", "Output directory for sheet.jpg, strips/ and review.json (default <video-stem>.review/ next to the video)"],
+    ],
+  },
   diagnose: {
     usage: "mediakit diagnose <film.json> [--style-file <style.json>] [--stamp] [--use-stamp]",
     desc: "Director preflight for an assemble film manifest: validate the manifest, then measure what validation cannot — real motion inside each video shot's exact window (a frozen video is an error), source geometry vs the film frame (upscale over 2x or a low fps warns), the visual seam across each transition, voice loudness, caption coverage and gaps, music loop count, sfx tails past the film end, chapter alignment to cuts, text layers that are too tall or sit in the burned-caption band, and style pace (cuts per minute + longest hold scored against the style.json — an explicit --style-file, or the style.json sitting next to the film; films under 15s are too short to compare), and per-shot pacing (a run of 3+ same-look shots, a shot under 1s or over 15s, dialogue denser than 15 chars/s). Probe-only, writes nothing. A broken manifest reports verdict fail with format_error instead of exiting 2. Run it after writing a film.json and before approve/render; run verify after the render. --stamp writes a QC stamp sidecar <film>.mediakit-diagnose.json keyed on the film fingerprint (manifest + voice + music + sfx + captions + assets + brand) plus the style file hash and the ffmpeg/ffprobe versions; --use-stamp reuses it instead of re-running the preflight when the film, the style and the toolchain all still match, and reports stamp.used=false with the stale reason (no_stamp/film_changed/environment_mismatch/stamp_invalid) when they do not — a stamp never overrides a fresh run.",
@@ -1356,7 +1368,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 103 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 104 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -2732,6 +2744,18 @@ async function main() {
         });
         break;
       }
+      case "review": {
+        if (!positional[0]) fail("missing video: mediakit review <video.mp4> [--platform tiktok]");
+        result = await core.reviewVideo({
+          input: positional[0],
+          platform: opts.platform ?? null,
+          recipeFile: opts.recipe_file ?? null,
+          frames: numOpt(opts, "frames") ?? 12,
+          round: numOpt(opts, "round") ?? 1,
+          outputDir: opts.output ?? opts.output_dir ?? null,
+        });
+        break;
+      }
       case "diagnose": {
         if (!positional[0]) fail("missing manifest file: mediakit diagnose <film.json>");
         result = await core.diagnoseFilm({
@@ -2978,6 +3002,9 @@ async function main() {
   // Same convention for the release checkpoint: a failed gate exits
   // 1, so a script can stop a delivery on it; a pass exits 0.
   if (cmd === "release-checkpoint" && result && result.verdict === "fail") process.exitCode = 1;
+  // Same convention for review: a needs_fixes verdict exits 1, so a
+  // script can stop a delivery on it; a pass exits 0.
+  if (cmd === "review" && result && result.verdict === "needs_fixes") process.exitCode = 1;
 }
 
 main();

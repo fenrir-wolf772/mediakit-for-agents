@@ -2548,6 +2548,47 @@ export const TOOL_DEFS = [
   })),
   },
 
+  // Director's visual review (cutfac/cutfac's `review_media` +
+  // `checkVideo` ideas, lượt 201): check a finished video against a
+  // format recipe with numeric thresholds, then produce the eye-check
+  // artifacts — a 12-frame contact sheet with the platform safe-zone
+  // overlay drawn on every tile, and one 6-frame strip per detected
+  // cut. The numbers pass or fail; the sheet and strips are for a
+  // human/director eye, and the result says so. At most 3 defects are
+  // named (cutfac's rule: fix exactly those 3, re-render, review
+  // again) and round must be 1-3 — review stops after 3 rounds.
+  {
+    name: "review",
+    tier: "WRITE",
+    description: "Review a finished video the way a director does: run a format-recipe checklist with numeric thresholds (codec h264/hevc — plus the platform's own codecs when a platform is named; aspect |w/h - ratio| < 0.01; 9:16 height >= 1920; audio track present unless the recipe allows none; video/audio stream starts within 0.05s; fps within 0.5 of the recipe fps or inside the platform's fps range; duration inside the recipe range or under the platform cap; loudness inside the recipe range, default MediaKit -14 +/-0.5 LUFS — cutfac's checkVideo, plus the LUFS they do not measure), then write the eye-check artifacts into <video-stem>.review/ (or output_dir): sheet.jpg — 12 frames by default (max 24), evenly spaced from the first frame to the last, 6 columns for portrait / 4 for landscape, each tile labelled with its timestamp and drawn with the safe-zone overlay (dimmed margins + yellow 2px outline: the platform's own zone when --platform is given, cutfac's combined 15/35/6/15 zone for 9:16 otherwise, no overlay for wider frames) — and one 6-frame strip per detected cut (frames at cut-0.25/-0.15/-0.05/+0.05/+0.15/+0.25s, max 8 strips; cuts come from MediaKit's content scene detector, because cutfac's gt(scene,0.3) finds zero cuts on real canvas_scene films). Returns the checks (a check with no expectation or no measurement is skipped, never a fake pass), at most 3 defects, verdict pass/needs_fixes, and review.json next to the sheet. A numbers pass is NOT a visual pass — the eye_check field says to read the sheet and strips with a human eye before shipping. Round is 1-3 (review stops after 3 rounds); platform, recipe, and recipe_file are one recipe source, never several at once.",
+    schema: {
+    input: pathSchema.describe("Path to the finished video to review"),
+    platform: z.string().min(1).optional().describe("Platform recipe to check against: tiktok, reels, shorts, youtube, instagram-feed, instagram-story, linkedin (aspect + fps range + loudness range + duration cap + safe zone all come from that platform's spec)"),
+    recipe: z.object({
+      aspect: z.string().min(1).optional().describe("Expected aspect: 9x16, 4x5, 3x4, 1x1, or 16x9"),
+      fps: z.number().min(1).max(240).optional().describe("Expected fps (checked within 0.5)"),
+      duration_min: z.number().min(0).optional().describe("Minimum duration in seconds"),
+      duration_max: z.number().min(0).optional().describe("Maximum duration in seconds"),
+      require_audio: z.boolean().optional().describe("Audio track required (default true)"),
+      lufs: z.tuple([z.number(), z.number()]).optional().describe("Loudness range [low, high] in LUFS (default -14.5 to -13.5)"),
+      min_height: z.number().int().min(1).optional().describe("Minimum display height in px for 9:16 (default 1920)"),
+    }).passthrough().optional().describe("Inline recipe object (same fields as a recipe file). Pass this OR platform OR recipe_file, never several."),
+    recipe_file: pathSchema.optional().describe("Path to a recipe JSON file {aspect, fps, duration_min, duration_max, require_audio, lufs: [low, high], min_height} — unknown fields are refused"),
+    frames: z.number().int().min(1).max(24).default(12).describe("Frames on the contact sheet (default 12, max 24)"),
+    round: z.number().int().min(1).max(3).default(1).describe("Review round 1-3 (review stops after 3 rounds)"),
+    output_dir: pathSchema.optional().describe("Output directory for sheet.jpg, strips/ and review.json (default <video-stem>.review/ next to the video)"),
+  },
+    handler: async (a) => safe(() => core.reviewVideo({
+    input: a.input,
+    platform: a.platform ?? null,
+    recipe: a.recipe ?? null,
+    recipeFile: a.recipe_file ?? null,
+    frames: a.frames,
+    round: a.round,
+    outputDir: a.output_dir ?? null,
+  })),
+  },
+
   // Director preflight for a film manifest (heristop/leclap's
   // `diagnose` idea, turn 64): validate is the format gate (it
   // throws on the first hard error); diagnose is the judgement
@@ -2776,7 +2817,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 103 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 104 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -2948,7 +2989,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 103 tools and tools/list dumps the full JSON schema
+// The catalog is 104 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -2973,13 +3014,14 @@ export const TOOL_FAMILY_DESCRIPTIONS = {
 };
 
 export const TOOL_FAMILY_OF = {
-  // inspect (28)
+  // inspect (29)
   probe: "inspect", check: "inspect", cropdetect: "inspect", scenes: "inspect",
   keyframes: "inspect", audio_levels: "inspect", motion: "inspect", bpm: "inspect",
   beat_grid: "inspect", tempo_drift: "inspect", hook: "inspect", highlights: "inspect",
   sharpness: "inspect",
   chapters: "inspect", measure_pace: "inspect", search_words: "inspect", find: "inspect",
   determinism: "inspect", verify: "inspect", verify_cuts: "inspect", diagnose: "inspect",
+  review: "inspect",
   transitions: "inspect", estimate_conversion: "inspect", doctor: "inspect",
   qa_report: "inspect", audit: "inspect", safety: "inspect", receipt: "inspect",
   // edit (39)

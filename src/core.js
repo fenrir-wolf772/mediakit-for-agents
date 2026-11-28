@@ -855,6 +855,11 @@ export async function probe(input) {
       // one): check's audio_sync rule compares video vs audio stream
       // lengths from here, instead of the single format duration.
       duration_seconds: numOrNull(video.duration),
+      // Per-stream start (null when the container does not carry one):
+      // review's stream-start check compares these (cutfac's
+      // checkVideo: |videoStart - audioStart| < 0.05s), instead of
+      // assuming both streams start at 0.
+      start_seconds: numOrNull(video.start_time),
     } : null,
     audio: audio ? {
       codec: audio.codec_name,
@@ -862,6 +867,7 @@ export async function probe(input) {
       channels: audio.channels ?? null,
       bit_rate: numOrNull(audio.bit_rate),
       duration_seconds: numOrNull(audio.duration),
+      start_seconds: numOrNull(audio.start_time),
     } : null,
     streams: (data.streams ?? []).map((s) => ({ index: s.index, type: s.codec_type, codec: s.codec_name })),
   };
@@ -1937,11 +1943,14 @@ function prettyTimestamp(t) {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${String(m).padStart(2, "0")}:${s}`;
 }
 
-async function captureFrameAt(inPath, t, outPath, { width = null, labelFile = null } = {}) {
+async function captureFrameAt(inPath, t, outPath, { width = null, labelFile = null, safeZoneFilters = null } = {}) {
   const pre = Math.min(2, t);
   const post = +(t - pre).toFixed(3);
   const vf = [];
   if (width !== null) vf.push(`scale=${width}:-2`);
+  // Safe-zone overlay (review): drawn after the scale so the yellow
+  // outline stays 2px at tile size, before the timestamp label.
+  if (safeZoneFilters) vf.push(...safeZoneFilters);
   if (labelFile) {
     const esc = labelFile.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
     const fs = Math.max(12, Math.round((width ?? 320) / 16));
@@ -1951,6 +1960,18 @@ async function captureFrameAt(inPath, t, outPath, { width = null, labelFile = nu
   if (vf.length) args.push("-vf", vf.join(","));
   args.push("-q:v", "2", outPath);
   await run(FFMPEG, args);
+  // ffmpeg exits 0 even when it writes NOTHING — when the target time
+  // is past the last frame's pts (frame grids are offset by the stream
+  // start_time, so duration - 1/fps can still overshoot: measured
+  // lượt 201 on scenes-source.mp4, last frame pts 9.999674 < 10.0 =
+  // duration - 1/30). A missing tile would surface later as a black
+  // cell in a sheet — or as a cryptic image2 error — so fail loudly
+  // here, naming the time, instead of handing back a silent gap.
+  try {
+    await access(outPath);
+  } catch {
+    throw new MediaKitError(`captureFrameAt: no frame at ${t}s in ${inPath} — past the last frame`, "MEASURE_FAILED");
+  }
 }
 
 // ---------------------------------------------------------------- sharpness
@@ -13912,6 +13933,11 @@ const TOOL_REQUIREMENTS = {
   // cuts with the content scene detector (signalstats per frame) +
   // frame diffs (blend on rgb24 + signalstats).
   verify_cuts: { filters: ["scale", "signalstats", "blend", "trim", "setpts"], encoders: ["libx264"] },
+  // review tiles frames (scale + drawtext label), draws the safe-zone
+  // overlay (drawbox), lays out the sheet (tile) and the cut strips
+  // (hstack), measures loudness (loudnorm), and finds cuts with the
+  // content detector (select + signalstats, same as scenes).
+  review: { filters: ["scale", "tile", "drawtext", "drawbox", "hstack", "loudnorm", "select", "signalstats"] },
   // release_checkpoint runs verify (assemble's filters) + check
   // (loudnorm, astats) + verify_cuts (draft + detector) + a
   // contact sheet (thumbnail: tile + drawtext labels) — the union
@@ -26327,6 +26353,437 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
       try { await rm(path.dirname(draftPath), { recursive: true, force: true }); } catch { /* best-effort */ }
     }
   }
+}
+
+// ---------------------------------------------------------------- review
+// Director's visual review (cutfac/cutfac's `review_media` + `checkVideo`
+// ideas, lượt 201 — re-read firsthand this round, HEAD 9c9724b; AGPL-3.0,
+// no code copied, only constants + patterns):
+//  - a format-recipe checklist with numeric thresholds, run on the
+//    finished video (their `checkVideo`: codec h264/hevc, aspect
+//    |w/h - ratio| < 0.01 absolute, 9:16 height >= 1920, audio present,
+//    stream start |video-audio| < 0.05s, fps within 0.5, duration in
+//    range). MediaKit adds LUFS (its house -14 +/-0.5, or the platform's
+//    range) — loudness is the one measurement cutfac does NOT do.
+//  - a contact sheet: 12 frames by default (max 24), evenly spaced from
+//    the first frame to the last (their `sampleTimes`), 6 columns for
+//    portrait / 4 for landscape, each tile with the platform safe-zone
+//    overlay drawn on it (dimmed margins + yellow 2px outline).
+//  - one 6-frame strip per detected cut (their STRIP_REACH 0.25s @ 12fps),
+//    at most 8 strips.
+//  - at most 3 defects, and at most 3 review rounds (their SKILL.md:
+//    "only name the 3 biggest defects, fix exactly those 3, re-render,
+//    review again; stop when clean or after 3 rounds" — the same 3-round
+//    law Tony set for subagent review).
+// Two calibration results from measuring MediaKit's own report films
+// (see report-luot201/research.md) changed two of cutfac's numbers:
+//  - their cut detector `select='gt(scene,0.3)'` finds ZERO cuts on two
+//    real canvas_scene report films (L199, L200), while MediaKit's own
+//    content detector confirms 2/2 cuts on the same films — so strips
+//    use `detectScenes` detector=content, NOT 0.3.
+//  - their combined safe zone (bottom 35%) is stricter than MediaKit's
+//    per-platform zone (TikTok bottom 27%, y1=1400) and would flag
+//    MediaKit's own platform-placed captions — so a named --platform
+//    uses that platform's zone (consistent with `check` +
+//    `burn_captions --platform`), and the combined 15/35/6/15 zone is
+//    only the default when no platform is given.
+export const REVIEW_DEFAULT_FRAMES = 12;
+export const REVIEW_MAX_FRAMES = 24;
+export const REVIEW_MAX_STRIPS = 8;
+// Six frames spanning +/-0.25s around a cut — MediaKit's reading of
+// cutfac's STRIP_REACH 0.25s at STRIP_FPS 12 (2*0.25*12 = 6 frames).
+export const REVIEW_STRIP_OFFSETS = [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25];
+export const REVIEW_STRIP_WIDTH = 320;
+export const REVIEW_SHEET_TILE_PORTRAIT = 240;
+export const REVIEW_SHEET_TILE_LANDSCAPE = 360;
+// cutfac's VERTICAL_SAFE_ZONE, verified firsthand from review.ts:49 —
+// the furthest any of TikTok/Reels/Shorts reaches in from each edge.
+export const REVIEW_SAFE_ZONE_COMBINED = { top: 0.15, bottom: 0.35, left: 0.06, right: 0.15 };
+export const REVIEW_MAX_ROUNDS = 3;
+export const REVIEW_DEFAULT_LUFS = [-14.5, -13.5];
+
+const REVIEW_ASPECT_RATIOS = { "9x16": 9 / 16, "4x5": 4 / 5, "3x4": 3 / 4, "1x1": 1, "16x9": 16 / 9 };
+
+// cutfac's aspectOf (media.ts:198-202): the listed aspect a frame
+// matches within 2%, if any.
+export function reviewAspectOf(width, height) {
+  if (!(width > 0) || !(height > 0)) return null;
+  const ratio = width / height;
+  for (const [aspect, r] of Object.entries(REVIEW_ASPECT_RATIOS)) {
+    if (Math.abs(ratio / r - 1) < 0.02) return aspect;
+  }
+  return null;
+}
+
+const reviewFloor2 = (t) => Math.floor(t * 100) / 100;
+
+// cutfac's sampleTimes (review.ts:95-101): `count` times spread evenly
+// from the first frame to the last, so both the hook and the end show —
+// the last time is the last frame, never past it. MediaKit clamps the
+// last time to duration - 0.05 as well (the same 0.05 guard
+// verify_cuts uses for strips): frame pts grids are offset by the
+// stream start_time, so duration - 1/fps alone can still overshoot
+// the last frame — measured lượt 201 on scenes-source.mp4, last frame
+// pts 9.999674 < 10.0 = duration - 1/30, and the tile came back black.
+export function reviewSampleTimes(duration, fps, count = REVIEW_DEFAULT_FRAMES) {
+  const n = num(count, "frames", { min: 1, max: REVIEW_MAX_FRAMES, integer: true });
+  const dur = num(duration, "duration", { min: 0 });
+  const rate = num(fps, "fps", { min: 0 });
+  const lastFrame = reviewFloor2(Math.max(0, dur - (rate > 0 ? 1 / rate : 0.04)));
+  const last = dur > 0.05 ? Math.min(lastFrame, reviewFloor2(dur - 0.05)) : lastFrame;
+  const steps = Math.max(1, n - 1);
+  const times = Array.from({ length: n }, (_, i) => reviewFloor2((last * i) / steps));
+  return [...new Set(times)];
+}
+
+// cutfac's safeZoneFilters (review.ts:68-78): dim the margins platform
+// UI covers with black at 45% and outline the clear area with a yellow
+// 2px border, so text or a subject in a margin stands out without being
+// hidden. Run after scaling, so the outline stays two pixels thick.
+export function reviewSafeZoneFilters(zone) {
+  const { top, bottom, left, right } = zone;
+  const middle = `ih*(1-${top}-${bottom})`;
+  const dim = "color=black@0.45:t=fill";
+  const box = (x, y, w, h, look) => `drawbox=x=${x}:y=${y}:w=${w}:h=${h}:${look}`;
+  return [
+    box("0", "0", "iw", `ih*${top}`, dim),
+    box("0", `ih*(1-${bottom})`, "iw", `ih*${bottom}`, dim),
+    box("0", `ih*${top}`, `iw*${left}`, middle, dim),
+    box(`iw*(1-${right})`, `ih*${top}`, `iw*${right}`, middle, dim),
+    box(`iw*${left}`, `ih*${top}`, `iw*(1-${left}-${right})`, middle, "color=yellow@0.9:t=2"),
+  ];
+}
+
+// Safe-zone fractions for the overlay: a named platform converts
+// MediaKit's own per-platform rect (PLATFORMS, already shared by
+// `check` and `burn_captions --platform`) to fractions; with no
+// platform, a 9:16 frame gets cutfac's combined zone (one frame clear
+// of it suits all three platforms); anything else gets no overlay
+// (null) — wider frames show in a feed with nothing on top.
+export function reviewSafeZoneFractions({ platform = null, width = null, height = null } = {}) {
+  if (platform !== null && platform !== undefined) {
+    const spec = PLATFORMS[platform];
+    if (!spec) throw new MediaKitError(`unknown platform "${platform}" (platforms: ${Object.keys(PLATFORMS).join(", ")})`, "INVALID_ARG");
+    const z = spec.safeZone;
+    return {
+      top: +(z.y0 / spec.height).toFixed(4),
+      bottom: +((spec.height - z.y1) / spec.height).toFixed(4),
+      left: +(z.x0 / spec.width).toFixed(4),
+      right: +((spec.width - z.x1) / spec.width).toFixed(4),
+      source: `platform:${platform}`,
+    };
+  }
+  if (reviewAspectOf(width, height) === "9x16") return { ...REVIEW_SAFE_ZONE_COMBINED, source: "combined:9x16" };
+  return null;
+}
+
+// A format recipe: the thresholds a finished video is checked against.
+// Fields mirror cutfac's FormatDoc (aspect, fps, duration range,
+// requireAudio) plus MediaKit's lufs range and min_height. Unknown
+// fields are refused — a typo must never silently disable a check
+// (same rule as parseStyleFile).
+export function parseReviewRecipe(doc, label = "recipe") {
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+    throw new MediaKitError(`${label} must be a JSON object, got: ${JSON.stringify(doc)?.slice(0, 80) ?? String(doc)}`, "INVALID_ARG");
+  }
+  const allowed = ["aspect", "fps", "duration_min", "duration_max", "require_audio", "lufs", "min_height"];
+  const unknown = Object.keys(doc).filter((k) => !allowed.includes(k));
+  if (unknown.length) throw new MediaKitError(`${label} has unknown field(s): ${unknown.join(", ")} (allowed: ${allowed.join(", ")})`, "INVALID_ARG");
+  const out = {};
+  if (doc.aspect !== undefined && doc.aspect !== null) {
+    if (!Object.keys(REVIEW_ASPECT_RATIOS).includes(doc.aspect)) throw new MediaKitError(`${label} "aspect" must be one of ${Object.keys(REVIEW_ASPECT_RATIOS).join(", ")}, got: ${JSON.stringify(doc.aspect)}`, "INVALID_ARG");
+    out.aspect = doc.aspect;
+  }
+  if (doc.fps !== undefined && doc.fps !== null) out.fps = num(doc.fps, `${label} "fps"`, { min: 1, max: 240 });
+  if (doc.duration_min !== undefined && doc.duration_min !== null) out.duration_min = num(doc.duration_min, `${label} "duration_min"`, { min: 0 });
+  if (doc.duration_max !== undefined && doc.duration_max !== null) out.duration_max = num(doc.duration_max, `${label} "duration_max"`, { min: 0 });
+  if (out.duration_min !== undefined && out.duration_max !== undefined && out.duration_min > out.duration_max) {
+    throw new MediaKitError(`${label} "duration_min" (${out.duration_min}) must be <= "duration_max" (${out.duration_max})`, "INVALID_ARG");
+  }
+  if (doc.require_audio !== undefined && doc.require_audio !== null) {
+    if (typeof doc.require_audio !== "boolean") throw new MediaKitError(`${label} "require_audio" must be a boolean, got: ${JSON.stringify(doc.require_audio)}`, "INVALID_ARG");
+    out.require_audio = doc.require_audio;
+  }
+  if (doc.lufs !== undefined && doc.lufs !== null) {
+    if (!Array.isArray(doc.lufs) || doc.lufs.length !== 2 || doc.lufs.some((v) => typeof v !== "number" || !Number.isFinite(v)) || doc.lufs[0] >= doc.lufs[1]) {
+      throw new MediaKitError(`${label} "lufs" must be [low, high] with low < high, got: ${JSON.stringify(doc.lufs)}`, "INVALID_ARG");
+    }
+    out.lufs = [doc.lufs[0], doc.lufs[1]];
+  }
+  if (doc.min_height !== undefined && doc.min_height !== null) out.min_height = num(doc.min_height, `${label} "min_height"`, { min: 1, integer: true });
+  return out;
+}
+
+// A platform is a recipe: aspect from its spec dims, fps + lufs ranges
+// from its PLATFORMS entry, duration cap from maxDuration, min height
+// 1920 for vertical. `platform_codecs` carries the platform's allowed
+// video codecs so the codec check stays consistent with `check`.
+export function reviewRecipeFromPlatform(platform) {
+  const spec = PLATFORMS[platform];
+  if (!spec) throw new MediaKitError(`unknown platform "${platform}" (platforms: ${Object.keys(PLATFORMS).join(", ")})`, "INVALID_ARG");
+  const aspect = reviewAspectOf(spec.width, spec.height);
+  return {
+    source: `platform:${platform}`,
+    ...(aspect ? { aspect } : {}),
+    fps_min: spec.fps[0],
+    fps_max: spec.fps[1],
+    ...(spec.maxDuration !== null && spec.maxDuration !== undefined ? { duration_max: spec.maxDuration } : {}),
+    lufs: [...spec.lufs],
+    require_audio: true,
+    ...(aspect === "9x16" ? { min_height: spec.height } : {}),
+    platform_codecs: [...spec.videoCodecs],
+  };
+}
+
+// cutfac's checkVideo, ported to MediaKit measurements + LUFS. Every
+// check is {name, ok, detail} — ok is null + skipped:true when the
+// recipe sets no expectation for it, or the measurement is unavailable
+// ("unknown is not missing": a missing start time or an unmeasurable
+// loudness never fails the review, it is reported as skipped).
+// measured: {codec, audio_codec, display_width, display_height, fps,
+// duration_seconds, has_audio, video_start_seconds, audio_start_seconds,
+// lufs}. recipe: parseReviewRecipe output (+ fps_min/fps_max and
+// platform_codecs from reviewRecipeFromPlatform).
+export function reviewRecipeChecks(measured, recipe) {
+  const checks = [];
+  const add = (name, ok, detail, skipped = false) => checks.push({ name, ok: skipped ? null : ok, detail, ...(skipped ? { skipped: true } : {}) });
+  const allowedCodecs = new Set(["h264", "hevc"]);
+  if (recipe.platform_codecs) for (const c of recipe.platform_codecs) allowedCodecs.add(c);
+  add("codec", allowedCodecs.has(measured.codec),
+    `video ${measured.codec ?? "none"}, audio ${measured.audio_codec ?? "none"} — want ${[...allowedCodecs].join(" or ")}`);
+  if (recipe.aspect) {
+    const want = REVIEW_ASPECT_RATIOS[recipe.aspect];
+    const got = measured.display_width > 0 && measured.display_height > 0
+      ? measured.display_width / measured.display_height : NaN;
+    add("aspect", Number.isFinite(got) && Math.abs(got - want) < 0.01,
+      `${measured.display_width}x${measured.display_height} for [${recipe.aspect}]`);
+  }
+  if (recipe.aspect === "9x16") {
+    const minH = recipe.min_height ?? 1920;
+    add("resolution", measured.display_height >= minH,
+      `${measured.display_width}x${measured.display_height}, want height ≥ ${minH}`);
+  }
+  if (recipe.require_audio !== false) {
+    add("audio", measured.has_audio === true, measured.has_audio ? "audio track present" : "no audio track");
+  }
+  if (measured.has_audio && measured.video_start_seconds !== null && measured.video_start_seconds !== undefined
+    && measured.audio_start_seconds !== null && measured.audio_start_seconds !== undefined) {
+    const diff = Math.abs(measured.video_start_seconds - measured.audio_start_seconds);
+    add("stream_start", diff < 0.05,
+      `video ${measured.video_start_seconds}s, audio ${measured.audio_start_seconds}s (diff ${+diff.toFixed(3)}s, want < 0.05s)`);
+  } else {
+    add("stream_start", false, measured.has_audio ? "stream start times not reported by probe" : "no audio track — stream start has nothing to compare", true);
+  }
+  if (recipe.fps !== undefined && recipe.fps !== null) {
+    add("fps", measured.fps !== null && Math.abs(measured.fps - recipe.fps) < 0.5,
+      `${measured.fps ?? "unknown"} fps, want ${recipe.fps}`);
+  } else if (recipe.fps_min !== undefined && recipe.fps_max !== undefined) {
+    add("fps", measured.fps !== null && measured.fps >= recipe.fps_min && measured.fps <= recipe.fps_max,
+      `${measured.fps ?? "unknown"} fps, want ${recipe.fps_min}–${recipe.fps_max}`);
+  } else {
+    add("fps", false, "no fps expectation in the recipe", true);
+  }
+  if (recipe.duration_min !== undefined || recipe.duration_max !== undefined) {
+    const lo = recipe.duration_min ?? 0;
+    const hi = recipe.duration_max ?? Infinity;
+    add("duration", measured.duration_seconds >= lo && measured.duration_seconds <= hi,
+      `${measured.duration_seconds.toFixed(2)}s, want ${recipe.duration_min ?? 0}–${recipe.duration_max ?? "∞"}s`);
+  } else {
+    add("duration", false, "no duration expectation in the recipe", true);
+  }
+  if (measured.has_audio) {
+    if (measured.lufs !== null && measured.lufs !== undefined) {
+      const [lo, hi] = recipe.lufs ?? REVIEW_DEFAULT_LUFS;
+      add("lufs", measured.lufs >= lo && measured.lufs <= hi, `${measured.lufs} LUFS, want ${lo} to ${hi}`);
+    } else {
+      add("lufs", false, "loudness could not be measured", true);
+    }
+  } else {
+    add("lufs", false, "no audio track — loudness has nothing to measure", true);
+  }
+  return checks;
+}
+
+// cutfac's review rule, verbatim in spirit: only the 3 biggest defects
+// are named, in check order — the fix list for the next round.
+export function reviewTopDefects(checks) {
+  return checks.filter((c) => c.ok === false).slice(0, 3)
+    .map((c) => ({ check: c.name, detail: c.detail }));
+}
+
+export async function reviewVideo({ input, platform = null, recipe = null, recipeFile = null, frames = REVIEW_DEFAULT_FRAMES, round = 1, outputDir = null }) {
+  const inPath = await requireInput(input);
+  const rnd = num(round, "round", { min: 1, max: REVIEW_MAX_ROUNDS, integer: true });
+  const nFrames = num(frames, "frames", { min: 1, max: REVIEW_MAX_FRAMES, integer: true });
+  if (platform !== null && platform !== undefined && (recipe !== null || recipeFile !== null)) {
+    throw new MediaKitError("review takes one recipe source: --platform, --recipe-file, or recipe — not several at once", "INVALID_ARG");
+  }
+  if (recipe !== null && recipeFile !== null) {
+    throw new MediaKitError("review takes one recipe: recipe or recipe_file — not both", "INVALID_ARG");
+  }
+  let resolved;
+  if (recipeFile !== null && recipeFile !== undefined) {
+    let raw;
+    try {
+      raw = await readFile(path.resolve(recipeFile), "utf8");
+    } catch {
+      throw new MediaKitError(`could not read recipe file: ${recipeFile}`, "INVALID_ARG");
+    }
+    let doc;
+    try {
+      doc = JSON.parse(raw);
+    } catch {
+      throw new MediaKitError(`recipe file is not valid JSON: ${recipeFile}`, "INVALID_ARG");
+    }
+    const parsed = parseReviewRecipe(doc, "recipe file");
+    resolved = { source: `recipe-file:${path.basename(recipeFile)}`, ...parsed, lufs: parsed.lufs ?? [...REVIEW_DEFAULT_LUFS], require_audio: parsed.require_audio ?? true };
+  } else if (recipe !== null && recipe !== undefined) {
+    const parsed = parseReviewRecipe(recipe, "recipe");
+    resolved = { source: "recipe", ...parsed, lufs: parsed.lufs ?? [...REVIEW_DEFAULT_LUFS], require_audio: parsed.require_audio ?? true };
+  } else if (platform !== null && platform !== undefined) {
+    resolved = reviewRecipeFromPlatform(platform);
+  } else {
+    resolved = { source: "default", lufs: [...REVIEW_DEFAULT_LUFS], require_audio: true };
+  }
+  const meta = await probe(inPath);
+  if (!meta.video) throw new MediaKitError("review needs a video input", "INVALID_ARG");
+  const duration = meta.duration_seconds;
+  if (duration === null || duration <= 0) throw new MediaKitError("could not read input duration", "PROBE_FAILED");
+  const dims = displayDims(meta);
+  const detectedAspect = reviewAspectOf(dims.width, dims.height);
+  // A recipe without an aspect still gets the resolution check for a
+  // 9:16 film — the detected aspect fills the gap (aspect_source says
+  // so in the output), it is not smuggled in as a declared expectation.
+  const recipeForChecks = { ...resolved, aspect: resolved.aspect ?? detectedAspect };
+  const loud = meta.audio ? await measureLoudnessFull(inPath) : null;
+  const checks = reviewRecipeChecks({
+    codec: meta.video.codec,
+    audio_codec: meta.audio?.codec ?? null,
+    display_width: dims.width,
+    display_height: dims.height,
+    fps: meta.video.fps,
+    duration_seconds: duration,
+    has_audio: meta.audio !== null,
+    video_start_seconds: meta.video.start_seconds ?? null,
+    audio_start_seconds: meta.audio?.start_seconds ?? null,
+    lufs: loud?.i ?? null,
+  }, recipeForChecks);
+  const defects = reviewTopDefects(checks);
+  const failed = checks.filter((c) => c.ok === false).length;
+  const zone = reviewSafeZoneFractions({ platform: platform ?? null, width: dims.width, height: dims.height });
+  const zoneFilters = zone ? reviewSafeZoneFilters(zone) : null;
+  const portrait = dims.height >= dims.width;
+  const cols = portrait ? 6 : 4;
+  const tileW = portrait ? REVIEW_SHEET_TILE_PORTRAIT : REVIEW_SHEET_TILE_LANDSCAPE;
+  const times = reviewSampleTimes(duration, meta.video.fps, nFrames);
+  const count = times.length;
+  const rows = Math.ceil(count / cols);
+  const stem = path.parse(inPath).name;
+  const outDir = await prepareOutputDir(outputDir ?? path.join(path.dirname(inPath), `${stem}.review`));
+  // Cuts come from MediaKit's own content detector, NOT cutfac's
+  // gt(scene,0.3): the 0.3 threshold finds zero cuts on real
+  // canvas_scene report films (calibrated lượt 201 — see
+  // report-luot201/research.md). A detection failure never fails the
+  // review: it is recorded as cuts_error and the strips are skipped.
+  let cuts = [];
+  let cutsError = null;
+  try {
+    const detected = await detectScenes({ input: inPath, detector: "content" });
+    cuts = detected.scene_changes ?? [];
+  } catch (e) {
+    cutsError = e?.message ?? String(e);
+  }
+  const stripCuts = cuts.slice(0, REVIEW_MAX_STRIPS);
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-review-"));
+  let sheetPath;
+  let sheetMeta;
+  const strips = [];
+  try {
+    for (let i = 0; i < count; i++) {
+      const tilePath = path.join(tmpDir, `tile-${String(i + 1).padStart(3, "0")}.png`);
+      const labelFile = path.join(tmpDir, `label-${i}.txt`);
+      await writeFile(labelFile, prettyTimestamp(times[i]), "utf8");
+      await captureFrameAt(inPath, times[i], tilePath, { width: tileW, labelFile, safeZoneFilters: zoneFilters });
+    }
+    // A partial last row is padded with black tiles so `tile` always
+    // sees a full grid (same pattern as `thumbnail`).
+    const cells = cols * rows;
+    if (count < cells) {
+      const first = path.join(tmpDir, "tile-001.png");
+      const size = await probe(first);
+      for (let i = count; i < cells; i++) {
+        const black = path.join(tmpDir, `tile-${String(i + 1).padStart(3, "0")}.png`);
+        await run(FFMPEG, ["-y", "-f", "lavfi", "-i", `color=c=black:s=${size.video.width}x${size.video.height}:d=0.1`, "-frames:v", "1", black]);
+      }
+    }
+    const sheetTmp = path.join(tmpDir, "sheet.jpg");
+    await run(FFMPEG, ["-y", "-framerate", "1", "-i", path.join(tmpDir, "tile-%03d.png"), "-vf", `tile=${cols}x${rows}`, "-frames:v", "1", "-q:v", "2", sheetTmp]);
+    sheetPath = path.join(outDir, "sheet.jpg");
+    await copyFile(sheetTmp, sheetPath);
+    sheetMeta = await probe(sheetPath);
+    // Strips: one 6-frame strip per cut, tiles at +/-0.25s around the
+    // cut (the seam is judged on raw frames — no safe-zone overlay
+    // here, it would dim exactly the edges the eye is checking).
+    if (stripCuts.length > 0) {
+      const stripsDir = await prepareOutputDir(path.join(outDir, "strips"));
+      for (let ci = 0; ci < stripCuts.length; ci++) {
+        const cutT = stripCuts[ci];
+        const stripTimes = [];
+        for (const off of REVIEW_STRIP_OFFSETS) {
+          const t = +Math.min(Math.max(cutT + off, 0), Math.max(0, duration - 0.05)).toFixed(3);
+          if (!stripTimes.some((x) => x.seconds === t)) stripTimes.push({ seconds: t, offset_seconds: off });
+        }
+        const entry = { cut_index: ci, cut_seconds: cutT, file: null, frames: stripTimes, skipped_reason: null };
+        strips.push(entry);
+        if (stripTimes.length < 2) {
+          entry.skipped_reason = "fewer than 2 distinct frames around the cut";
+          continue;
+        }
+        const prefix = `s${ci}-tile-`;
+        for (let i = 0; i < stripTimes.length; i++) {
+          const tilePath = path.join(tmpDir, `${prefix}${String(i + 1).padStart(3, "0")}.png`);
+          const labelFile = path.join(tmpDir, `${prefix}label-${i}.txt`);
+          const off = stripTimes[i].offset_seconds;
+          await writeFile(labelFile, `${off > 0 ? "+" : ""}${off}s  ${prettyTimestamp(stripTimes[i].seconds)}`, "utf8");
+          await captureFrameAt(inPath, stripTimes[i].seconds, tilePath, { width: REVIEW_STRIP_WIDTH, labelFile });
+        }
+        const stripPath = path.join(stripsDir, `strip-${String(ci + 1).padStart(2, "0")}-${cutT.toFixed(3)}s.png`);
+        await run(FFMPEG, ["-y", "-framerate", "1", "-i", path.join(tmpDir, `${prefix}%03d.png`), "-vf", `tile=${stripTimes.length}x1`, "-frames:v", "1", "-q:v", "2", stripPath]);
+        entry.file = stripPath;
+      }
+    }
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+  const result = {
+    operation: "review",
+    input: inPath,
+    output_dir: outDir,
+    recipe: { ...recipeForChecks, aspect_source: resolved.aspect ? "declared" : "detected" },
+    round: rnd,
+    frames: count,
+    sheet: sheetPath,
+    sheet_frames: count,
+    sheet_layout: { columns: cols, rows, tile_width: tileW },
+    sheet_dimensions: sheetMeta?.video ? { width: sheetMeta.video.width, height: sheetMeta.video.height } : null,
+    safe_zone: zone,
+    cuts_detected: cuts.length,
+    cuts_shown: stripCuts.length,
+    strips_capped: cuts.length > REVIEW_MAX_STRIPS,
+    ...(cutsError ? { cuts_error: cutsError } : {}),
+    strips,
+    checks,
+    defects,
+    failed_checks: failed,
+    verdict: failed === 0 ? "pass" : "needs_fixes",
+    eye_check: "Numbers passing is not a visual pass — read sheet.jpg and the strips with a human eye before shipping.",
+    summary: failed === 0
+      ? `Review round ${rnd}: ${checks.filter((c) => c.ok === true).length}/${checks.length} checks pass, ${cuts.length} cut(s), sheet + ${strips.filter((s) => s.file).length} strip(s) written — read them with a human eye.`
+      : `Review round ${rnd}: ${failed} check(s) fail — fix the ${defects.length} defect(s) listed, re-render, review again (max ${REVIEW_MAX_ROUNDS} rounds).`,
+  };
+  const sidecarPath = path.join(outDir, "review.json");
+  await writeFile(sidecarPath, `${JSON.stringify(result, null, 2)}\n`, "utf8");
+  return { ...result, review_json: sidecarPath };
 }
 
 // ---------------------------------------------------------------- release_checkpoint

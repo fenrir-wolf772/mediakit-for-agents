@@ -1832,7 +1832,7 @@ exactly the unguarded pattern brookcs3/m3u8-mcp-server's
 verify) — MediaKit's `download` exists so the agent never has to.
 
 ### 52. Test a tool over HTTP before wiring up an MCP client — same tools, curl instead of stdio
-`mediakit mcp --http [--port 3000]` serves the same 103 tools over
+`mediakit mcp --http [--port 3000]` serves the same 104 tools over
 HTTP on `127.0.0.1`: `GET /mcp` (metadata), `GET /mcp/tools`
 (every tool + JSON input schema), `POST /mcp/tools/{name}/invoke`
 (`{"arguments": {...}}`), and `POST /` for JSON-RPC 2.0
@@ -2272,7 +2272,7 @@ review strips when `strips: true`), `estimate_conversion`
 sample-encodes to temp, `job` only reads/cancels job state,
 `propose_edit` validates options with the patch_manifest helpers
 and writes nothing; WRITE
-(65) produces a file the caller asked for and never overwrites its
+(66) produces a file the caller asked for and never overwrites its
 own input; DESTRUCTIVE (2 — `patch_manifest`, guarded by
 `expected_revision` plus a `.bak` backup, and the `edit_session`
 commit, guarded by a base sha256 + revision stale check plus a
@@ -2386,9 +2386,55 @@ timestamp. A single-shot film has no boundaries, so the sheet
 reports `file: null` + `skipped_reason` instead of failing.
 Off by default; the verify stays probe-only without it.
 
-### 58h. Browse the catalog before you dump it — progressive discovery
+### 58h. Review a finished video by the numbers AND the eyes — `review`
 
-103 tools is too many schemas to pay for in every turn. Don't start
+`release_checkpoint` is the gate; `review` is the review. One call on
+a finished video runs a format-recipe checklist with numeric
+thresholds (cutfac's `checkVideo`, plus the LUFS they do not measure)
+and writes the eye-check artifacts — a contact sheet and one strip
+per cut — so the numbers and the eyes live in one result:
+
+```bash
+mediakit review out/final.mp4 --platform tiktok --round 1
+```
+
+Checks, in order: `codec` (h264/hevc, plus the platform's own codecs
+when a platform is named), `aspect` (|w/h − ratio| < 0.01),
+`resolution` (9:16 → display height ≥ 1920), `audio` (track present
+unless the recipe allows none), `stream_start` (video/audio starts
+within 0.05s), `fps` (within 0.5 of the recipe fps, or inside the
+platform's fps range), `duration` (inside the recipe range, or under
+the platform cap), `lufs` (inside the recipe range, default MediaKit
+−14 ±0.5). A check with no expectation in the recipe, or no
+measurement available, reports `skipped` — never a fake pass. The
+recipe comes from one source: `--platform` (aspect + fps range +
+loudness range + duration cap + safe zone from that platform's spec),
+`--recipe-file` (JSON `{aspect, fps, duration_min, duration_max,
+require_audio, lufs: [low, high], min_height}` — unknown fields are
+refused), or nothing (default: aspect detected from the video, lufs
+−14 ±0.5).
+
+The artifacts go to `<video-stem>.review/` (or `-o <dir>`):
+`sheet.jpg` — 12 frames by default (max 24 with `--frames`), evenly
+spaced from the first frame to the last, 6 columns for portrait / 4
+for landscape, each tile labelled with its timestamp and drawn with
+the safe-zone overlay (dimmed margins + yellow 2px outline: the
+platform's own zone with `--platform`, cutfac's combined 15/35/6/15
+zone for 9:16 otherwise, no overlay for wider frames); `strips/` —
+one 6-frame strip per detected cut (frames at
+cut−0.25/−0.15/−0.05/+0.05/+0.15/+0.25s, max 8 strips; cuts come
+from MediaKit's content scene detector — cutfac's `gt(scene,0.3)`
+finds zero cuts on real canvas_scene films, measured lượt 201);
+`review.json` — the full result as a sidecar. At most 3 defects are
+named, in check order: fix exactly those 3, re-render, review again.
+`--round` is 1–3 — review stops after 3 rounds. The CLI exits 0 on
+`pass`, 1 on `needs_fixes`, so a delivery script can stop on it. And
+the result says it plainly: a numbers pass is NOT a visual pass —
+read `sheet.jpg` and the strips with a human eye before shipping.
+
+### 58i. Browse the catalog before you dump it — progressive discovery
+
+104 tools is too many schemas to pay for in every turn. Don't start
 from `tools/list` — start from `list_operations`: one compact line
 per tool (name, family, tier, one-sentence summary), optionally
 narrowed with `family` (`inspect`, `edit`, `text`, `image`,
@@ -2503,7 +2549,8 @@ validation returns `valid:false` with the issues listed, so a bad
 film reads as a summary with problems, not a crash. The summary is
 for planning, not for the verdict — a film is only "done" after the
 numbers (`check`/`verify_cuts`/`release-checkpoint`) AND the eyes
-(`thumbnail` contact sheet, 12 frames, looked at frame by frame)
+(`review` sheet + strips, or a `thumbnail` contact sheet, 12 frames,
+looked at frame by frame)
 both pass; never call a render good from the numbers alone.
 
 ## Workflow: vertical captioned clip from a landscape source
