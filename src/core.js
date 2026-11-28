@@ -6,7 +6,7 @@
  */
 import { execFile, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { access, appendFile, copyFile, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { access, appendFile, chmod, copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { constants as fsConstants, createReadStream, createWriteStream } from "node:fs";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -604,11 +604,30 @@ function formatCommand(args) {
   return `${FFMPEG} ${args.map(quoteArg).join(" ")}`;
 }
 
+// Windows drive paths (lượt 203, ý 2799662352/ffmpeg-mcp-server):
+// this host is Linux — `D:/clip.mp4` resolves under the cwd as a
+// relative path `D:/clip.mp4` and then fails as "not found", which
+// hides the real cause. Refuse drive-letter paths up front, in the
+// three path choke points (requireInput / prepareOutput /
+// prepareOutputDir), with the fix in the message: copy the file into
+// the workspace. A bare `D:` or drive-relative `D:foo` is refused
+// too; a URL (`https://…`) is not a drive path — the negative
+// lookahead exempts `letter://` so a URL passed as a path still
+// fails as INPUT_NOT_FOUND, not as a drive path.
+// The check runs on the RAW string, before path.resolve.
+const WINDOWS_DRIVE_RE = /^[A-Za-z]:(?!\/\/)/;
+export function rejectWindowsDrivePath(p, label = "path", code = "INVALID_ARG") {
+  if (typeof p === "string" && WINDOWS_DRIVE_RE.test(p.trim())) {
+    throw new MediaKitError(`${label} uses a Windows drive path (${p.trim()}) — this Linux host cannot read drive letters; copy the file into the workspace and use its workspace path instead`, code);
+  }
+}
+
 /** Resolve a path, require it to exist, and return the absolute path. */
 export async function requireInput(p, label = "input") {
   if (typeof p !== "string" || !p.trim()) {
     throw new MediaKitError(`${label} path is required`, "INVALID_INPUT");
   }
+  rejectWindowsDrivePath(p, label, "INVALID_INPUT");
   const abs = path.resolve(p);
   await assertInsideWorkdir(abs, label);
   try {
@@ -630,6 +649,7 @@ export async function prepareOutput(p, inputs = []) {
   if (typeof p !== "string" || !p.trim()) {
     throw new MediaKitError("output path is required", "INVALID_OUTPUT");
   }
+  rejectWindowsDrivePath(p, "output", "INVALID_OUTPUT");
   const abs = path.resolve(p);
   for (const inPath of inputs) {
     if (inPath && path.resolve(inPath) === abs) {
@@ -657,6 +677,7 @@ export async function prepareOutputDir(dir) {
   if (typeof dir !== "string" || !dir.trim()) {
     throw new MediaKitError("output directory is required", "INVALID_OUTPUT");
   }
+  rejectWindowsDrivePath(dir, "output directory", "INVALID_OUTPUT");
   const abs = path.resolve(dir);
   await assertInsideWorkdir(abs, "output directory");
   await mkdir(abs, { recursive: true });
@@ -690,6 +711,157 @@ async function removeTempDir(dir, { retries = 1, delayMs = 250 } = {}) {
     if (attempt < retries) await new Promise((r) => setTimeout(r, delayMs));
   }
   return lastError ? `cleanup failed: ${lastError.message ?? lastError}` : "cleanup failed: directory still exists after retry";
+}
+
+// ---------------------------------------------------------------- temp hygiene
+// Temp-file hygiene (lượt 203, ý demilp/ffmpeg-mcp lượt 202): MediaKit
+// creates throwaway dirs all over os.tmpdir() (one mkdtemp per
+// heavy tool) and normally removes them in a finally — but a killed
+// process (VM reboot, SIGTERM, cron timeout) leaves them behind, and
+// the stale dirs accumulate silently. Three pieces:
+//   makeTempDir() — the ONLY way to create a temp dir: mkdtemp +
+//     chmod 0o700 (mkdtemp alone is 0777 & ~umask, usually 0755 —
+//     any local user could list a render's intermediates).
+//   scanTempDir() — list mediakit-* entries in os.tmpdir() with age
+//     + size; stale = older than max_age_hours (default 24).
+//   cleanTemp() — delete the stale ones (dry_run lists only).
+// The prefix `mediakit-` is the safety boundary: the cleaner NEVER
+// touches an entry without it, and the size walk never follows a
+// symlink out of the tree (lstat + no recursion into links). A
+// running process's own temp dirs are young (< 24h) so the default
+// threshold cannot delete live work; a caller that lowers the
+// threshold accepts that risk explicitly.
+export const TEMP_DIR_PREFIX = "mediakit-";
+export const TEMP_HYGIENE_DEFAULT_MAX_AGE_HOURS = 24;
+const TEMP_SIZE_WALK_MAX_FILES = 10000;
+
+export async function makeTempDir(prefix, baseDir = os.tmpdir()) {
+  const dir = await mkdtemp(path.join(baseDir, prefix));
+  await chmod(dir, 0o700);
+  return dir;
+}
+
+// Recursive size of one temp entry, never following symlinks: a
+// symlink counts as its own lstat size and is never recursed into.
+// Returns {size_bytes, files} — size_bytes null when the walk hit
+// the file cap or an unreadable entry (the entry is still listed,
+// just without a trustworthy size).
+async function tempEntrySize(entryPath) {
+  let size = 0;
+  let files = 0;
+  let truncated = false;
+  const stack = [entryPath];
+  while (stack.length) {
+    if (files >= TEMP_SIZE_WALK_MAX_FILES) { truncated = true; break; }
+    const cur = stack.pop();
+    let st;
+    try { st = await lstat(cur); } catch { truncated = true; continue; }
+    if (st.isSymbolicLink() || st.isFile()) { size += st.size; files++; continue; }
+    if (!st.isDirectory()) { size += st.size; files++; continue; }
+    let names;
+    try { names = await readdir(cur); } catch { truncated = true; continue; }
+    for (const n of names) stack.push(path.join(cur, n));
+  }
+  return { size_bytes: truncated ? null : size, files, truncated };
+}
+
+export async function scanTempDir({ maxAgeHours = TEMP_HYGIENE_DEFAULT_MAX_AGE_HOURS, tmpdir = os.tmpdir() } = {}) {
+  const maxAge = num(maxAgeHours, "max_age_hours", { min: 1, max: 720 });
+  const now = Date.now();
+  let names;
+  try {
+    names = await readdir(tmpdir);
+  } catch (e) {
+    throw new MediaKitError(`cannot list temp dir ${tmpdir}: ${e.message ?? e}`, "TEMP_SCAN_FAILED");
+  }
+  const stale = [];
+  let youngCount = 0;
+  let scannedCount = 0;
+  for (const name of names) {
+    if (!name.startsWith(TEMP_DIR_PREFIX)) continue;
+    scannedCount++;
+    const entryPath = path.join(tmpdir, name);
+    let st;
+    try { st = await lstat(entryPath); } catch { continue; } // vanished mid-scan: ignore
+    const ageHours = (now - st.mtimeMs) / 3600000;
+    if (ageHours <= maxAge) { youngCount++; continue; }
+    const kind = st.isDirectory() ? "directory" : st.isSymbolicLink() ? "symlink" : "file";
+    const { size_bytes, truncated } = await tempEntrySize(entryPath);
+    stale.push({ name, path: entryPath, kind, age_hours: +ageHours.toFixed(2), size_bytes, ...(truncated ? { size_truncated: true } : {}) });
+  }
+  stale.sort((a, b) => b.age_hours - a.age_hours);
+  const staleBytes = stale.every((e) => e.size_bytes !== null) ? stale.reduce((a, e) => a + e.size_bytes, 0) : null;
+  return {
+    tmpdir,
+    max_age_hours: maxAge,
+    scanned_count: scannedCount,
+    young_count: youngCount,
+    stale_count: stale.length,
+    stale_bytes: staleBytes,
+    oldest_age_hours: stale.length ? stale[0].age_hours : null,
+    stale,
+  };
+}
+
+// Delete stale mediakit-* temp entries (older than max_age_hours).
+// dry_run lists without deleting. Only entries scanTempDir reports
+// as stale are ever deleted — young entries and anything without
+// the prefix are left alone. A failed delete is reported in
+// `failed` (with the error), never thrown: one stuck entry must not
+// hide the rest of the cleanup.
+export async function cleanTemp({ maxAgeHours = TEMP_HYGIENE_DEFAULT_MAX_AGE_HOURS, dryRun = false, tmpdir = os.tmpdir() } = {}) {
+  const scan = await scanTempDir({ maxAgeHours, tmpdir });
+  const deleted = [];
+  const failed = [];
+  let freedBytes = 0;
+  for (const entry of scan.stale) {
+    if (dryRun) {
+      deleted.push({ ...entry, deleted: false, dry_run: true });
+      continue;
+    }
+    let err = null;
+    if (entry.kind === "directory") {
+      err = await removeTempDir(entry.path);
+    } else {
+      try { await rm(entry.path, { force: true }); } catch (e) { err = e.message ?? String(e); }
+    }
+    if (err) {
+      failed.push({ path: entry.path, kind: entry.kind, error: err });
+    } else {
+      deleted.push({ ...entry, deleted: true });
+      if (entry.size_bytes !== null) freedBytes += entry.size_bytes;
+    }
+  }
+  return {
+    operation: "clean_temp",
+    tmpdir: scan.tmpdir,
+    max_age_hours: scan.max_age_hours,
+    dry_run: Boolean(dryRun),
+    stale_count: scan.stale_count,
+    deleted,
+    failed,
+    kept_young: scan.young_count,
+    freed_bytes: dryRun ? 0 : freedBytes,
+  };
+}
+
+// Read-only temp-hygiene summary for doctor(): stale count/bytes +
+// oldest age. Never throws — a scan failure is reported as an
+// error field, and never fails doctor.ok (stale temp is hygiene,
+// not a broken toolchain).
+export async function tempHygieneStatus({ maxAgeHours = TEMP_HYGIENE_DEFAULT_MAX_AGE_HOURS } = {}) {
+  try {
+    const scan = await scanTempDir({ maxAgeHours });
+    return {
+      tmpdir: scan.tmpdir,
+      stale_count: scan.stale_count,
+      stale_bytes: scan.stale_bytes,
+      oldest_age_hours: scan.oldest_age_hours,
+      young_count: scan.young_count,
+    };
+  } catch (e) {
+    return { tmpdir: os.tmpdir(), error: e.message ?? String(e) };
+  }
 }
 
 // Write + delete a throwaway file in `dirAbs`: proves the directory
@@ -1362,7 +1534,7 @@ async function smartCutTrim({ inPath, outPath, s, dur, dryRun = false, checkFram
   const tailStart = nextKf;
   const tailDur = +(reqEnd - nextKf).toFixed(3);
   const ext = path.extname(outPath).slice(1).toLowerCase() || "mp4";
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-smartcut-"));
+  const tmpDir = await makeTempDir("mediakit-smartcut-");
   const headPath = path.join(tmpDir, `head.${ext}`);
   const tailPath = path.join(tmpDir, `tail.${ext}`);
   const listPath = path.join(tmpDir, "list.txt");
@@ -2192,7 +2364,7 @@ export async function thumbnail({ input, output, frames = 6, columns = 3, width 
   // last row is padded with black tiles so `tile` always sees a full
   // grid (it only emits on a complete grid or at EOF — padding keeps
   // both paths identical).
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-thumbnail-"));
+  const tmpDir = await makeTempDir("mediakit-thumbnail-");
   let headerLines = null;
   let tileTimes = baseTimes;
   let sharpness = null;
@@ -2322,7 +2494,7 @@ export async function inlineSheetImage(sheetPath, maxBytes = INLINE_IMAGE_MAX_BY
     const d = await dimsOf(sheetPath);
     return { data_base64: full.toString("base64"), bytes: full.length, downscaled: false, mime_type: mimeOf(full), ...d };
   }
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-inline-"));
+  const tmpDir = await makeTempDir("mediakit-inline-");
   try {
     // First step is strictly smaller than the sheet itself: scaling a
     // 1080-wide sheet "down" to 1280 would upscale it.
@@ -2409,7 +2581,7 @@ export async function extractFrames({ input, outputDir, count = 6, format = "png
   const frames = [];
   let sharpTmp = null;
   try {
-    if (wantSharpest) sharpTmp = await mkdtemp(path.join(os.tmpdir(), "mediakit-frames-sharp-"));
+    if (wantSharpest) sharpTmp = await makeTempDir("mediakit-frames-sharp-");
     for (let i = 0; i < n; i++) {
       const winStart = +((i * duration) / n).toFixed(3);
       const winEnd = +(((i + 1) * duration) / n).toFixed(3);
@@ -2528,7 +2700,7 @@ export async function previewCompare({ before, after, timestamps, outputDir, wid
       pairs_changed: null, pairs_total: pairs.length,
     };
   }
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-preview-compare-"));
+  const tmpDir = await makeTempDir("mediakit-preview-compare-");
   try {
     for (const p of pairs) {
       const t = p.timestamp_seconds;
@@ -3504,7 +3676,7 @@ export function voiceSyncMs(a, b) {
 // start, so the WAV runs on the video's clock (Takes 2026-10-11):
 // second 0 is frame 0, also when the audio starts late.
 async function decodeMono48000(inPath) {
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-cleanvoice-"));
+  const tmpDir = await makeTempDir("mediakit-cleanvoice-");
   const rawPath = path.join(tmpDir, "audio.f32");
   try {
     await run(FFMPEG, ["-y", "-v", "error", "-i", inPath, "-vn", "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", String(CLEAN_VOICE_SR), "-f", "f32le", rawPath]);
@@ -4491,7 +4663,7 @@ export async function burnCaptions({ input, output, captions = null, wordsFile =
   let tmpDir = null;
   let capPath;
   if (wordsPath) {
-    tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-burnwords-"));
+    tmpDir = await makeTempDir("mediakit-burnwords-");
     capPath = path.join(tmpDir, "chunked.srt");
     await writeFile(capPath, formatSrtBody(grouped.cues.map((c) => ({ startMs: c.startMs, endMs: c.endMs, text: c.text }))), "utf8");
   } else {
@@ -5894,7 +6066,7 @@ export async function transcribe({ input, output, model = "tiny", language = "au
     if (!both.available) throw new MediaKitError(`transcribe: ${both.fix}`, "ASR_NOT_INSTALLED");
     selected = both;
   }
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-asr-"));
+  const tmpDir = await makeTempDir("mediakit-asr-");
   try {
     const wav = path.join(tmpDir, "asr.wav");
     await run(FFMPEG, ["-y", "-i", inPath, "-vn", "-c:a", "pcm_s16le", "-ar", "16000", "-ac", "1", wav]);
@@ -7842,7 +8014,7 @@ export async function measurePalette({ input, colors }) {
   const duration = meta.duration_seconds;
   if (duration === null || duration <= 0) throw new MediaKitError("could not read input duration", "PROBE_FAILED");
   const fps = Math.min(PALETTE_SAMPLE_FPS, PALETTE_MAX_FRAMES / duration);
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-palette-"));
+  const tmpDir = await makeTempDir("mediakit-palette-");
   try {
     await run(FFMPEG, ["-hide_banner", "-nostats", "-i", inPath,
       "-vf", `fps=${+fps.toFixed(3)},scale=96:-2`, "-f", "image2", path.join(tmpDir, "f-%04d.png")]);
@@ -8741,7 +8913,7 @@ export async function fastForwardClip({ input, segments, output, badge = true, l
         tmpDir = path.join(os.tmpdir(), "mediakit-fastforward-dryrun");
         await mkdir(tmpDir, { recursive: true });
       } else {
-        tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-fastforward-"));
+        tmpDir = await makeTempDir("mediakit-fastforward-");
       }
       const speeds = [...new Set(pieces.filter((p) => p.speed !== 1).map((p) => p.speed))];
       for (let i = 0; i < speeds.length; i++) {
@@ -10465,7 +10637,7 @@ export async function slideshow({ images = null, imagesGlob = null, output, dura
     if (!audioMeta.audio) throw new MediaKitError(`slideshow --audio needs an audio file, got ${audio} (no audio stream)`, "INVALID_ARG");
   }
   const total = +durs.reduce((a, b) => a + b, 0).toFixed(3);
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-slideshow-"));
+  const tmpDir = await makeTempDir("mediakit-slideshow-");
   try {
     if (dryRun) {
       // Stage 1 commands come from image_to_video's own dry-run (exact,
@@ -10788,7 +10960,7 @@ export function parseStabTrfMotion(text) {
 }
 
 async function measureStabOutputMotion(file) {
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-stab-measure-"));
+  const tmpDir = await makeTempDir("mediakit-stab-measure-");
   try {
     const trfPath = path.join(tmpDir, "transforms.trf");
     await run(FFMPEG, [
@@ -10860,7 +11032,7 @@ export async function stabilize({
     if (!refMeta.video) throw new MediaKitError("stabilize --reference needs a video file", "INVALID_ARG");
   }
   const ext = path.extname(outPath).slice(1).toLowerCase();
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-stab-"));
+  const tmpDir = await makeTempDir("mediakit-stab-");
   const trfPath = path.join(tmpDir, "transforms.trf");
   try {
     const detectFilter = `vidstabdetect=result=${trfPath}:shakiness=${sh}:accuracy=${ac}:stepsize=${st}:mincontrast=${mc}:tripod=${tripod ? 1 : 0}`;
@@ -11560,7 +11732,7 @@ export async function estimateConversion({ input, videoCodec = "libx264", crf = 
     size_bytes: meta.size_bytes,
   };
   const notes = [];
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-estimate-"));
+  const tmpDir = await makeTempDir("mediakit-estimate-");
   let cleanupWarning = null;
   let result = null;
   try {
@@ -12051,7 +12223,7 @@ export async function compress({ input, output, quality = "medium", maxWidth = n
       // to the AAC encoder as well, and it fails reading
       // `<passlogfile>-1.log` when pass 1 ran with `-an` and never
       // created it (CI run #43062155627 on the BtbN master build).
-      const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-pass-"));
+      const tmpDir = await makeTempDir("mediakit-pass-");
       const passlog = path.join(tmpDir, "pass");
       try {
         const vf = scaleFilter ? ["-vf", scaleFilter] : [];
@@ -14011,6 +14183,9 @@ const TOOL_REQUIREMENTS = {
   // validate_shot_spec is pure Node + ffprobe only (JSON parse,
   // vm.Script syntax check, probe for still/video) — no ffmpeg needed.
   validate_shot_spec: {},
+  // clean_temp only lists/deletes files in os.tmpdir() — pure Node,
+  // no ffmpeg capability needed.
+  clean_temp: {},
   // project_summary is pure Node + ffprobe only (JSON parse,
   // validateAssembleManifest probes every media file) — no ffmpeg needed.
   project_summary: {},
@@ -14400,7 +14575,7 @@ async function runDoctorSmoke(tools) {
   }
   let workRoot = null;
   try { workRoot = await workdirRoot(); } catch { workRoot = null; }
-  const tmpDir = await mkdtemp(path.join(workRoot ?? os.tmpdir(), "mediakit-doctor-smoke-"));
+  const tmpDir = await makeTempDir("mediakit-doctor-smoke-", workRoot ?? os.tmpdir());
   let ok = true;
   let pathGuards = null;
   try {
@@ -14586,6 +14761,10 @@ export async function doctor({ smoke = false } = {}) {
     // probe_cache — hits/misses since this process started, plus
     // entries. Env MEDIAKIT_ENCODER_CACHE=0 disables it.
     encoder_cache: encoderProbeCacheStats(),
+    // Temp hygiene (lượt 203): stale mediakit-* temp entries in
+    // os.tmpdir() older than 24h — informational only, never fails
+    // ok; run clean_temp to delete them.
+    temp_hygiene: await tempHygieneStatus(),
     audit,
     jobs_dir: jobsDir,
     voice_venv: voiceVenv,
@@ -16481,7 +16660,7 @@ async function sampleHighlightFrames({ input, fps = HIGHLIGHTS_DEFAULT_FPS, thre
   // sparse to see a cut, so that is the refusal line (40 min).
   const effFps = Math.min(fps, HIGHLIGHTS_MAX_FRAMES / duration);
   if (effFps < HIGHLIGHTS_MIN_FPS) throw new MediaKitError(`highlights: ${duration}s is too long — at ${HIGHLIGHTS_MIN_FPS} fps the ${HIGHLIGHTS_MAX_FRAMES}-frame cap covers only ${HIGHLIGHTS_MAX_FRAMES / HIGHLIGHTS_MIN_FPS}s`, "INVALID_ARG");
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-highlights-"));
+  const tmpDir = await makeTempDir("mediakit-highlights-");
   try {
     await run(FFMPEG, ["-hide_banner", "-nostats", "-i", inPath,
       "-vf", `fps=${+effFps.toFixed(3)},scale=32:-2`, "-f", "image2", path.join(tmpDir, "f-%04d.png")]);
@@ -17988,7 +18167,7 @@ export function trackBeatsDP(flux, fps, periodFrames, { tightness = 2 } = {}) {
 // the bpm family (bpm, beat_grid, tempo_drift). Extracted from
 // detectBpm (lượt 89) so the three tools decode identically.
 async function decodeMono22050(inPath) {
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-bpm-"));
+  const tmpDir = await makeTempDir("mediakit-bpm-");
   const rawPath = path.join(tmpDir, "audio.f32");
   try {
     await run(FFMPEG, ["-y", "-v", "error", "-i", inPath, "-vn", "-ac", "1", "-ar", String(BPM_SAMPLE_RATE), "-f", "f32le", rawPath]);
@@ -26193,7 +26372,7 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
   let draftPath = videoAbs;
   let draftMade = false;
   if (meta.video.height > dh) {
-    const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-verify-cuts-"));
+    const tmpDir = await makeTempDir("mediakit-verify-cuts-");
     draftPath = path.join(tmpDir, "draft.mp4");
     const w = Math.max(2, Math.floor(((meta.video.width * dh) / meta.video.height / 2)) * 2);
     await run(FFMPEG, ["-hide_banner", "-nostats", "-i", videoAbs, "-vf", `scale=${w}:${dh}`, "-an", "-c:v", "libx264", "-crf", "28", "-preset", "veryfast", "-y", draftPath]);
@@ -26335,7 +26514,7 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
       const stem = path.parse(videoAbs).name;
       stripsDirAbs = await prepareOutputDir(stripsDir ?? path.join(path.dirname(videoAbs), `${stem}.cut-strips`));
       stripsResult = [];
-      const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-verify-strips-"));
+      const tmpDir = await makeTempDir("mediakit-verify-strips-");
       try {
         for (const b of cuts) {
           const cutT = b.expected_seconds;
@@ -26387,7 +26566,7 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
       } else {
         const stem = path.parse(videoAbs).name;
         cutSheetPathAbs = await prepareOutput(cutSheetPath ?? path.join(path.dirname(videoAbs), `${stem}.cut-sheet.png`), [videoAbs]);
-        const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-verify-cut-sheet-"));
+        const tmpDir = await makeTempDir("mediakit-verify-cut-sheet-");
         try {
           let i = 0;
           for (const row of sheet.rows) {
@@ -26778,7 +26957,7 @@ export async function reviewVideo({ input, platform = null, recipe = null, recip
     cutsError = e?.message ?? String(e);
   }
   const stripCuts = cuts.slice(0, REVIEW_MAX_STRIPS);
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-review-"));
+  const tmpDir = await makeTempDir("mediakit-review-");
   let sheetPath;
   let sheetMeta;
   const strips = [];
@@ -27178,7 +27357,7 @@ export async function diagnoseFilm({ manifestPath, styleFile = null, stamp = fal
       }
     }
   }
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "mediakit-diagnose-"));
+  const tmpDir = await makeTempDir("mediakit-diagnose-");
   try {
     add("timeline", "info",
       `${plan.shots.length} shots cover ${plan.total_seconds}s (${plan.total_frames} frames @${plan.fps}fps, ${plan.width}x${plan.height}) on a voice of ${plan.voice.duration_seconds}s + ${plan.voice.lead}s lead + ${plan.voice.tail}s tail`,

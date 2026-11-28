@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "mediakit_version": "0.1.0",
-  "tool_count": 104,
+  "tool_count": 105,
   "transports": [
     "stdio",
     "http"
@@ -10,7 +10,7 @@
     {
       "name": "inspect",
       "description": "Measure a file and answer a question — probe, QC, tempo, hooks, chapters.",
-      "count": 29
+      "count": 30
     },
     {
       "name": "edit",
@@ -5850,6 +5850,32 @@
       }
     },
     {
+      "name": "clean_temp",
+      "family": "inspect",
+      "tier": "WRITE",
+      "summary": "Delete stale MediaKit temp files: mediakit-* entries under the OS temp dir older than max_age_hours (default 24h) — the throwaway dirs heavy tools leave behind…",
+      "description": "Delete stale MediaKit temp files: mediakit-* entries under the OS temp dir older than max_age_hours (default 24h) — the throwaway dirs heavy tools leave behind when a process is killed mid-run (VM reboot, SIGTERM, cron timeout). Only entries with the mediakit- prefix are ever touched, and young entries are always kept; a failed delete is reported in failed, never thrown. dry_run=true lists what would be deleted without deleting anything. doctor reports the same stale count read-only in temp_hygiene.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "max_age_hours": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 720,
+            "default": 24,
+            "description": "Delete entries older than this many hours (default 24, 1-720)"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "List what would be deleted without deleting anything (default false)"
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
       "name": "motion",
       "family": "inspect",
       "tier": "READ",
@@ -6780,7 +6806,7 @@
       "family": "meta",
       "tier": "READ",
       "summary": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the…",
-      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 104 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 105 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7075,5 +7101,5 @@
       }
     }
   ],
-  "spec_hash": "1861c66c865ff2eb24d0adcf8082bdaa3d7a9f5f77f8e96485b4df2d2d343d33"
+  "spec_hash": "4554d58c2c28d8225524e76e17ac0280c8a4fb4c2902553701fb9e093ecdbec3"
 }

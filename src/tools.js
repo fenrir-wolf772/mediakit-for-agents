@@ -2272,6 +2272,30 @@ export const TOOL_DEFS = [
   },
 
 
+  // Temp-file hygiene (demilp/ffmpeg-mcp's temp-dir idea, lượt 203):
+  // every heavy tool works in a mediakit-* dir under os.tmpdir() and
+  // removes it in a finally — but a killed process (VM reboot,
+  // SIGTERM, cron timeout) leaves stale dirs behind. clean_temp
+  // deletes mediakit-* entries older than max_age_hours (default
+  // 24h); dry_run lists without deleting. The prefix is the safety
+  // boundary: nothing without it is ever touched, and young entries
+  // are always kept. doctor reports the same stale count in
+  // temp_hygiene (read-only).
+  {
+    name: "clean_temp",
+    tier: "WRITE",
+    description: "Delete stale MediaKit temp files: mediakit-* entries under the OS temp dir older than max_age_hours (default 24h) — the throwaway dirs heavy tools leave behind when a process is killed mid-run (VM reboot, SIGTERM, cron timeout). Only entries with the mediakit- prefix are ever touched, and young entries are always kept; a failed delete is reported in failed, never thrown. dry_run=true lists what would be deleted without deleting anything. doctor reports the same stale count read-only in temp_hygiene.",
+    schema: {
+    max_age_hours: z.number().min(1).max(720).default(24).describe("Delete entries older than this many hours (default 24, 1-720)"),
+    dry_run: z.boolean().default(false).describe("List what would be deleted without deleting anything (default false)"),
+  },
+    handler: async (a) => safe(() => core.cleanTemp({
+    maxAgeHours: a.max_age_hours,
+    dryRun: a.dry_run === true,
+  })),
+  },
+
+
   {
     name: "motion",
     tier: "READ",
@@ -2817,7 +2841,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 104 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 105 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -2989,7 +3013,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 104 tools and tools/list dumps the full JSON schema
+// The catalog is 105 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -3014,7 +3038,7 @@ export const TOOL_FAMILY_DESCRIPTIONS = {
 };
 
 export const TOOL_FAMILY_OF = {
-  // inspect (29)
+  // inspect (30)
   probe: "inspect", check: "inspect", cropdetect: "inspect", scenes: "inspect",
   keyframes: "inspect", audio_levels: "inspect", motion: "inspect", bpm: "inspect",
   beat_grid: "inspect", tempo_drift: "inspect", hook: "inspect", highlights: "inspect",
@@ -3024,6 +3048,7 @@ export const TOOL_FAMILY_OF = {
   review: "inspect",
   transitions: "inspect", estimate_conversion: "inspect", doctor: "inspect",
   qa_report: "inspect", audit: "inspect", safety: "inspect", receipt: "inspect",
+  clean_temp: "inspect",
   // edit (39)
   trim: "edit", crop: "edit", resize: "edit", extract_audio: "edit", extract_frame: "edit",
   loudness: "edit", concat: "edit", grade: "edit", make_loopable: "edit", freeze: "edit",

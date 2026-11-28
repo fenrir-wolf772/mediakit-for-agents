@@ -680,6 +680,21 @@ plus refusal cases (output overwrites input; input/output/symlink
 escaping the workdir) — the sandbox cases run only when a workdir
 is set, otherwise they are reported skipped, never faked as passes.
 
+Windows drive paths (`D:/clip.mp4`, `d:\foo\x.mp4`, even
+drive-relative `E:foo.mp4`) are refused up front with
+`INVALID_INPUT` / `INVALID_OUTPUT` — this host is Linux and cannot
+read drive letters; copy the file into the workspace and use its
+workspace path instead. A URL (`https://…`) is not a drive path and
+still fails as `INPUT_NOT_FOUND` when passed as a file path.
+
+Temp hygiene: every throwaway dir MediaKit creates is mode 0o700
+(`makeTempDir`), and a killed process leaves stale `mediakit-*` dirs
+behind in the OS temp dir. `doctor` reports them read-only in
+`temp_hygiene` (stale count/bytes, oldest age, 24h threshold);
+`clean_temp` deletes entries older than `--max-age-hours` (default
+24, `--dry-run` lists only) — only `mediakit-*` entries are ever
+touched, young entries are always kept.
+
 ### 26. GIFs for READMEs: `export_gif`, and read the retry line on errors
 `export_gif` turns a clip (or a `--start`/`--end` segment) into an
 animated GIF with a two-pass palette — the palette is built from the
@@ -1833,7 +1848,7 @@ exactly the unguarded pattern brookcs3/m3u8-mcp-server's
 verify) — MediaKit's `download` exists so the agent never has to.
 
 ### 52. Test a tool over HTTP before wiring up an MCP client — same tools, curl instead of stdio
-`mediakit mcp --http [--port 3000]` serves the same 104 tools over
+`mediakit mcp --http [--port 3000]` serves the same 105 tools over
 HTTP on `127.0.0.1`: `GET /mcp` (metadata), `GET /mcp/tools`
 (every tool + JSON input schema), `POST /mcp/tools/{name}/invoke`
 (`{"arguments": {...}}`), and `POST /` for JSON-RPC 2.0
@@ -2273,7 +2288,7 @@ review strips when `strips: true`), `estimate_conversion`
 sample-encodes to temp, `job` only reads/cancels job state,
 `propose_edit` validates options with the patch_manifest helpers
 and writes nothing; WRITE
-(66) produces a file the caller asked for and never overwrites its
+(67) produces a file the caller asked for and never overwrites its
 own input; DESTRUCTIVE (2 — `patch_manifest`, guarded by
 `expected_revision` plus a `.bak` backup, and the `edit_session`
 commit, guarded by a base sha256 + revision stale check plus a
@@ -2435,7 +2450,7 @@ read `sheet.jpg` and the strips with a human eye before shipping.
 
 ### 58i. Browse the catalog before you dump it — progressive discovery
 
-104 tools is too many schemas to pay for in every turn. Don't start
+105 tools is too many schemas to pay for in every turn. Don't start
 from `tools/list` — start from `list_operations`: one compact line
 per tool (name, family, tier, one-sentence summary), optionally
 narrowed with `family` (`inspect`, `edit`, `text`, `image`,

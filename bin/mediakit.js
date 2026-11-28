@@ -1170,6 +1170,15 @@ const COMMANDS = {
       ["-o, --output-dir", "Output directory for sheet.jpg, strips/ and review.json (default <video-stem>.review/ next to the video)"],
     ],
   },
+  "clean-temp": {
+    usage: "mediakit clean-temp [--max-age-hours 24] [--dry-run]",
+    desc: "Delete stale MediaKit temp files: mediakit-* entries under the OS temp dir older than --max-age-hours (default 24h) — the throwaway dirs heavy tools leave behind when a process is killed mid-run (VM reboot, SIGTERM, cron timeout). Only entries with the mediakit- prefix are ever touched, and young entries are always kept; a failed delete is reported in failed, never thrown. --dry-run lists what would be deleted without deleting anything. doctor reports the same stale count read-only in temp_hygiene.",
+    args: [],
+    options: [
+      ["--max-age-hours", "Delete entries older than this many hours (default 24, 1-720)"],
+      ["--dry-run", "List what would be deleted without deleting anything"],
+    ],
+  },
   diagnose: {
     usage: "mediakit diagnose <film.json> [--style-file <style.json>] [--stamp] [--use-stamp]",
     desc: "Director preflight for an assemble film manifest: validate the manifest, then measure what validation cannot — real motion inside each video shot's exact window (a frozen video is an error), source geometry vs the film frame (upscale over 2x or a low fps warns), the visual seam across each transition, voice loudness, caption coverage and gaps, music loop count, sfx tails past the film end, chapter alignment to cuts, text layers that are too tall or sit in the burned-caption band, and style pace (cuts per minute + longest hold scored against the style.json — an explicit --style-file, or the style.json sitting next to the film; films under 15s are too short to compare), and per-shot pacing (a run of 3+ same-look shots, a shot under 1s or over 15s, dialogue denser than 15 chars/s). Probe-only, writes nothing. A broken manifest reports verdict fail with format_error instead of exiting 2. Run it after writing a film.json and before approve/render; run verify after the render. --stamp writes a QC stamp sidecar <film>.mediakit-diagnose.json keyed on the film fingerprint (manifest + voice + music + sfx + captions + assets + brand) plus the style file hash and the ffmpeg/ffprobe versions; --use-stamp reuses it instead of re-running the preflight when the film, the style and the toolchain all still match, and reports stamp.used=false with the stale reason (no_stamp/film_changed/environment_mismatch/stamp_invalid) when they do not — a stamp never overrides a fresh run.",
@@ -1368,7 +1377,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 104 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 105 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -2756,6 +2765,12 @@ async function main() {
         });
         break;
       }
+      case "clean-temp":
+        result = await core.cleanTemp({
+          maxAgeHours: numOpt(opts, "max_age_hours") ?? 24,
+          dryRun: opts.dry_run === true,
+        });
+        break;
       case "diagnose": {
         if (!positional[0]) fail("missing manifest file: mediakit diagnose <film.json>");
         result = await core.diagnoseFilm({
