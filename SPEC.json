@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "mediakit_version": "0.1.0",
-  "tool_count": 106,
+  "tool_count": 107,
   "transports": [
     "stdio",
     "http"
@@ -30,7 +30,7 @@
     {
       "name": "assemble",
       "description": "Director workflow: film, manifest, jobs and release.",
-      "count": 19
+      "count": 20
     },
     {
       "name": "meta",
@@ -6806,7 +6806,7 @@
       "family": "meta",
       "tier": "READ",
       "summary": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the…",
-      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 106 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 107 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7116,6 +7116,188 @@
       }
     },
     {
+      "name": "compose",
+      "family": "assemble",
+      "tier": "WRITE",
+      "summary": "The director's compose ensemble + checkpoint gate (cueframe's Director compose idea): gate several candidate films against one brief and keep only the winner,…",
+      "description": "The director's compose ensemble + checkpoint gate (cueframe's Director compose idea): gate several candidate films against one brief and keep only the winner, then seal the approval in a durable checkpoint. compose (default) evaluates every candidate with the same brief gate the brief tool uses — an uncovered beat, a missing must_say line, or a film outside the duration budget is a hard failure; must_show items are unknowns, never passes — and picks the winner by verdict order (pass, then unknown, then fail) with deterministic tie-breaks (fewer unknowns, then fewer failures, then candidate order). NO numeric score is reported. It writes the winner film to output and, when checkpoint is given, a checkpoint JSON naming the brief and the winner film by sha256 of canonical JSON (key order does not matter), plus every candidate's verdict; it refuses to overwrite either file unless force:true. check_checkpoint gates a film against a checkpoint: pass only when the film hash matches the approved winner and, when a brief is supplied, the brief hash matches the checkpoint's brief — a re-cut after approval or a film approved under a different brief fails with the reason named. check_checkpoint writes nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "compose",
+              "check_checkpoint"
+            ],
+            "default": "compose",
+            "description": "compose: pick the winning candidate and write it + the checkpoint; check_checkpoint: gate a film against a checkpoint (writes nothing)"
+          },
+          "brief": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Film title (required)"
+              },
+              "goal": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What the film must achieve (required)"
+              },
+              "audience": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Who the film is for (optional)"
+              },
+              "platform": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Delivery platform id, e.g. tiktok (optional, must be a known platform)"
+              },
+              "target_duration_seconds": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Total duration budget in seconds (optional)"
+              },
+              "beats": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Beat id (required, unique)"
+                    },
+                    "role": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Beat role: hook, context, body, proof, cta, or outro"
+                    },
+                    "summary": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "What this beat shows/says (required)"
+                    },
+                    "target_duration_seconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "description": "Beat duration in seconds (optional)"
+                    },
+                    "must_show": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "Visual requirements (checked by eye, never auto-passed)"
+                    },
+                    "must_say": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "Lines the covering shots must say"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "role",
+                    "summary"
+                  ],
+                  "additionalProperties": true
+                },
+                "minItems": 1,
+                "description": "Beats in arc order (1-32, required)"
+              },
+              "constraints": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Free-text rules the film must obey (optional)"
+              }
+            },
+            "required": [
+              "title",
+              "goal",
+              "beats"
+            ],
+            "additionalProperties": true,
+            "description": "Brief object, inline. Omit when passing brief_file."
+          },
+          "brief_file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brief JSON file. Pass this OR brief inline, never both."
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Candidate id (required, unique — the winner is named by it)"
+                },
+                "film": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": true,
+                  "description": "Candidate film object (a film.json document)"
+                }
+              },
+              "required": [
+                "id",
+                "film"
+              ],
+              "additionalProperties": true
+            },
+            "minItems": 1,
+            "maxItems": 32,
+            "description": "Candidate films, inline. Omit when passing candidate_files."
+          },
+          "candidate_files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/brief_file"
+            },
+            "minItems": 1,
+            "maxItems": 32,
+            "description": "Candidate film.json files (candidate id = file stem). Pass this OR candidates inline, never both."
+          },
+          "film_file": {
+            "$ref": "#/properties/brief_file",
+            "description": "Film JSON file to gate (check_checkpoint only, required)"
+          },
+          "checkpoint_file": {
+            "$ref": "#/properties/brief_file",
+            "description": "Checkpoint JSON file to gate against (check_checkpoint only, required)"
+          },
+          "output": {
+            "$ref": "#/properties/brief_file",
+            "description": "Winner film path to write (compose only, required)"
+          },
+          "checkpoint": {
+            "$ref": "#/properties/brief_file",
+            "description": "Checkpoint JSON path to write (compose only, optional)"
+          },
+          "force": {
+            "type": "boolean",
+            "default": false,
+            "description": "Overwrite an existing winner film / checkpoint (compose only, default false)"
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
       "name": "project_summary",
       "family": "assemble",
       "tier": "READ",
@@ -7240,5 +7422,5 @@
       }
     }
   ],
-  "spec_hash": "80c7a7f981a2a13d45b4ff50df88836f6bdfded42646513fedd6a4bc815e08a7"
+  "spec_hash": "6d81d2a7082fb8ed5f8720a967c0ee2c48bf1b5bebaf381e259c54dccc689945"
 }

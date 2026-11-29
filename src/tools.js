@@ -2841,7 +2841,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 106 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 107 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -2959,6 +2959,69 @@ export const TOOL_DEFS = [
     })),
   },
 
+  // Compose (cueframe-ai/cueframe-mcp's Director compose ensemble +
+  // checkpoint idea, lát cắt 2 — the brief tool was lát cắt 1): gate
+  // several candidate films against one brief and keep only the
+  // winner, then seal the approval in a durable checkpoint. The
+  // ranking is a verdict order (pass < unknown < fail) with
+  // deterministic tie-breaks (fewer unknowns, then fewer failures,
+  // then candidate order) — NO numeric score is reported at all, a
+  // failed brief requirement stays a failure whatever any score
+  // would say. The checkpoint names the brief and the winner film
+  // by sha256 of canonical JSON, so check_checkpoint can prove a
+  // film on disk is the approved cut and not a re-cut made after
+  // approval; a film approved under a different brief fails the
+  // gate too. compose writes the winner film + checkpoint and
+  // refuses to overwrite either unless force:true; check_checkpoint
+  // writes nothing.
+  {
+    name: "compose",
+    tier: "WRITE",
+    description: "The director's compose ensemble + checkpoint gate (cueframe's Director compose idea): gate several candidate films against one brief and keep only the winner, then seal the approval in a durable checkpoint. compose (default) evaluates every candidate with the same brief gate the brief tool uses — an uncovered beat, a missing must_say line, or a film outside the duration budget is a hard failure; must_show items are unknowns, never passes — and picks the winner by verdict order (pass, then unknown, then fail) with deterministic tie-breaks (fewer unknowns, then fewer failures, then candidate order). NO numeric score is reported. It writes the winner film to output and, when checkpoint is given, a checkpoint JSON naming the brief and the winner film by sha256 of canonical JSON (key order does not matter), plus every candidate's verdict; it refuses to overwrite either file unless force:true. check_checkpoint gates a film against a checkpoint: pass only when the film hash matches the approved winner and, when a brief is supplied, the brief hash matches the checkpoint's brief — a re-cut after approval or a film approved under a different brief fails with the reason named. check_checkpoint writes nothing.",
+    schema: {
+    action: z.enum(["compose", "check_checkpoint"]).default("compose").describe("compose: pick the winning candidate and write it + the checkpoint; check_checkpoint: gate a film against a checkpoint (writes nothing)"),
+    brief: z.object({
+      title: z.string().min(1).describe("Film title (required)"),
+      goal: z.string().min(1).describe("What the film must achieve (required)"),
+      audience: z.string().min(1).optional().describe("Who the film is for (optional)"),
+      platform: z.string().min(1).optional().describe("Delivery platform id, e.g. tiktok (optional, must be a known platform)"),
+      target_duration_seconds: z.number().positive().optional().describe("Total duration budget in seconds (optional)"),
+      beats: z.array(z.object({
+        id: z.string().min(1).describe("Beat id (required, unique)"),
+        role: z.string().min(1).describe("Beat role: hook, context, body, proof, cta, or outro"),
+        summary: z.string().min(1).describe("What this beat shows/says (required)"),
+        target_duration_seconds: z.number().positive().optional().describe("Beat duration in seconds (optional)"),
+        must_show: z.array(z.string().min(1)).optional().describe("Visual requirements (checked by eye, never auto-passed)"),
+        must_say: z.array(z.string().min(1)).optional().describe("Lines the covering shots must say"),
+      }).passthrough()).min(1).describe("Beats in arc order (1-32, required)"),
+      constraints: z.array(z.string().min(1)).optional().describe("Free-text rules the film must obey (optional)"),
+    }).passthrough().optional().describe("Brief object, inline. Omit when passing brief_file."),
+    brief_file: pathSchema.optional().describe("Brief JSON file. Pass this OR brief inline, never both."),
+    candidates: z.array(z.object({
+      id: z.string().min(1).describe("Candidate id (required, unique — the winner is named by it)"),
+      film: z.object({}).passthrough().describe("Candidate film object (a film.json document)"),
+    }).passthrough()).min(1).max(32).optional().describe("Candidate films, inline. Omit when passing candidate_files."),
+    candidate_files: z.array(pathSchema).min(1).max(32).optional().describe("Candidate film.json files (candidate id = file stem). Pass this OR candidates inline, never both."),
+    film_file: pathSchema.optional().describe("Film JSON file to gate (check_checkpoint only, required)"),
+    checkpoint_file: pathSchema.optional().describe("Checkpoint JSON file to gate against (check_checkpoint only, required)"),
+    output: pathSchema.optional().describe("Winner film path to write (compose only, required)"),
+    checkpoint: pathSchema.optional().describe("Checkpoint JSON path to write (compose only, optional)"),
+    force: z.boolean().default(false).describe("Overwrite an existing winner film / checkpoint (compose only, default false)"),
+  },
+    handler: async (a) => safe(() => core.composeFile({
+      action: a.action ?? "compose",
+      brief: a.brief ?? null,
+      briefFile: a.brief_file ?? null,
+      candidates: a.candidates ?? null,
+      candidateFiles: a.candidate_files ?? null,
+      filmFile: a.film_file ?? null,
+      checkpointFile: a.checkpoint_file ?? null,
+      output: a.output ?? null,
+      checkpoint: a.checkpoint ?? null,
+      force: a.force === true,
+    })),
+  },
+
   {
     name: "project_summary",
     tier: "READ",
@@ -3064,7 +3127,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 106 tools and tools/list dumps the full JSON schema
+// The catalog is 107 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -3115,7 +3178,7 @@ export const TOOL_FAMILY_OF = {
   // image (9)
   thumbnail: "image", frames: "image", extract_frames: "image", preview_compare: "image", image_to_video: "image",
   slideshow: "image", export_gif: "image", svg_animate: "image", demo_frames: "image",
-  // assemble (19)
+  // assemble (20)
   assemble: "assemble", manifest: "assemble", patch_manifest: "assemble",
   init_project: "assemble", export_timeline: "assemble", job: "assemble",
   release_checkpoint: "assemble", package: "assemble", publish_kit: "assemble",
@@ -3123,6 +3186,7 @@ export const TOOL_FAMILY_OF = {
   validate_template_package: "assemble",
   validate_shot_spec: "assemble",
   brief: "assemble",
+  compose: "assemble",
   project_summary: "assemble",
   lease: "assemble", propose_edit: "assemble", edit_session: "assemble",
   // meta (2)

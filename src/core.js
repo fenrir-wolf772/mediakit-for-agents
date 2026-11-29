@@ -14065,6 +14065,10 @@ const TOOL_REQUIREMENTS = {
   // the same 440 Hz placeholder voice tone init_project uses, so it
   // needs the pcm_s16le encoder too.
   brief: { encoders: ["pcm_s16le"] },
+  // compose is pure Node (JSON in, JSON out) — it gates films
+  // against a brief and writes the winner + checkpoint, no ffmpeg
+  // capability needed.
+  compose: {},
   mix: { filters: ["sidechaincompress", "amix", "aresample", "volume", "loudnorm", "adelay"], encoders: ["aac", "libmp3lame"] },
   overlay: { filters: ["overlay", "format", "scale", "colorchannelmixer"], encoders: ["libx264"] },
   scenes: { filters: ["select", "signalstats"] },
@@ -23128,6 +23132,245 @@ export async function briefFile({ action = "validate", brief = null, briefFile =
   }
   await writeFileAtomic(outPath, `${JSON.stringify(built.film, null, 2)}\n`);
   return { ...built, output: outPath, voice_path: "assets/voice.wav", voice_file: voicePath, overwritten: force === true };
+}
+
+// Canonical JSON: object keys sorted recursively, so the same
+// document hashes identically whatever key order the file used.
+// The checkpoint gate compares hashes, never raw bytes — a
+// re-serialized film with shuffled keys is still the same film.
+export function canonicalJsonStringify(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((v) => canonicalJsonStringify(v)).join(",")}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJsonStringify(value[k])}`).join(",")}}`;
+}
+
+export function composeDocSha256(doc) {
+  return createHash("sha256").update(canonicalJsonStringify(doc)).digest("hex");
+}
+
+// Director compose ensemble (cueframe-ai/cueframe-mcp's Director
+// compose idea, lát cắt 2 — brief itself was lát cắt 1, tool 106):
+// several candidate films for one brief are each gated by
+// checkFilmAgainstBrief, and only the winner is kept. There is NO
+// numeric score anywhere — a failed brief requirement stays a
+// failure whatever any score would say, so the ranking is a verdict
+// order (pass < unknown < fail) with deterministic tie-breaks
+// (fewer unknowns, then fewer failures, then candidate order), and
+// the result names the winner instead of scoring anyone.
+export function composeEnsemble(brief, candidates) {
+  const validated = validateBrief(brief);
+  if (!validated.valid) {
+    throw new MediaKitError(`brief is not valid: ${validated.issues.join("; ")}`, "INVALID_ARG");
+  }
+  if (!Array.isArray(candidates) || candidates.length < 1 || candidates.length > 32) {
+    throw new MediaKitError(`compose needs 1-32 candidates, got: ${Array.isArray(candidates) ? candidates.length : "not an array"}`, "INVALID_ARG");
+  }
+  const seenIds = new Set();
+  const results = [];
+  for (const [i, raw] of candidates.entries()) {
+    const label = `candidates[${i}]`;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new MediaKitError(`${label} must be an object {id, film}`, "INVALID_ARG");
+    }
+    if (typeof raw.id !== "string" || !raw.id.trim()) {
+      throw new MediaKitError(`${label}.id must be a non-empty string`, "INVALID_ARG");
+    }
+    const id = raw.id.trim();
+    if (seenIds.has(id)) throw new MediaKitError(`${label}.id duplicates candidate id "${id}"`, "INVALID_ARG");
+    seenIds.add(id);
+    if (!raw.film || typeof raw.film !== "object" || Array.isArray(raw.film)) {
+      throw new MediaKitError(`${label}.film must be a film object`, "INVALID_ARG");
+    }
+    let check;
+    try {
+      check = checkFilmAgainstBrief(brief, raw.film);
+    } catch (err) {
+      if (err instanceof MediaKitError) throw new MediaKitError(`candidate "${id}": ${err.message}`, err.code);
+      throw err;
+    }
+    results.push({
+      candidate: id,
+      verdict: check.verdict,
+      brief_met: check.brief_met,
+      failures: check.failures,
+      unknowns: check.unknowns,
+      beats: check.beats,
+      film_total_seconds: check.film_total_seconds,
+    });
+  }
+  const verdictRank = { pass: 0, unknown: 1, fail: 2 };
+  const ranked = [...results].sort((a, b) =>
+    verdictRank[a.verdict] - verdictRank[b.verdict]
+    || a.unknowns.length - b.unknowns.length
+    || a.failures.length - b.failures.length
+    || results.indexOf(a) - results.indexOf(b));
+  const winner = ranked[0];
+  return {
+    operation: "compose",
+    action: "compose",
+    winner: winner.candidate,
+    winner_verdict: winner.verdict,
+    winner_brief_met: winner.brief_met,
+    ranking: ranked.map((r) => r.candidate),
+    results,
+    brief_sha256: composeDocSha256(validated.brief),
+  };
+}
+
+// The checkpoint is the durable approval unit (cueframe's
+// checkpoint idea): it names the brief and the winning film by
+// sha256, so a later render can prove it is rendering the approved
+// film and not a re-cut made after approval. The checkpoint records
+// every candidate's verdict — the losers are evidence, not trash.
+export function buildComposeCheckpoint({ brief, winner, winnerFilm, results }) {
+  const validated = validateBrief(brief);
+  if (!validated.valid) {
+    throw new MediaKitError(`brief is not valid: ${validated.issues.join("; ")}`, "INVALID_ARG");
+  }
+  if (typeof winner !== "string" || !winner.trim()) {
+    throw new MediaKitError("buildComposeCheckpoint needs a winner candidate id", "INVALID_ARG");
+  }
+  if (!winnerFilm || typeof winnerFilm !== "object" || Array.isArray(winnerFilm)) {
+    throw new MediaKitError("buildComposeCheckpoint needs the winner film object", "INVALID_ARG");
+  }
+  if (!Array.isArray(results) || results.length < 1) {
+    throw new MediaKitError("buildComposeCheckpoint needs the per-candidate results", "INVALID_ARG");
+  }
+  return {
+    version: 1,
+    kind: "mediakit-compose-checkpoint",
+    created_at: new Date().toISOString(),
+    brief_sha256: composeDocSha256(validated.brief),
+    winner: winner.trim(),
+    winner_film_sha256: composeDocSha256(winnerFilm),
+    candidates: results.map((r) => ({
+      candidate: r.candidate,
+      verdict: r.verdict,
+      brief_met: r.brief_met,
+      failure_count: r.failures.length,
+      unknown_count: r.unknowns.length,
+    })),
+  };
+}
+
+// The checkpoint gate: pass only when the film on disk is byte-for-
+// byte the approved winner (by canonical hash, so key order does
+// not matter) and — when a brief is supplied — the brief is the one
+// the checkpoint was approved against. A re-cut after approval, or
+// a film approved under a different brief, fails the gate with the
+// reason named; the gate never guesses.
+export function checkCheckpoint(checkpoint, film, brief = null) {
+  if (!checkpoint || typeof checkpoint !== "object" || Array.isArray(checkpoint)
+    || checkpoint.version !== 1 || checkpoint.kind !== "mediakit-compose-checkpoint"
+    || typeof checkpoint.winner !== "string" || !checkpoint.winner.trim()
+    || typeof checkpoint.winner_film_sha256 !== "string" || !checkpoint.winner_film_sha256
+    || typeof checkpoint.brief_sha256 !== "string" || !checkpoint.brief_sha256) {
+    throw new MediaKitError("checkpoint must be a mediakit-compose-checkpoint version 1 document (version, kind, winner, winner_film_sha256, brief_sha256)", "INVALID_ARG");
+  }
+  if (!film || typeof film !== "object" || Array.isArray(film)) {
+    throw new MediaKitError("check_checkpoint needs a film object", "INVALID_ARG");
+  }
+  const reasons = [];
+  const filmMatches = composeDocSha256(film) === checkpoint.winner_film_sha256;
+  if (!filmMatches) reasons.push(`film hash ${composeDocSha256(film).slice(0, 12)}… does not match the approved winner "${checkpoint.winner}" (${checkpoint.winner_film_sha256.slice(0, 12)}…) — the film was re-cut after approval`);
+  let briefMatches = null;
+  if (brief !== null && brief !== undefined) {
+    const validated = validateBrief(brief);
+    if (!validated.valid) {
+      throw new MediaKitError(`brief is not valid: ${validated.issues.join("; ")}`, "INVALID_ARG");
+    }
+    briefMatches = composeDocSha256(validated.brief) === checkpoint.brief_sha256;
+    if (!briefMatches) reasons.push("brief hash does not match the brief this checkpoint was approved against");
+  }
+  return {
+    operation: "compose",
+    action: "check_checkpoint",
+    gate: reasons.length === 0 ? "pass" : "fail",
+    winner: checkpoint.winner,
+    film_matches_winner: filmMatches,
+    brief_matches: briefMatches,
+    reasons,
+  };
+}
+
+async function readComposeJsonFile(filePath, label) {
+  const abs = await requireInput(filePath, label);
+  let raw;
+  try {
+    raw = await readFile(abs, "utf8");
+  } catch {
+    throw new MediaKitError(`${label} cannot be read: ${filePath}`, "INVALID_ARG");
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new MediaKitError(`${label} is not valid JSON: ${filePath}`, "INVALID_ARG");
+  }
+}
+
+export async function composeFile({ action = "compose", brief = null, briefFile = null, candidates = null, candidateFiles = null, filmFile = null, checkpointFile = null, output = null, checkpoint = null, force = false } = {}) {
+  const act = String(action ?? "compose");
+  if (!["compose", "check_checkpoint"].includes(act)) {
+    throw new MediaKitError(`compose action must be compose or check_checkpoint, got: ${action}`, "INVALID_ARG");
+  }
+  if (act === "check_checkpoint") {
+    if (!checkpointFile) throw new MediaKitError("compose check_checkpoint needs checkpoint_file", "INVALID_ARG");
+    if (!filmFile) throw new MediaKitError("compose check_checkpoint needs film_file", "INVALID_ARG");
+    const checkpointDoc = await readComposeJsonFile(checkpointFile, "checkpoint file");
+    const film = await readComposeJsonFile(filmFile, "film file");
+    let briefDoc = null;
+    if (briefFile) briefDoc = await readComposeJsonFile(briefFile, "brief file");
+    else if (brief) briefDoc = brief;
+    return checkCheckpoint(checkpointDoc, film, briefDoc);
+  }
+  // compose: one brief source, one candidate source, then write the
+  // winner film (+ the checkpoint when asked). Both outputs are
+  // refused when they already exist unless force says so — the
+  // winner film is the approved cut, silently overwriting it would
+  // destroy the approval.
+  if (briefFile && brief) throw new MediaKitError("compose takes exactly one brief source: brief inline OR brief_file, not both", "INVALID_ARG");
+  if (!briefFile && !brief) throw new MediaKitError("compose needs a brief source: brief inline OR brief_file", "INVALID_ARG");
+  if (candidates && candidateFiles) throw new MediaKitError("compose takes exactly one candidate source: candidates inline OR candidate_files, not both", "INVALID_ARG");
+  if (!candidates && !candidateFiles) throw new MediaKitError("compose needs candidates: candidates inline OR candidate_files", "INVALID_ARG");
+  if (!output) throw new MediaKitError("compose needs output (the winner film path to write)", "INVALID_ARG");
+  const briefDoc = briefFile ? await readComposeJsonFile(briefFile, "brief file") : brief;
+  const candidateList = [];
+  if (candidateFiles) {
+    const files = Array.isArray(candidateFiles) ? candidateFiles : [candidateFiles];
+    for (const file of files) {
+      if (typeof file !== "string" || !file.trim()) throw new MediaKitError("candidate_files must be non-empty file paths", "INVALID_ARG");
+      const film = await readComposeJsonFile(file, "candidate film file");
+      candidateList.push({ id: path.basename(file, path.extname(file)), film });
+    }
+  } else {
+    for (const c of candidates) candidateList.push(c);
+  }
+  const ensemble = composeEnsemble(briefDoc, candidateList);
+  const winnerEntry = candidateList.find((c) => c.id === ensemble.winner);
+  const checkpointDoc = buildComposeCheckpoint({ brief: briefDoc, winner: ensemble.winner, winnerFilm: winnerEntry.film, results: ensemble.results });
+  const outPath = await prepareOutput(output, []);
+  const checkpointPath = checkpoint ? await prepareOutput(checkpoint, []) : null;
+  if (!force) {
+    for (const p of [outPath, ...(checkpointPath ? [checkpointPath] : [])]) {
+      try {
+        await access(p, fsConstants.F_OK);
+        throw new MediaKitError(`compose refuses to overwrite existing ${path.basename(p)} in ${path.dirname(p)} (pass force:true to replace it)`, "ALREADY_EXISTS");
+      } catch (err) {
+        if (err instanceof MediaKitError) throw err;
+        // ENOENT: the file does not exist yet — that is the happy path.
+      }
+    }
+  }
+  await mkdir(path.dirname(outPath), { recursive: true });
+  await writeFileAtomic(outPath, `${JSON.stringify(winnerEntry.film, null, 2)}\n`);
+  let checkpointOut = null;
+  if (checkpointPath) {
+    await mkdir(path.dirname(checkpointPath), { recursive: true });
+    await writeFileAtomic(checkpointPath, `${JSON.stringify(checkpointDoc, null, 2)}\n`);
+    checkpointOut = checkpointPath;
+  }
+  return { ...ensemble, output: outPath, checkpoint: checkpointOut, overwritten: force === true };
 }
 
 // Merge a template's defaults with the shot's params: shot values

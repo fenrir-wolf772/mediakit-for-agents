@@ -1848,7 +1848,7 @@ exactly the unguarded pattern brookcs3/m3u8-mcp-server's
 verify) — MediaKit's `download` exists so the agent never has to.
 
 ### 52. Test a tool over HTTP before wiring up an MCP client — same tools, curl instead of stdio
-`mediakit mcp --http [--port 3000]` serves the same 106 tools over
+`mediakit mcp --http [--port 3000]` serves the same 107 tools over
 HTTP on `127.0.0.1`: `GET /mcp` (metadata), `GET /mcp/tools`
 (every tool + JSON input schema), `POST /mcp/tools/{name}/invoke`
 (`{"arguments": {...}}`), and `POST /` for JSON-RPC 2.0
@@ -2288,7 +2288,7 @@ review strips when `strips: true`), `estimate_conversion`
 sample-encodes to temp, `job` only reads/cancels job state,
 `propose_edit` validates options with the patch_manifest helpers
 and writes nothing; WRITE
-(68) produces a file the caller asked for and never overwrites its
+(69) produces a file the caller asked for and never overwrites its
 own input; DESTRUCTIVE (2 — `patch_manifest`, guarded by
 `expected_revision` plus a `.bak` backup, and the `edit_session`
 commit, guarded by a base sha256 + revision stale check plus a
@@ -2450,7 +2450,7 @@ read `sheet.jpg` and the strips with a human eye before shipping.
 
 ### 58i. Browse the catalog before you dump it — progressive discovery
 
-106 tools is too many schemas to pay for in every turn. Don't start
+107 tools is too many schemas to pay for in every turn. Don't start
 from `tools/list` — start from `list_operations`: one compact line
 per tool (name, family, tier, one-sentence summary), optionally
 narrowed with `family` (`inspect`, `edit`, `text`, `image`,
@@ -2600,6 +2600,32 @@ prove them, so they come back as `unknown`, never as a pass. Run
 `check-film` after every structural edit, before `diagnose` — the
 brief is the gate the render is judged against, not the other way
 round.
+
+### 58p. One brief, several candidates, one winner — `compose`
+
+A brief usually has more than one possible cut: the skeleton, a
+re-cut with the proof shot dropped, a version with the body
+stretched. `compose` gates every candidate against the same brief
+and keeps only the winner — `mediakit compose brief.json
+--candidates a.json --candidates b.json -o winner.json --checkpoint
+checkpoint.json` (candidate id = the film file's stem). The ranking
+is a verdict order — `pass`, then `unknown`, then `fail` — with
+deterministic tie-breaks (fewer unknowns, then fewer failures, then
+candidate order). There is no numeric score in the result at all: a
+failed brief requirement stays a failure whatever any score would
+say, and the losers are reported with their verdicts, not hidden.
+The checkpoint is the durable approval unit: it names the brief and
+the winning film by sha256 of canonical JSON, so key order in the
+file does not matter but any re-cut after approval does — run
+`compose --action check-checkpoint --checkpoint checkpoint.json
+--film winner.json --brief brief.json` before render, and the gate
+passes only when the film on disk is the approved winner under the
+same brief. A re-cut fails naming the re-cut; a film approved under
+a different brief fails on the brief hash. `compose` refuses to
+overwrite an existing winner film or checkpoint unless `--force` —
+the winner is the approved cut, and silently overwriting it would
+destroy the approval. Compose, then checkpoint-gate, then render:
+never render a film the gate has not passed.
 
 ## Workflow: vertical captioned clip from a landscape source
 

@@ -1234,6 +1234,19 @@ const COMMANDS = {
       ["--force", "Overwrite an existing film.json / placeholder voice (to-film only)"],
     ],
   },
+  compose: {
+    usage: "mediakit compose <brief.json> --candidates <film.json> [--candidates <film.json> ...] -o <winner.json> [--checkpoint <checkpoint.json>] [--force] | mediakit compose <brief.json> --action check-checkpoint --checkpoint <checkpoint.json> --film <film.json>",
+    desc: "The director's compose ensemble + checkpoint gate (cueframe's Director compose idea): gate several candidate films against one brief and keep only the winner, then seal the approval in a durable checkpoint. compose (default) evaluates every --candidates film with the same brief gate the brief tool uses and picks the winner by verdict order (pass, then unknown, then fail) with deterministic tie-breaks (fewer unknowns, then fewer failures, then candidate order) — NO numeric score is reported. It writes the winner film to -o and, when --checkpoint is given, a checkpoint JSON naming the brief and the winner film by sha256 of canonical JSON, plus every candidate's verdict; it refuses to overwrite either unless --force. Candidate id = the film file's stem. --action check-checkpoint gates a film against a checkpoint, using the positional brief.json as the brief: pass only when the film hash matches the approved winner and the brief hash matches the checkpoint's brief — a re-cut after approval or a film approved under a different brief fails with the reason named; it writes nothing.",
+    args: [{ name: "brief", required: true }],
+    options: [
+      ["--action", "compose (default) or check-checkpoint"],
+      ["--candidates", "Candidate film.json file (repeatable, compose only, required)"],
+      ["--checkpoint", "Checkpoint JSON path (compose: write it; check-checkpoint: read it)"],
+      ["--film", "Film JSON file to gate (check-checkpoint only, required)"],
+      ["-o, --output", "Winner film path to write (compose only, required)"],
+      ["--force", "Overwrite an existing winner film / checkpoint (compose only)"],
+    ],
+  },
   "align-voice": {
     usage: "mediakit align-voice <film.json> [--lines <lines.json>] [--threshold-db -40] [--min-silence 0.25] [--snap-window-ms 600] [--apply -o <aligned-film.json>] [--expected-key <hex>]",
     desc: "Align an assemble film's shot durations to its voice: split the voice across the shots that speak, in proportion to each shot's dialogue characters, then snap each interior boundary to the middle of the nearest pause within --snap-window-ms (default 600) so a cut never clips a word. Dialogue comes from each shot's `dialogue` field, overridden per shot by --lines [{shot, dialogue}]; shots with no dialogue keep their durations. Plan mode (default) writes nothing and reports the dialogue_key, per-shot durations/deltas/snap info, and violations. --apply writes the aligned film (never over the input) and embeds the dialogue it aligned from; it refuses when there are violations or when --expected-key differs from the computed key.",
@@ -1388,7 +1401,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 106 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 107 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -2821,6 +2834,20 @@ async function main() {
           briefFile: positional[0],
           filmFile: opts.film ?? null,
           output: opts.output ?? null,
+          force: opts.force === true,
+        });
+        break;
+      }
+      case "compose": {
+        if (!positional[0]) fail("missing brief file: mediakit compose <brief.json> --candidates <film.json> [-o <winner.json>]");
+        result = await core.composeFile({
+          action: String(opts.action ?? "compose").replace(/-/g, "_"),
+          briefFile: positional[0],
+          candidateFiles: opts.candidates ?? null,
+          filmFile: opts.film ?? null,
+          checkpointFile: opts.checkpoint ?? null,
+          output: opts.output ?? null,
+          checkpoint: opts.checkpoint ?? null,
           force: opts.force === true,
         });
         break;
