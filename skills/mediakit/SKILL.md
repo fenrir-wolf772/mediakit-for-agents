@@ -1848,7 +1848,7 @@ exactly the unguarded pattern brookcs3/m3u8-mcp-server's
 verify) — MediaKit's `download` exists so the agent never has to.
 
 ### 52. Test a tool over HTTP before wiring up an MCP client — same tools, curl instead of stdio
-`mediakit mcp --http [--port 3000]` serves the same 105 tools over
+`mediakit mcp --http [--port 3000]` serves the same 106 tools over
 HTTP on `127.0.0.1`: `GET /mcp` (metadata), `GET /mcp/tools`
 (every tool + JSON input schema), `POST /mcp/tools/{name}/invoke`
 (`{"arguments": {...}}`), and `POST /` for JSON-RPC 2.0
@@ -2288,7 +2288,7 @@ review strips when `strips: true`), `estimate_conversion`
 sample-encodes to temp, `job` only reads/cancels job state,
 `propose_edit` validates options with the patch_manifest helpers
 and writes nothing; WRITE
-(67) produces a file the caller asked for and never overwrites its
+(68) produces a file the caller asked for and never overwrites its
 own input; DESTRUCTIVE (2 — `patch_manifest`, guarded by
 `expected_revision` plus a `.bak` backup, and the `edit_session`
 commit, guarded by a base sha256 + revision stale check plus a
@@ -2450,7 +2450,7 @@ read `sheet.jpg` and the strips with a human eye before shipping.
 
 ### 58i. Browse the catalog before you dump it — progressive discovery
 
-105 tools is too many schemas to pay for in every turn. Don't start
+106 tools is too many schemas to pay for in every turn. Don't start
 from `tools/list` — start from `list_operations`: one compact line
 per tool (name, family, tier, one-sentence summary), optionally
 narrowed with `family` (`inspect`, `edit`, `text`, `image`,
@@ -2568,6 +2568,38 @@ numbers (`check`/`verify_cuts`/`release-checkpoint`) AND the eyes
 (`review` sheet + strips, or a `thumbnail` contact sheet, 12 frames,
 looked at frame by frame)
 both pass; never call a render good from the numbers alone.
+
+### 58o. Start from the intent, not the timeline — `brief`
+
+A film starts as a brief, not a manifest: `{version: 1, title, goal,
+audience?, platform?, target_duration_seconds?, beats: [{id, role,
+summary, target_duration_seconds?, must_show?, must_say?}],
+constraints?}` with beats in the arc `hook → context → body → proof
+→ cta → outro` — roles must follow that order, at most one hook.
+`brief --action validate` checks the brief itself (unique beat ids,
+role order, one hook, duration budget) and returns the normalized
+brief; a missing hook is a warning, not a gate — the film can still
+be made, it just opens without one. `brief --action to-film -o
+film.json` builds a renderable skeleton: one spring-in card per beat,
+role-mapped onto `hook`/`context`/`core`/`payoff`, durations quantized
+to the 30fps grid, chapters at each beat boundary, each shot tagged
+with its beat id — plus a placeholder voice tone at
+`<film-dir>/assets/voice.wav`, so the skeleton validates and renders
+as-is and the arc can be previewed before any real asset exists. The
+skeleton diagnoses `warn`, not `pass` (six identical cards, two
+payoff shots, hook-timed cards closing the film) — that is the
+skeleton telling you it is a placeholder; replace each card with a
+real shot before delivery. `brief --action check-film --film
+film.json` gates a film against its brief: an uncovered beat, a
+missing `must_say` line, or a film outside the duration budget
+(±max(1s, 10%) total, ±max(1s, 20%) per beat when shots name their
+beat id) is a hard failure — and there is no numeric score in the
+result at all, so a failed brief requirement stays a failure whatever
+any score would say. `must_show` items are visual: a manifest cannot
+prove them, so they come back as `unknown`, never as a pass. Run
+`check-film` after every structural edit, before `diagnose` — the
+brief is the gate the render is judged against, not the other way
+round.
 
 ## Workflow: vertical captioned clip from a landscape source
 

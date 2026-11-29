@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "mediakit_version": "0.1.0",
-  "tool_count": 105,
+  "tool_count": 106,
   "transports": [
     "stdio",
     "http"
@@ -30,7 +30,7 @@
     {
       "name": "assemble",
       "description": "Director workflow: film, manifest, jobs and release.",
-      "count": 18
+      "count": 19
     },
     {
       "name": "meta",
@@ -6806,7 +6806,7 @@
       "family": "meta",
       "tier": "READ",
       "summary": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the…",
-      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 105 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 106 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6977,6 +6977,145 @@
       }
     },
     {
+      "name": "brief",
+      "family": "assemble",
+      "tier": "WRITE",
+      "summary": "The director's intent, before any manifest exists (cueframe's brief idea): a brief JSON {version: 1, title, goal, audience?, platform?,…",
+      "description": "The director's intent, before any manifest exists (cueframe's brief idea): a brief JSON {version: 1, title, goal, audience?, platform?, target_duration_seconds?, beats: [{id, role, summary, target_duration_seconds?, must_show?, must_say?}], constraints?} with beats in the arc hook → context → body → proof → cta → outro (roles must follow that order, at most one hook). Actions: validate (default) checks the brief itself — unique beat ids, role order, one hook, duration budget — and returns valid/issues/warnings plus a normalized brief; to_film builds a renderable skeleton film.json (one spring-in card shot per beat, role-mapped onto hook/context/core/payoff, durations quantized to the 30fps grid, chapters at each beat boundary, each shot tagged with its beat id) and writes it to output plus a placeholder voice tone at <film-dir>/assets/voice.wav, refusing to overwrite either unless force:true; check_film gates a film against its brief — an uncovered beat, a missing must_say line, or a film outside the duration budget (±max(1s, 10%) total) is a hard failure in failures, and NO numeric score is reported (a failed brief requirement stays a failure whatever any score would say) — per-beat duration (±max(1s, 20%)) is only checked when shots name their beat id, because two beats share one film role and a role sum would double-count; must_show items are visual, so they land in unknowns (missing evidence = unknown, never = pass), and the verdict is pass/fail/unknown with brief_met true only on pass. validate and check_film write nothing; to_film writes the film + voice.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "validate",
+              "to_film",
+              "check_film"
+            ],
+            "default": "validate",
+            "description": "validate: check the brief itself; to_film: build a skeleton film.json + placeholder voice; check_film: gate a film against its brief"
+          },
+          "brief": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Film title (required)"
+              },
+              "goal": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What the film must achieve (required)"
+              },
+              "audience": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Who the film is for (optional)"
+              },
+              "platform": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Delivery platform id, e.g. tiktok (optional, must be a known platform)"
+              },
+              "target_duration_seconds": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Total duration budget in seconds (optional)"
+              },
+              "beats": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Beat id (required, unique)"
+                    },
+                    "role": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Beat role: hook, context, body, proof, cta, or outro"
+                    },
+                    "summary": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "What this beat shows/says (required)"
+                    },
+                    "target_duration_seconds": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "description": "Beat duration in seconds (optional — to_film shares the remaining time)"
+                    },
+                    "must_show": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "Visual requirements (checked by eye, never auto-passed)"
+                    },
+                    "must_say": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "Lines the covering shots must say (searched in dialogue, card text and text layers)"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "role",
+                    "summary"
+                  ],
+                  "additionalProperties": true
+                },
+                "minItems": 1,
+                "description": "Beats in arc order (1-32, required)"
+              },
+              "constraints": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Free-text rules the film must obey (optional)"
+              }
+            },
+            "required": [
+              "title",
+              "goal",
+              "beats"
+            ],
+            "additionalProperties": true,
+            "description": "Brief object, inline. Omit when passing brief_file."
+          },
+          "brief_file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brief JSON file. Pass this OR brief inline, never both."
+          },
+          "film_file": {
+            "$ref": "#/properties/brief_file",
+            "description": "Film JSON file to gate (check_film only, required)"
+          },
+          "output": {
+            "$ref": "#/properties/brief_file",
+            "description": "Film.json path to write (to_film only, required)"
+          },
+          "force": {
+            "type": "boolean",
+            "default": false,
+            "description": "Overwrite an existing film.json / placeholder voice (to_film only, default false)"
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
       "name": "project_summary",
       "family": "assemble",
       "tier": "READ",
@@ -7101,5 +7240,5 @@
       }
     }
   ],
-  "spec_hash": "4554d58c2c28d8225524e76e17ac0280c8a4fb4c2902553701fb9e093ecdbec3"
+  "spec_hash": "80c7a7f981a2a13d45b4ff50df88836f6bdfded42646513fedd6a4bc815e08a7"
 }

@@ -1223,6 +1223,17 @@ const COMMANDS = {
       ["--base-dir", "Base directory for relative input paths (default: the spec file's directory)"],
     ],
   },
+  brief: {
+    usage: "mediakit brief <brief.json> [--action validate|to-film|check-film] [--film <film.json>] [-o <film.json>] [--force]",
+    desc: "The director's intent, before any manifest exists (cueframe's brief idea): a brief JSON {version: 1, title, goal, audience?, platform?, target_duration_seconds?, beats: [{id, role, summary, target_duration_seconds?, must_show?, must_say?}], constraints?} with beats in the arc hook → context → body → proof → cta → outro (roles must follow that order, at most one hook). --action validate (default) checks the brief itself and returns valid/issues/warnings plus a normalized brief; to-film builds a renderable skeleton film.json (one spring-in card shot per beat, role-mapped onto hook/context/core/payoff, durations quantized to the 30fps grid, chapters at each beat boundary) and writes it to -o plus a placeholder voice tone at <film-dir>/assets/voice.wav, refusing to overwrite either unless --force; check-film (--film <film.json>) gates a film against its brief — an uncovered beat, a missing must_say line, or a film outside the duration budget is a hard failure, and NO numeric score is reported (a failed brief requirement stays a failure whatever any score would say) — must_show items are visual, so they land in unknowns (missing evidence = unknown, never = pass), and the verdict is pass/fail/unknown with brief_met true only on pass. validate and check-film write nothing.",
+    args: [{ name: "brief", required: true }],
+    options: [
+      ["--action", "validate (default), to-film, or check-film"],
+      ["--film", "Film JSON file to gate (check-film only, required)"],
+      ["-o, --output", "Film.json path to write (to-film only, required)"],
+      ["--force", "Overwrite an existing film.json / placeholder voice (to-film only)"],
+    ],
+  },
   "align-voice": {
     usage: "mediakit align-voice <film.json> [--lines <lines.json>] [--threshold-db -40] [--min-silence 0.25] [--snap-window-ms 600] [--apply -o <aligned-film.json>] [--expected-key <hex>]",
     desc: "Align an assemble film's shot durations to its voice: split the voice across the shots that speak, in proportion to each shot's dialogue characters, then snap each interior boundary to the middle of the nearest pause within --snap-window-ms (default 600) so a cut never clips a word. Dialogue comes from each shot's `dialogue` field, overridden per shot by --lines [{shot, dialogue}]; shots with no dialogue keep their durations. Plan mode (default) writes nothing and reports the dialogue_key, per-shot durations/deltas/snap info, and violations. --apply writes the aligned film (never over the input) and embeds the dialogue it aligned from; it refuses when there are violations or when --expected-key differs from the computed key.",
@@ -1377,7 +1388,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 105 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 106 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -2803,6 +2814,17 @@ async function main() {
         if (!positional[0]) fail("missing shot-spec file: mediakit validate-shot-spec <spec.json>");
         result = await core.validateShotSpecFile({ specFile: positional[0], baseDir: opts.base_dir ?? null });
         break;
+      case "brief": {
+        if (!positional[0]) fail("missing brief file: mediakit brief <brief.json> [--action validate|to-film|check-film]");
+        result = await core.briefFile({
+          action: String(opts.action ?? "validate").replace(/-/g, "_"),
+          briefFile: positional[0],
+          filmFile: opts.film ?? null,
+          output: opts.output ?? null,
+          force: opts.force === true,
+        });
+        break;
+      }
       case "align-voice": {
         if (!positional[0]) fail("missing manifest file: mediakit align-voice <film.json>");
         result = await core.alignVoice({

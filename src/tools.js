@@ -2841,7 +2841,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 105 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 106 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -2905,6 +2905,57 @@ export const TOOL_DEFS = [
       spec: a.spec ?? null,
       specFile: a.spec_file ?? null,
       baseDir: a.base_dir ?? null,
+    })),
+  },
+
+  // Brief (cueframe-ai/cueframe-mcp's brief idea, lượt 204): the
+  // director's intent before any manifest exists — title, goal,
+  // audience, platform, duration budget, and beats in the arc hook →
+  // context → body → proof → cta → outro. validate checks the brief
+  // itself (role order, one hook, unique ids, duration budget);
+  // to_film builds a renderable skeleton film (one spring-in card
+  // shot per beat, role-mapped, frame-quantized, chapters at each
+  // beat, placeholder voice tone as the master clock) so the arc can
+  // be previewed before any asset exists; check_film gates a film
+  // against its brief — an uncovered beat, a missing must-say line,
+  // or a film outside the duration budget is a hard failure, and no
+  // numeric score is reported at all (a failed brief requirement
+  // remains a failure regardless of any score). must_show items are
+  // visual, so they are reported as unknown, never as a pass.
+  {
+    name: "brief",
+    tier: "WRITE",
+    description: "The director's intent, before any manifest exists (cueframe's brief idea): a brief JSON {version: 1, title, goal, audience?, platform?, target_duration_seconds?, beats: [{id, role, summary, target_duration_seconds?, must_show?, must_say?}], constraints?} with beats in the arc hook → context → body → proof → cta → outro (roles must follow that order, at most one hook). Actions: validate (default) checks the brief itself — unique beat ids, role order, one hook, duration budget — and returns valid/issues/warnings plus a normalized brief; to_film builds a renderable skeleton film.json (one spring-in card shot per beat, role-mapped onto hook/context/core/payoff, durations quantized to the 30fps grid, chapters at each beat boundary, each shot tagged with its beat id) and writes it to output plus a placeholder voice tone at <film-dir>/assets/voice.wav, refusing to overwrite either unless force:true; check_film gates a film against its brief — an uncovered beat, a missing must_say line, or a film outside the duration budget (±max(1s, 10%) total) is a hard failure in failures, and NO numeric score is reported (a failed brief requirement stays a failure whatever any score would say) — per-beat duration (±max(1s, 20%)) is only checked when shots name their beat id, because two beats share one film role and a role sum would double-count; must_show items are visual, so they land in unknowns (missing evidence = unknown, never = pass), and the verdict is pass/fail/unknown with brief_met true only on pass. validate and check_film write nothing; to_film writes the film + voice.",
+    schema: {
+    action: z.enum(["validate", "to_film", "check_film"]).default("validate").describe("validate: check the brief itself; to_film: build a skeleton film.json + placeholder voice; check_film: gate a film against its brief"),
+    brief: z.object({
+      title: z.string().min(1).describe("Film title (required)"),
+      goal: z.string().min(1).describe("What the film must achieve (required)"),
+      audience: z.string().min(1).optional().describe("Who the film is for (optional)"),
+      platform: z.string().min(1).optional().describe("Delivery platform id, e.g. tiktok (optional, must be a known platform)"),
+      target_duration_seconds: z.number().positive().optional().describe("Total duration budget in seconds (optional)"),
+      beats: z.array(z.object({
+        id: z.string().min(1).describe("Beat id (required, unique)"),
+        role: z.string().min(1).describe("Beat role: hook, context, body, proof, cta, or outro"),
+        summary: z.string().min(1).describe("What this beat shows/says (required)"),
+        target_duration_seconds: z.number().positive().optional().describe("Beat duration in seconds (optional — to_film shares the remaining time)"),
+        must_show: z.array(z.string().min(1)).optional().describe("Visual requirements (checked by eye, never auto-passed)"),
+        must_say: z.array(z.string().min(1)).optional().describe("Lines the covering shots must say (searched in dialogue, card text and text layers)"),
+      }).passthrough()).min(1).describe("Beats in arc order (1-32, required)"),
+      constraints: z.array(z.string().min(1)).optional().describe("Free-text rules the film must obey (optional)"),
+    }).passthrough().optional().describe("Brief object, inline. Omit when passing brief_file."),
+    brief_file: pathSchema.optional().describe("Brief JSON file. Pass this OR brief inline, never both."),
+    film_file: pathSchema.optional().describe("Film JSON file to gate (check_film only, required)"),
+    output: pathSchema.optional().describe("Film.json path to write (to_film only, required)"),
+    force: z.boolean().default(false).describe("Overwrite an existing film.json / placeholder voice (to_film only, default false)"),
+  },
+    handler: async (a) => safe(() => core.briefFile({
+      action: a.action ?? "validate",
+      brief: a.brief ?? null,
+      briefFile: a.brief_file ?? null,
+      filmFile: a.film_file ?? null,
+      output: a.output ?? null,
+      force: a.force === true,
     })),
   },
 
@@ -3013,7 +3064,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 105 tools and tools/list dumps the full JSON schema
+// The catalog is 106 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -3064,13 +3115,14 @@ export const TOOL_FAMILY_OF = {
   // image (9)
   thumbnail: "image", frames: "image", extract_frames: "image", preview_compare: "image", image_to_video: "image",
   slideshow: "image", export_gif: "image", svg_animate: "image", demo_frames: "image",
-  // assemble (18)
+  // assemble (19)
   assemble: "assemble", manifest: "assemble", patch_manifest: "assemble",
   init_project: "assemble", export_timeline: "assemble", job: "assemble",
   release_checkpoint: "assemble", package: "assemble", publish_kit: "assemble",
   social: "assemble", batch: "assemble", list_templates: "assemble",
   validate_template_package: "assemble",
   validate_shot_spec: "assemble",
+  brief: "assemble",
   project_summary: "assemble",
   lease: "assemble", propose_edit: "assemble", edit_session: "assemble",
   // meta (2)

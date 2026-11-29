@@ -14061,6 +14061,10 @@ const TOOL_REQUIREMENTS = {
   // init_project only needs ffmpeg to render the placeholder voice
   // (lavfi sine source + pcm_s16le WAV encoder) — no filter.
   init_project: { encoders: ["pcm_s16le"] },
+  // brief is pure Node for validate/check_film, but to_film writes
+  // the same 440 Hz placeholder voice tone init_project uses, so it
+  // needs the pcm_s16le encoder too.
+  brief: { encoders: ["pcm_s16le"] },
   mix: { filters: ["sidechaincompress", "amix", "aresample", "volume", "loudnorm", "adelay"], encoders: ["aac", "libmp3lame"] },
   overlay: { filters: ["overlay", "format", "scale", "colorchannelmixer"], encoders: ["libx264"] },
   scenes: { filters: ["select", "signalstats"] },
@@ -22643,6 +22647,487 @@ export async function validateShotSpecFile({ specFile = null, spec = null, baseD
     if (!resolvedBase) resolvedBase = path.dirname(specPath);
   }
   return validateShotSpec(doc, { baseDir: resolvedBase ?? process.cwd() });
+}
+
+// ---- brief: the director's intent, before any manifest exists ----
+// (cueframe-ai/cueframe-mcp's brief idea, lượt 204): a brief is the
+// durable unit of intent — title/goal/audience/platform + beats in
+// the arc hook → context → body → proof → cta → outro. The film is
+// checked against the brief, not the other way round: a beat with no
+// shot, a missing must-say line, or a film outside the duration
+// budget is a hard failure, and it stays a failure no matter how
+// good any numeric score looks — so check_film reports NO score at
+// all, only the gate. must_show is visual: a manifest cannot prove
+// it, so it is reported as unknown, never as a pass ("missing
+// evidence = unknown, never = pass").
+//
+// Brief roles map onto the film roles assemble already uses
+// (ASSEMBLE_ROLES): body/proof both render as core shots, cta/outro
+// both close as payoff shots — the brief keeps the finer arc, the
+// film keeps the four roles diagnose understands.
+export const BRIEF_ROLES = ["hook", "context", "body", "proof", "cta", "outro"];
+export const BRIEF_ROLE_TO_FILM_ROLE = {
+  hook: "hook",
+  context: "context",
+  body: "core",
+  proof: "core",
+  cta: "payoff",
+  outro: "payoff",
+};
+const BRIEF_MAX_BEATS = 32;
+const BRIEF_MAX_CONSTRAINTS = 32;
+const BRIEF_MAX_MUST_ITEMS = 16;
+// The skeleton film renders on the vertical preset (1080x1920 @30fps),
+// so beat durations are quantized to that frame grid — the same
+// frame-boundary rule assemble enforces, applied up front so the
+// skeleton never carries a duration warning of its own.
+const BRIEF_SKELETON_FPS = 30;
+const BRIEF_SKELETON_TEMPLATE = "spring-in"; // ready, carries a text card
+const BRIEF_SKELETON_DEFAULT_BEAT_SECONDS = 4;
+
+function briefString(value, label, max, { required = false } = {}) {
+  if (value === undefined || value === null) {
+    if (required) return { ok: false, detail: "is required" };
+    return { ok: true, detail: "absent" };
+  }
+  if (typeof value !== "string" || !value.trim()) return { ok: false, detail: "must be a non-empty string" };
+  if (value.trim().length > max) return { ok: false, detail: `must be at most ${max} characters, got ${value.trim().length}` };
+  return { ok: true, detail: value.trim().length <= 60 ? value.trim() : `${value.trim().slice(0, 57)}…` };
+}
+
+function briefStringList(value, label, maxItems, maxLen) {
+  if (value === undefined || value === null) return { ok: true, detail: "absent" };
+  if (!Array.isArray(value)) return { ok: false, detail: "must be an array of strings" };
+  if (value.length > maxItems) return { ok: false, detail: `at most ${maxItems} items, got ${value.length}` };
+  for (const [i, item] of value.entries()) {
+    if (typeof item !== "string" || !item.trim()) return { ok: false, detail: `[${i}] must be a non-empty string` };
+    if (item.trim().length > maxLen) return { ok: false, detail: `[${i}] must be at most ${maxLen} characters, got ${item.trim().length}` };
+  }
+  return { ok: true, detail: `${value.length} item(s)` };
+}
+
+export function validateBrief(brief) {
+  const checks = [];
+  const issues = [];
+  const warnings = [];
+  const check = (field, ok, detail) => {
+    checks.push({ field, ok, detail });
+    if (!ok) issues.push(`${field}: ${detail}`);
+  };
+  const warn = (detail) => warnings.push(detail);
+  const done = (normalized) => ({
+    operation: "brief",
+    action: "validate",
+    valid: issues.length === 0,
+    issues,
+    warnings,
+    checks,
+    brief: normalized,
+  });
+  if (!brief || typeof brief !== "object" || Array.isArray(brief)) {
+    check("brief", false, "must be a plain JSON object");
+    return done(null);
+  }
+  if (brief.version !== undefined && brief.version !== null && brief.version !== 1) {
+    check("version", false, `must be 1, got: ${JSON.stringify(brief.version)}`);
+  } else {
+    check("version", true, "1");
+  }
+  const title = briefString(brief.title, "title", 200, { required: true });
+  check("title", title.ok, title.detail);
+  const goal = briefString(brief.goal, "goal", 2000, { required: true });
+  check("goal", goal.ok, goal.detail);
+  const audience = briefString(brief.audience, "audience", 500);
+  check("audience", audience.ok, audience.detail);
+  let platform = null;
+  if (brief.platform !== undefined && brief.platform !== null) {
+    if (typeof brief.platform !== "string" || !brief.platform.trim()) {
+      check("platform", false, "must be a non-empty string");
+    } else {
+      platform = brief.platform.trim().toLowerCase();
+      check("platform", !!PLATFORMS[platform], PLATFORMS[platform] ? platform : `must be one of ${Object.keys(PLATFORMS).join(", ")}, got: ${brief.platform}`);
+    }
+  } else {
+    check("platform", true, "absent (no safe-zone target)");
+  }
+  let targetSeconds = null;
+  if (brief.target_duration_seconds !== undefined && brief.target_duration_seconds !== null) {
+    const t = brief.target_duration_seconds;
+    const ok = typeof t === "number" && Number.isFinite(t) && t > 0 && t <= 3600;
+    check("target_duration_seconds", ok, ok ? `${t}s` : "must be a number of seconds, 0 < t <= 3600");
+    if (ok) targetSeconds = t;
+  } else {
+    check("target_duration_seconds", true, "absent (no duration budget)");
+  }
+  const constraints = briefStringList(brief.constraints, "constraints", BRIEF_MAX_CONSTRAINTS, 500);
+  check("constraints", constraints.ok, constraints.detail);
+  if (!Array.isArray(brief.beats) || brief.beats.length < 1 || brief.beats.length > BRIEF_MAX_BEATS) {
+    check("beats", false, `must be an array of 1-${BRIEF_MAX_BEATS} beats, got: ${Array.isArray(brief.beats) ? brief.beats.length : "not an array"}`);
+    return done(null);
+  }
+  check("beats", true, `${brief.beats.length} beat(s)`);
+  const seenIds = new Set();
+  const normalizedBeats = [];
+  let hookCount = 0;
+  let prevOrder = -1;
+  let orderOk = true;
+  let explicitSeconds = 0;
+  let unspecifiedBeats = 0;
+  for (const [i, raw] of brief.beats.entries()) {
+    const label = `beats[${i}]`;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      check(label, false, "must be an object {id, role, summary, ...}");
+      continue;
+    }
+    const id = briefString(raw.id, `${label}.id`, 64, { required: true });
+    check(`${label}.id`, id.ok, id.detail);
+    if (id.ok) {
+      if (seenIds.has(raw.id.trim())) check(`${label}.id`, false, `duplicate beat id "${raw.id.trim()}"`);
+      seenIds.add(raw.id.trim());
+    }
+    const role = typeof raw.role === "string" ? raw.role.trim().toLowerCase() : null;
+    const roleOk = role !== null && BRIEF_ROLES.includes(role);
+    check(`${label}.role`, roleOk, roleOk ? role : `must be one of ${BRIEF_ROLES.join(", ")}, got: ${JSON.stringify(raw.role ?? null)}`);
+    if (roleOk) {
+      if (role === "hook") hookCount += 1;
+      const order = BRIEF_ROLES.indexOf(role);
+      if (order < prevOrder) orderOk = false;
+      prevOrder = Math.max(prevOrder, order);
+    }
+    const summary = briefString(raw.summary, `${label}.summary`, 2000, { required: true });
+    check(`${label}.summary`, summary.ok, summary.detail);
+    let beatSeconds = null;
+    if (raw.target_duration_seconds !== undefined && raw.target_duration_seconds !== null) {
+      const t = raw.target_duration_seconds;
+      const ok = typeof t === "number" && Number.isFinite(t) && t > 0 && t <= 600;
+      check(`${label}.target_duration_seconds`, ok, ok ? `${t}s` : "must be a number of seconds, 0 < t <= 600");
+      if (ok) {
+        beatSeconds = t;
+        explicitSeconds += t;
+      }
+    } else {
+      check(`${label}.target_duration_seconds`, true, "absent (shares the remaining time)");
+      unspecifiedBeats += 1;
+    }
+    const mustShow = briefStringList(raw.must_show, `${label}.must_show`, BRIEF_MAX_MUST_ITEMS, 200);
+    check(`${label}.must_show`, mustShow.ok, mustShow.detail);
+    const mustSay = briefStringList(raw.must_say, `${label}.must_say`, BRIEF_MAX_MUST_ITEMS, 200);
+    check(`${label}.must_say`, mustSay.ok, mustSay.detail);
+    if (id.ok && roleOk && summary.ok) {
+      normalizedBeats.push({
+        id: raw.id.trim(),
+        role,
+        summary: raw.summary.trim(),
+        ...(beatSeconds !== null ? { target_duration_seconds: beatSeconds } : {}),
+        ...(Array.isArray(raw.must_show) ? { must_show: raw.must_show.map((s) => s.trim()) } : {}),
+        ...(Array.isArray(raw.must_say) ? { must_say: raw.must_say.map((s) => s.trim()) } : {}),
+      });
+    }
+  }
+  check("beats.hook_count", hookCount <= 1, hookCount <= 1 ? `${hookCount} hook beat(s)` : `at most one hook beat — ${hookCount} found (one hook opens the film; the rest are core)`);
+  check("beats.role_order", orderOk, orderOk ? `roles follow the arc ${BRIEF_ROLES.join(" → ")}` : "roles must follow the arc hook → context → body → proof → cta → outro, in order");
+  if (hookCount === 0) warn("no hook beat — the film opens without a hook; add a hook beat first");
+  if (targetSeconds !== null && explicitSeconds > 0) {
+    const diff = Math.abs(explicitSeconds - targetSeconds);
+    if (diff > Math.max(1, 0.1 * targetSeconds)) {
+      warn(`beat durations sum to ${explicitSeconds}s but the brief targets ${targetSeconds}s (off by ${diff.toFixed(1)}s) — to_film stretches the unspecified beats to fit`);
+    }
+  }
+  if (unspecifiedBeats > 0) warn(`${unspecifiedBeats} beat(s) have no target_duration_seconds — to_film shares the remaining time equally`);
+  const normalized = issues.length === 0 ? {
+    version: 1,
+    title: brief.title.trim(),
+    goal: brief.goal.trim(),
+    ...(brief.audience !== undefined && brief.audience !== null ? { audience: brief.audience.trim() } : {}),
+    ...(platform ? { platform } : {}),
+    ...(targetSeconds !== null ? { target_duration_seconds: targetSeconds } : {}),
+    beats: normalizedBeats,
+    ...(Array.isArray(brief.constraints) ? { constraints: brief.constraints.map((s) => s.trim()) } : {}),
+    total_target_seconds: explicitSeconds > 0 ? +explicitSeconds.toFixed(3) : null,
+    roles: [...new Set(normalizedBeats.map((b) => b.role))],
+  } : null;
+  return done(normalized);
+}
+
+// Brief → renderable skeleton film: one spring-in card shot per beat,
+// role-mapped onto the film roles, durations quantized to the 30fps
+// grid, chapters at each beat boundary, and a placeholder voice tone
+// (written by briefFile) as the master clock. The skeleton is a
+// structure preview, not the film: replace each card with real assets
+// before delivery — but it validates and renders as-is, so the
+// director can preview the arc before any asset exists.
+export function briefToFilm(brief) {
+  const validated = validateBrief(brief);
+  if (!validated.valid) {
+    throw new MediaKitError(`brief is not valid: ${validated.issues.join("; ")}`, "INVALID_ARG");
+  }
+  const doc = validated.brief;
+  const warnings = [...validated.warnings];
+  const explicit = doc.beats.filter((b) => b.target_duration_seconds !== undefined);
+  const unspecified = doc.beats.filter((b) => b.target_duration_seconds === undefined);
+  const explicitSeconds = explicit.reduce((n, b) => n + b.target_duration_seconds, 0);
+  let shareSeconds = BRIEF_SKELETON_DEFAULT_BEAT_SECONDS;
+  if (unspecified.length) {
+    if (doc.target_duration_seconds !== undefined && doc.target_duration_seconds !== null) {
+      const remaining = doc.target_duration_seconds - explicitSeconds;
+      if (remaining > 0) {
+        shareSeconds = remaining / unspecified.length;
+      } else {
+        shareSeconds = BRIEF_SKELETON_DEFAULT_BEAT_SECONDS;
+        warnings.push(`explicit beat durations (${explicitSeconds}s) already meet the brief target (${doc.target_duration_seconds}s) — unspecified beats get ${shareSeconds}s each, so the film will run over the target`);
+      }
+    }
+  }
+  const fps = BRIEF_SKELETON_FPS;
+  const shots = [];
+  const chapters = [];
+  let atSeconds = 0;
+  const beatMap = [];
+  for (const [i, beat] of doc.beats.entries()) {
+    const seconds = beat.target_duration_seconds ?? shareSeconds;
+    const frames = Math.max(15, Math.round(seconds * fps));
+    const duration = +(frames / fps).toFixed(3);
+    const cardText = beat.summary.length > 200 ? `${beat.summary.slice(0, 197)}…` : beat.summary;
+    if (beat.summary.length > 200) warnings.push(`beat "${beat.id}" summary truncated to 200 characters for the spring-in card`);
+    const shot = {
+      id: `s${i + 1}`,
+      kind: "canvas_scene",
+      template: BRIEF_SKELETON_TEMPLATE,
+      params: { text: cardText },
+      duration,
+      role: BRIEF_ROLE_TO_FILM_ROLE[beat.role],
+      dialogue: beat.summary,
+      // Provenance: which beat this shot serves. Assemble ignores the
+      // extra key; check_film uses it for exact per-beat attribution
+      // (two beats share one film role, so role alone cannot split
+      // their durations — see checkFilmAgainstBrief).
+      beat: beat.id,
+    };
+    shots.push(shot);
+    chapters.push({ title: beat.id, at: +atSeconds.toFixed(3) });
+    beatMap.push({ beat: beat.id, role: beat.role, shot: shot.id, film_role: shot.role, duration_seconds: duration, frames });
+    atSeconds += duration;
+  }
+  const totalFrames = shots.reduce((n, s) => n + Math.round(s.duration * fps), 0);
+  const film = {
+    version: 1,
+    title: doc.title,
+    preset: "vertical",
+    ...(doc.platform ? { platform: doc.platform } : {}),
+    voice: { path: "assets/voice.wav", lead: 0, tail: 0 },
+    chapters,
+    shots,
+  };
+  return {
+    operation: "brief",
+    action: "to_film",
+    valid: true,
+    film,
+    voice_seconds: +(totalFrames / fps).toFixed(3),
+    total_frames: totalFrames,
+    warnings,
+    beats: beatMap,
+  };
+}
+
+// Film vs brief, structurally — no probing, no rendering: the film
+// document is read as written. Coverage is by the shot's `beat` id
+// when the film tags shots with one (the skeleton does), or by
+// mapped role for hand-written films with no beat ids: two beats
+// share one film role (body/proof → core, cta/outro → payoff), so
+// role alone cannot split their durations — per-beat duration is
+// only checked when attribution is exact (beat-tagged), never on a
+// role sum that double-counts a shared role. must_say keywords are
+// searched in the covering shots' dialogue, card text and text
+// layers; must_show items can never be proven from a manifest, so
+// they land in `unknowns` instead of passing silently. The film
+// total is checked against the brief budget with a tolerance of
+// max(1s, 10%) — a skeleton built by to_film passes exactly, a real
+// cut is judged on how far it drifted.
+export function checkFilmAgainstBrief(brief, film) {
+  const validated = validateBrief(brief);
+  if (!validated.valid) {
+    throw new MediaKitError(`brief is not valid: ${validated.issues.join("; ")}`, "INVALID_ARG");
+  }
+  const doc = validated.brief;
+  if (!film || typeof film !== "object" || Array.isArray(film) || !Array.isArray(film.shots) || film.shots.length < 1) {
+    throw new MediaKitError("check_film needs a film object with a non-empty shots array", "INVALID_ARG");
+  }
+  const failures = [];
+  const unknowns = [];
+  const shotHaystack = (shot) => {
+    const parts = [];
+    if (typeof shot.dialogue === "string") parts.push(shot.dialogue);
+    if (shot.params && typeof shot.params.text === "string") parts.push(shot.params.text);
+    const layers = Array.isArray(shot.text) ? shot.text : (shot.text ? [shot.text] : []);
+    for (const layer of layers) {
+      if (layer && typeof layer.text === "string") parts.push(layer.text);
+    }
+    return parts.join("\n").toLowerCase();
+  };
+  const shotDuration = (shot) => (typeof shot.duration === "number" && Number.isFinite(shot.duration) && shot.duration > 0 ? shot.duration : null);
+  const beatResults = [];
+  let filmTotal = 0;
+  let totalKnown = true;
+  for (const shot of film.shots) {
+    const d = shotDuration(shot);
+    if (d === null) {
+      totalKnown = false;
+      unknowns.push({ type: "shot_duration_unknown", shot: typeof shot.id === "string" ? shot.id : "(no id)", reason: "shot has no measurable duration, so the film total is unknown" });
+    } else {
+      filmTotal += d;
+    }
+  }
+  for (const beat of doc.beats) {
+    const filmRole = BRIEF_ROLE_TO_FILM_ROLE[beat.role];
+    // Exact attribution first: a shot that names its beat serves
+    // that beat even if its role was re-cut. When the film tags ANY
+    // shot with a beat id, attribution is beat-only — a same-role
+    // shot must not stand in for a deleted beat (deleting the proof
+    // shot while the body shot still carries role core would
+    // otherwise "cover" proof). Role fallback covers hand-written
+    // films with no beat ids at all — coverage and must_say still
+    // work, but per-beat duration is skipped there because a shared
+    // role cannot be split between two beats.
+    const filmUsesBeats = film.shots.some((s) => typeof s.beat === "string" && s.beat.trim());
+    const beatMatched = film.shots.filter((s) => s.beat === beat.id);
+    const roleMatched = film.shots.filter((s) => s.role === filmRole);
+    const covering = filmUsesBeats ? beatMatched : roleMatched;
+    const attributed = filmUsesBeats;
+    const covered = covering.length > 0;
+    if (!covered) {
+      failures.push({ type: "beat_uncovered", beat: beat.id, role: beat.role, film_role: filmRole, reason: `no shot carries role "${filmRole}" for beat "${beat.id}" (${beat.role})` });
+    }
+    const mustSay = [];
+    for (const keyword of beat.must_say ?? []) {
+      const found = covering.some((s) => shotHaystack(s).includes(keyword.toLowerCase()));
+      mustSay.push({ keyword, found });
+      if (!found) {
+        failures.push({ type: "must_say_missing", beat: beat.id, keyword, reason: `no covering shot says "${keyword}" (searched dialogue, card text and text layers)` });
+      }
+    }
+    for (const item of beat.must_show ?? []) {
+      unknowns.push({ type: "must_show_unverifiable", beat: beat.id, item, reason: "a visual requirement cannot be proven from the manifest — check it with review or human eyes" });
+    }
+    let beatDuration = null;
+    let durationOk = null;
+    if (beat.target_duration_seconds !== undefined && beat.target_duration_seconds !== null && covered && attributed) {
+      beatDuration = covering.reduce((n, s) => n + (shotDuration(s) ?? 0), 0);
+      const tolerance = Math.max(1, 0.2 * beat.target_duration_seconds);
+      durationOk = Math.abs(beatDuration - beat.target_duration_seconds) <= tolerance;
+      if (!durationOk) {
+        failures.push({ type: "beat_duration", beat: beat.id, expected_seconds: beat.target_duration_seconds, actual_seconds: +beatDuration.toFixed(3), tolerance_seconds: +tolerance.toFixed(3), reason: `covering shots run ${beatDuration.toFixed(1)}s, beat targets ${beat.target_duration_seconds}s (±${tolerance.toFixed(1)}s)` });
+      }
+    }
+    beatResults.push({
+      id: beat.id,
+      role: beat.role,
+      film_role: filmRole,
+      covered,
+      attribution: attributed ? "beat" : "role",
+      covering_shots: covering.map((s) => s.id),
+      ...(beatDuration !== null ? { duration_seconds: +beatDuration.toFixed(3), target_duration_seconds: beat.target_duration_seconds, duration_ok: durationOk } : {}),
+      must_say: mustSay,
+      must_show: beat.must_show ?? [],
+    });
+  }
+  let durationTolerance = null;
+  if (doc.target_duration_seconds !== undefined && doc.target_duration_seconds !== null && totalKnown) {
+    durationTolerance = Math.max(1, 0.1 * doc.target_duration_seconds);
+    if (Math.abs(filmTotal - doc.target_duration_seconds) > durationTolerance) {
+      failures.push({ type: "duration_budget", expected_seconds: doc.target_duration_seconds, actual_seconds: +filmTotal.toFixed(3), tolerance_seconds: +durationTolerance.toFixed(3), reason: `film runs ${filmTotal.toFixed(1)}s, brief targets ${doc.target_duration_seconds}s (±${durationTolerance.toFixed(1)}s)` });
+    }
+  }
+  if (!totalKnown) {
+    unknowns.push({ type: "film_duration_unknown", reason: "at least one shot has no measurable duration, so the duration budget cannot be checked" });
+  }
+  const verdict = failures.length > 0 ? "fail" : unknowns.length > 0 ? "unknown" : "pass";
+  return {
+    operation: "brief",
+    action: "check_film",
+    verdict,
+    brief_met: verdict === "pass",
+    failures,
+    unknowns,
+    beats: beatResults,
+    film_total_seconds: totalKnown ? +filmTotal.toFixed(3) : null,
+    brief_target_seconds: doc.target_duration_seconds ?? null,
+    duration_tolerance_seconds: durationTolerance,
+  };
+}
+
+export async function briefFile({ action = "validate", brief = null, briefFile = null, filmFile = null, output = null, force = false } = {}) {
+  const act = String(action ?? "validate");
+  if (!["validate", "to_film", "check_film"].includes(act)) {
+    throw new MediaKitError(`brief action must be validate, to_film or check_film, got: ${action}`, "INVALID_ARG");
+  }
+  if (briefFile && brief) throw new MediaKitError("brief takes exactly one source: brief inline OR brief_file, not both", "INVALID_ARG");
+  if (!briefFile && !brief) throw new MediaKitError("brief needs a source: brief inline OR brief_file", "INVALID_ARG");
+  let doc = brief;
+  if (briefFile) {
+    const briefPath = await requireInput(briefFile, "brief file");
+    let raw;
+    try {
+      raw = await readFile(briefPath, "utf8");
+    } catch {
+      throw new MediaKitError(`brief file cannot be read: ${briefFile}`, "INVALID_ARG");
+    }
+    try {
+      doc = JSON.parse(raw);
+    } catch {
+      throw new MediaKitError(`brief file is not valid JSON: ${briefFile}`, "INVALID_ARG");
+    }
+  }
+  if (act === "validate") return validateBrief(doc);
+  if (act === "check_film") {
+    if (!filmFile) throw new MediaKitError("brief check_film needs film_file", "INVALID_ARG");
+    const filmPath = await requireInput(filmFile, "film file");
+    let raw;
+    try {
+      raw = await readFile(filmPath, "utf8");
+    } catch {
+      throw new MediaKitError(`film file cannot be read: ${filmFile}`, "INVALID_ARG");
+    }
+    let film;
+    try {
+      film = JSON.parse(raw);
+    } catch {
+      throw new MediaKitError(`film file is not valid JSON: ${filmFile}`, "INVALID_ARG");
+    }
+    return checkFilmAgainstBrief(doc, film);
+  }
+  // to_film: build the skeleton, then write it + a placeholder voice
+  // tone (same 440 Hz sine init_project uses) so the skeleton
+  // validates and renders as-is. Refuse to clobber an existing film
+  // or voice unless force says so — silently overwriting a real voice
+  // would destroy the film.
+  if (!output) throw new MediaKitError("brief to_film needs output (the film.json path to write)", "INVALID_ARG");
+  const built = briefToFilm(doc);
+  const outPath = await prepareOutput(output, []);
+  const outDir = path.dirname(outPath);
+  const voiceDir = path.join(outDir, "assets");
+  const voicePath = path.join(voiceDir, "voice.wav");
+  if (!force) {
+    for (const p of [outPath, voicePath]) {
+      try {
+        await access(p, fsConstants.F_OK);
+        throw new MediaKitError(`brief to_film refuses to overwrite existing ${path.basename(p)} in ${path.dirname(p)} (pass force:true to replace it)`, "ALREADY_EXISTS");
+      } catch (err) {
+        if (err instanceof MediaKitError) throw err;
+        // ENOENT: the file does not exist yet — that is the happy path.
+      }
+    }
+  }
+  await mkdir(outDir, { recursive: true });
+  await mkdir(voiceDir, { recursive: true });
+  await run(FFMPEG, ["-y", "-f", "lavfi", "-i", `sine=frequency=440:duration=${built.voice_seconds}`,
+    "-af", "volume=0.5", "-c:a", "pcm_s16le", "-ar", "48000", voicePath]);
+  const voiceMeta = await probe(voicePath);
+  if (!voiceMeta.audio || Math.abs(voiceMeta.duration_seconds - built.voice_seconds) > 0.05) {
+    throw new MediaKitError(`brief to_film placeholder voice measured ${voiceMeta.duration_seconds}s, expected ${built.voice_seconds}s`, "SMOKE_FAILED");
+  }
+  await writeFileAtomic(outPath, `${JSON.stringify(built.film, null, 2)}\n`);
+  return { ...built, output: outPath, voice_path: "assets/voice.wav", voice_file: voicePath, overwritten: force === true };
 }
 
 // Merge a template's defaults with the shot's params: shot values
