@@ -182,7 +182,12 @@ don't debug a blank manifest into existence. The voice is
 the master clock: shots must cover `lead + voice + tail` exactly
 in frames, a still without zoom (and a color card) may last at
 most 2.5s, and captions burn with the locked style's values.
-The modes run in order: `validate` → `plan` (read the resolved
+The modes run in order: `validate` (the full dry-run: the timeline
+math and files PLUS the same render-readiness guards `preflight`
+runs — fonts, libx264 + aac probe encodes, plan blockers, non-ready
+templates, output-dir writability when `-o` is given — returning
+`exportable` + `blockers` + per-check results; the CLI exits 1 when
+the film is not exportable) → `plan` (read the resolved
 timeline + `exportable`/`blockers` before you render — a plan that
 cannot render says so here) → `preview` (show it to the
 user) → `approve` → `render`. `plan --plan-file <path>` writes the

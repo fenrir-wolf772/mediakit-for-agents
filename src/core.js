@@ -9895,7 +9895,7 @@ const LICENSE_ALIASES = {
 // ("cc0" / "CC0" / "Cc0" are the same label), anything unlisted is
 // kept verbatim — a label is never guessed or rewritten into a
 // different license. No declaration means "unknown".
-function canonicalLicense(label) {
+export function canonicalLicense(label) {
   if (label === null || label === undefined) return "unknown";
   const trimmed = String(label).trim();
   if (!trimmed) return "unknown";
@@ -9950,7 +9950,7 @@ export async function loadLicensePolicy(policyFile = null) {
 // the canonical label ("CC-BY 4.0" is NOT "CC-BY" — declare the exact
 // label the policy lists). Returns the verdict for the result /
 // provenance record; throws LICENSE_DENIED before any fetch.
-function checkLicenseGate(label, policy) {
+export function checkLicenseGate(label, policy) {
   if (policy.deny.includes(label)) {
     throw new MediaKitError(`download refused by license policy (${policy.source}): license "${label}" is in the deny list`, "LICENSE_DENIED");
   }
@@ -20231,12 +20231,45 @@ export async function manifest({ manifestPath, output = null, cache = true, dryR
   if (dryRun) {
     // Plan only: probe the input (read-only) and list the chain.
     // No directory is created, no file is written.
+    // Dry-run runs the same input guards as the real run (lượt
+    // 208, FFMpeg.MCP validate-first): every sidecar file the steps
+    // name must exist and read, or the plan fails here instead of
+    // mid-run at that step. history_file is the exception — hook
+    // creates it on record, so a missing one is legitimate. Hex
+    // backgrounds and the broll audio enum were already skipped by
+    // the resolver above. A download step also runs the license gate
+    // — the real run gates before any fetch, so a denied manifest
+    // must fail the plan with 0 bytes fetched, not after step 1.
+    for (const s of steps) {
+      for (const k of MANIFEST_FILE_ARGS) {
+        const v = s.resolved[k];
+        if (typeof v !== "string" || !v.trim()) continue;
+        if (k === "history_file") continue;
+        if (k === "background" && isHexColorArg(v)) continue;
+        if (s.tool === "broll" && k === "audio") continue; // enum, not a file (see the resolver above)
+        await requireInput(v, `manifest step ${s.index + 1} (${s.tool}) ${k}`);
+      }
+      if (s.tool === "slideshow" && Array.isArray(s.resolved.images)) {
+        for (const [j, img] of s.resolved.images.entries()) {
+          await requireInput(typeof img === "string" ? img : img.file, `manifest step ${s.index + 1} (slideshow) images[${j}]`);
+        }
+      }
+      if (s.tool === "broll" && Array.isArray(s.resolved.clips)) {
+        for (const [j, c] of s.resolved.clips.entries()) {
+          await requireInput(c.file, `manifest step ${s.index + 1} (broll) clips[${j}]`);
+        }
+      }
+      if (s.tool === "download") {
+        const policy = await loadLicensePolicy(null);
+        s.licenseGate = checkLicenseGate(canonicalLicense(s.args.license ?? null), policy);
+      }
+    }
     let cur = inputAbs;
     const planned = steps.map((s, i) => {
       // A probe-only step passes the chain file through unchanged:
       // its "output" is the input it analyzed, not a new file.
       const out = s.spec.probeOnly ? cur : path.join(outDir, `.mediakit-manifest-tmp-plan`, `step-${String(i).padStart(2, "0")}-${s.tool}.${chainExts[i]}`);
-      const row = { index: i, tool: s.tool, args: s.args, input: cur, output: out, status: "planned" };
+      const row = { index: i, tool: s.tool, args: s.args, input: cur, output: out, status: "planned", ...(s.tool === "download" && s.licenseGate ? { license_gate: s.licenseGate } : {}) };
       cur = out;
       return row;
     });
@@ -25982,14 +26015,27 @@ export async function checkCaptionFont() {
 // preview template, a missing approval, a stale checkpoint) are
 // reported but do not block — they are the director's fix list,
 // not a render defect.
-async function assemblePreflight({ plan, base, outputDir = null, checkpointFile = null }) {
+// Render-readiness checks shared by --mode preflight and --mode
+// validate (lượt 208, matthensleyio/FFMpeg.MCP's validate-first
+// idea): the same guards the render will run, measured before
+// anything is written — fonts the render opens, probe encodes for
+// the two encoders, plan blockers, template readiness, output-dir
+// writability. Returns { checks, errors, warnings, blockers }:
+// blockers are the fail checks as {code, detail} (plan_blockers
+// expands to one entry per blocker code, so validate can name the
+// exact defect). A check that cannot run reports fail/warn with its
+// reason, never pass — missing evidence is unknown, not a pass.
+async function assembleRenderReadiness({ plan, outputDir = null }) {
   const checks = [];
   const errors = [];
   const warnings = [];
-  const push = (name, status, detail) => {
+  const blockers = [];
+  const push = (name, status, detail, code = null, blockerDetail = null) => {
     checks.push({ name, status, detail });
-    if (status === "fail") errors.push(detail);
-    else if (status === "warn") warnings.push(detail);
+    if (status === "fail") {
+      errors.push(detail);
+      blockers.push({ code: code ?? name, detail: blockerDetail ?? detail });
+    } else if (status === "warn") warnings.push(detail);
   };
   push("manifest", "pass", `film validates: ${plan.shots.length} shots, ${plan.total_seconds}s / ${plan.total_frames} frames at ${plan.fps}fps`);
   // Fonts the render will actually open. Text layers draw through
@@ -26040,11 +26086,11 @@ async function assemblePreflight({ plan, base, outputDir = null, checkpointFile 
     const sfxDur = sfxMeta.duration_seconds;
     sfxPlan.push({ file: s.file, at_seconds: s.at_seconds, ...(Number.isFinite(sfxDur) ? { duration_seconds: +sfxDur.toFixed(3) } : {}) });
   }
-  const blockers = computePlanBlockers({ totalSeconds: plan.total_seconds, music: musicPlan, sfx: sfxPlan });
-  if (blockers.length === 0) {
+  const planBlockers = computePlanBlockers({ totalSeconds: plan.total_seconds, music: musicPlan, sfx: sfxPlan });
+  if (planBlockers.length === 0) {
     push("plan_blockers", "pass", "no export blockers: music loops cleanly, every SFX tail fits the film");
   } else {
-    for (const b of blockers) push("plan_blockers", "fail", `${b.code}: ${b.detail}`);
+    for (const b of planBlockers) push("plan_blockers", "fail", `${b.code}: ${b.detail}`, b.code, b.detail);
   }
   // Templates in use that are not `ready`: they render, but no
   // shipped film has verified their cuts end-to-end.
@@ -26075,6 +26121,16 @@ async function assemblePreflight({ plan, base, outputDir = null, checkpointFile 
   } else {
     checks.push({ name: "output_dir", status: "skipped", detail: "no output directory named — pass -o to check writability before the render" });
   }
+  return { checks, errors, warnings, blockers };
+}
+
+async function assemblePreflight({ plan, base, outputDir = null, checkpointFile = null }) {
+  const { checks, errors, warnings } = await assembleRenderReadiness({ plan, outputDir });
+  const push = (name, status, detail) => {
+    checks.push({ name, status, detail });
+    if (status === "fail") errors.push(detail);
+    else if (status === "warn") warnings.push(detail);
+  };
   // Checkpoint resume state, only when a ledger is named: a fresh
   // film has none (that is fine), a resumable one skips done shots,
   // a changed film rebuilds the stale ones.
@@ -26203,8 +26259,19 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     return assemblePreflight({ plan, base, outputDir, checkpointFile });
   }
   if (mode === "validate") {
+    // Full dry-run (lượt 208): the same render-readiness guards
+    // preflight runs (fonts, encoders, plan blockers, templates,
+    // output dir) — validate used to stop at the timeline math, so
+    // a film with an SFX tail past the end passed here and only
+    // failed at approve/render. exportable is false when any guard
+    // fails; a non-exportable film still returns its checks (the
+    // blockers are the fix list), it does not throw.
+    const readiness = await assembleRenderReadiness({ plan, outputDir });
     return {
       ...base,
+      exportable: readiness.errors.length === 0,
+      blockers: readiness.blockers,
+      checks: readiness.checks,
       voice: plan.voice,
       music: plan.music ? { volume: plan.music.volume, duck_db: plan.music.duck_db } : null,
       sfx_count: plan.sfx.length,
