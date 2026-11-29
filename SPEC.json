@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "mediakit_version": "0.1.0",
-  "tool_count": 108,
+  "tool_count": 109,
   "transports": [
     "stdio",
     "http"
@@ -10,7 +10,7 @@
     {
       "name": "inspect",
       "description": "Measure a file and answer a question — probe, QC, tempo, hooks, chapters.",
-      "count": 30
+      "count": 31
     },
     {
       "name": "edit",
@@ -6453,6 +6453,40 @@
       }
     },
     {
+      "name": "critic",
+      "family": "inspect",
+      "tier": "READ",
+      "summary": "Ensemble critic for a rendered assemble film (VidMcp's Critic-ensemble idea): score the render on 7 measured axes — motion (whole-render motion_energy,…",
+      "description": "Ensemble critic for a rendered assemble film (VidMcp's Critic-ensemble idea): score the render on 7 measured axes — motion (whole-render motion_energy, threshold 0.5), loudness (integrated LUFS vs --target-lufs, threshold 0.75), cuts (verify_cuts confirmed/total, threshold 1.0), captions (coverage, threshold 0.8), safe_zone (text layers inside the effective safe zone, threshold 1.0), pacing (inspectPacing findings, threshold 0.65), flicker (IoU of dead-banded luma masks at 30fps, lag-ratio score, threshold 0.5, gated on motion_energy < 0.03). Each axis returns {score 0..1|null, threshold, status pass/fail/unknown, measured, fix}; an axis with no measurement is unknown, never a pass. overall_score is the mean of the scored axes; verdict is fail when any scored axis is below its threshold, unknown when any axis is unknown and none failed, pass when every axis scores at or above its threshold. fix_route lists only the failing axes with the tool that fixes each (motion -> preview_shot, loudness -> loudness, cuts -> verify_cuts, captions -> chunk_captions, safe_zone -> assemble, pacing -> align_voice, flicker -> denoise). The four film axes (cuts/captions/safe_zone/pacing) need --film; without it they are unknown and the verdict can be at most unknown. Probe-only, writes nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to the rendered video to criticize"
+          },
+          "film": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to the assemble film manifest JSON — enables the cuts/captions/safe_zone/pacing axes; without it those four are unknown"
+          },
+          "target_lufs": {
+            "type": "number",
+            "minimum": -70,
+            "maximum": 0,
+            "default": -14,
+            "description": "Loudness target in LUFS for the loudness axis (default -14, same as the house master)"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
       "name": "diagnose",
       "family": "inspect",
       "tier": "READ",
@@ -6832,7 +6866,7 @@
       "family": "meta",
       "tier": "READ",
       "summary": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the…",
-      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 108 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 109 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7527,5 +7561,5 @@
       }
     }
   ],
-  "spec_hash": "cdf9c61f1e81be4260d6a82fa43b6a0f362644bf463f00b7de225ee702da380e"
+  "spec_hash": "80583548c991f98b9de939ed9e7ef047271f5c60f553f49cec47c62295481d26"
 }

@@ -1175,6 +1175,15 @@ const COMMANDS = {
       ["-o, --output-dir", "Output directory for sheet.jpg, strips/ and review.json (default <video-stem>.review/ next to the video)"],
     ],
   },
+  critic: {
+    usage: "mediakit critic <video.mp4> [--film <film.json>] [--target-lufs -14]",
+    desc: "Ensemble critic for a rendered assemble film (VidMcp's Critic-ensemble idea): score the render on 7 measured axes — motion (whole-render motion_energy, threshold 0.5), loudness (integrated LUFS vs --target-lufs, threshold 0.75), cuts (verify_cuts confirmed/total, threshold 1.0), captions (coverage, threshold 0.8), safe_zone (text layers inside the effective safe zone, threshold 1.0), pacing (inspectPacing findings, threshold 0.65), flicker (IoU of dead-banded luma masks at 30fps, lag-ratio score, threshold 0.5, gated on motion_energy < 0.03). Each axis returns {score, threshold, status, measured, fix}; an axis with no measurement is unknown, never a pass. overall_score is the mean of the scored axes; verdict is fail when any scored axis is below its threshold, unknown when any axis is unknown and none failed, pass when every axis scores at or above its threshold. fix_route lists only the failing axes with the tool that fixes each. The four film axes need --film; without it they are unknown and the verdict can be at most unknown. Probe-only, writes nothing. The CLI exits 0 on pass/unknown, 1 on fail.",
+    args: [{ name: "input", required: true }],
+    options: [
+      ["--film", "Path to the assemble film manifest JSON — enables the cuts/captions/safe_zone/pacing axes"],
+      ["--target-lufs", "Loudness target in LUFS for the loudness axis (default -14)"],
+    ],
+  },
   "clean-temp": {
     usage: "mediakit clean-temp [--max-age-hours 24] [--dry-run]",
     desc: "Delete stale MediaKit temp files: mediakit-* entries under the OS temp dir older than --max-age-hours (default 24h) — the throwaway dirs heavy tools leave behind when a process is killed mid-run (VM reboot, SIGTERM, cron timeout). Only entries with the mediakit- prefix are ever touched, and young entries are always kept; a failed delete is reported in failed, never thrown. --dry-run lists what would be deleted without deleting anything. doctor reports the same stale count read-only in temp_hygiene.",
@@ -1419,7 +1428,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 108 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 109 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -2812,6 +2821,15 @@ async function main() {
         });
         break;
       }
+      case "critic": {
+        if (!positional[0]) fail("missing video: mediakit critic <video.mp4> [--film <film.json>]");
+        result = await core.criticFilm({
+          input: positional[0],
+          film: opts.film ?? null,
+          targetLufs: numOpt(opts, "target_lufs") ?? -14,
+        });
+        break;
+      }
       case "clean-temp":
         result = await core.cleanTemp({
           maxAgeHours: numOpt(opts, "max_age_hours") ?? 24,
@@ -3122,6 +3140,10 @@ async function main() {
   // Same convention for review: a needs_fixes verdict exits 1, so a
   // script can stop a delivery on it; a pass exits 0.
   if (cmd === "review" && result && result.verdict === "needs_fixes") process.exitCode = 1;
+  // Same convention for critic: a fail verdict exits 1, so a script
+  // can stop a delivery on it; pass/unknown exit 0 (unknown is not a
+  // failure — it means an axis could not be measured).
+  if (cmd === "critic" && result && result.verdict === "fail") process.exitCode = 1;
   // Same convention for assemble validate: a film that is not
   // exportable exits 1, so a script can stop before preview/render;
   // an exportable film exits 0.

@@ -14131,6 +14131,10 @@ const TOOL_REQUIREMENTS = {
   // (hstack), measures loudness (loudnorm), and finds cuts with the
   // content detector (select + signalstats, same as scenes).
   review: { filters: ["scale", "tile", "drawtext", "drawbox", "hstack", "loudnorm", "select", "signalstats"] },
+  // critic scores motion (motion's filters) + loudness (loudnorm) +
+  // flicker (fps/scale/format rawvideo) + cuts (verify_cuts' draft +
+  // detector) — the union of their capabilities, no new one.
+  critic: { filters: ["tblend", "blend", "fps", "split", "trim", "setpts", "geq", "signalstats", "scale", "loudnorm", "format"], encoders: ["libx264"] },
   // release_checkpoint runs verify (assemble's filters) + check
   // (loudnorm, astats) + verify_cuts (draft + detector) + a
   // contact sheet (thumbnail: tile + drawtext labels) — the union
@@ -28009,6 +28013,374 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
       try { await rm(path.dirname(draftPath), { recursive: true, force: true }); } catch { /* best-effort */ }
     }
   }
+}
+
+// ---------------------------------------------------------------- critic
+// Ensemble critic (VidMcp's Critic-ensemble idea, lượt 210 — re-read
+// firsthand: 7 axes {score, threshold, fix_tool}, overall = mean, a
+// failing axis maps to a fix_route; MediaKit scores with its OWN
+// measurements, never their numbers — their flicker 0.55 was measured
+// on a talking-head matte, and their brand_safety was a constant 1.0).
+// Plus claude-video-vision's perception-layer idea (lượt 211): the
+// critic returns measured evidence per axis, not just a verdict — the
+// agent/human judges from the numbers. And the cueframe law: an axis
+// with no measurement is `unknown`, never a pass.
+//   motion    — measureMotion over the whole render (1 decode).
+//   loudness  — loudnorm integrated LUFS vs the target (1 decode).
+//   cuts      — verifyAssembleCuts on the film (needs --film).
+//   captions  — caption coverage over the film (needs --film + .srt/.vtt).
+//   safe_zone — text layers inside the effective safe zone (needs --film).
+//   pacing    — inspectPacing findings on the film (needs --film).
+//   flicker   — IoU of dead-banded luma masks at full sample rate,
+//               gated by motion_energy (see measureFlicker).
+// Calibration (probe /tmp/l211-probe3.mjs, 7 fixtures, 30fps, 64x36):
+//   static red        D1 0      score 1.00  motion 0      -> pass
+//   fade-out 5s       D1 0      score 1.00  motion 0      -> pass
+//   1-cut red/blue    D1 0      score 1.00  motion 0.0033 -> pass
+//   blinking square   D1 1.00   score 0     motion 0.026  -> FAIL (caught)
+//   rings film        D1 0.0022 score 1.00  motion 0.048  -> unknown (gate)
+//   noise / gray-noise                       motion 0.76/0.06 -> unknown
+// The first two probe designs FAILED calibration and were discarded:
+// mean-binarized masks flipped chaotically on a smooth fade (D1 0.37,
+// score 0.28 — a perfect fade would fail), and 5fps/15fps sampling
+// aliased a 15Hz blink to D1 0 (even sample strides always land on the
+// same parity). Dead-band binarization + full-rate sampling fixed both.
+export const CRITIC_MOTION_FULL = 0.01;
+export const CRITIC_MOTION_THRESHOLD = 0.5;
+export const CRITIC_LOUDNESS_TOLERANCE_DB = 2;
+export const CRITIC_LOUDNESS_THRESHOLD = 0.75;
+export const CRITIC_CUTS_THRESHOLD = 1.0;
+export const CRITIC_CAPTIONS_THRESHOLD = 0.8;
+export const CRITIC_SAFE_ZONE_THRESHOLD = 1.0;
+export const CRITIC_PACING_THRESHOLD = 0.65; // at most 1 finding passes (1 finding scores 0.667)
+export const CRITIC_PACING_FINDINGS_AT_ZERO = 3;
+export const CRITIC_FLICKER_WIDTH = 64;
+export const CRITIC_FLICKER_HEIGHT = 36;
+export const CRITIC_FLICKER_LO = 120;
+export const CRITIC_FLICKER_HI = 136;
+export const CRITIC_FLICKER_SAMPLE_FPS = 30;
+export const CRITIC_FLICKER_MAX_FRAMES = 900;
+export const CRITIC_FLICKER_D1_FLOOR = 0.02;
+export const CRITIC_FLICKER_MOTION_GATE = 0.03;
+export const CRITIC_FLICKER_THRESHOLD = 0.5;
+
+const criticRound3 = (v) => Math.round(v * 1000) / 1000;
+
+// IoU of two dead-banded luma masks (0 = definite dark, 1 = definite
+// light, 2 = don't-care inside the dead band). Pixels where either
+// mask is don't-care are excluded from both intersection and union, so
+// a near-uniform frame whose luma sits inside the band never flips
+// the score; a frame with no definite pixel at all scores 1 (nothing
+// to disagree about). Pure — unit-tested without spawning ffmpeg.
+export function flickerMaskIoU(a, b) {
+  if (a.length !== b.length) throw new MediaKitError("flickerMaskIoU needs two masks of the same length", "INVALID_ARG");
+  let inter = 0;
+  let union = 0;
+  for (let i = 0; i < a.length; i++) {
+    const av = a[i];
+    const bv = b[i];
+    if (av === 2 || bv === 2) continue;
+    if (av === 1 && bv === 1) inter++;
+    if (av === 1 || bv === 1) union++;
+  }
+  return union === 0 ? 1 : inter / union;
+}
+
+// Flicker score from the lag-1 / lag-2 mask distances (D1/D2 = mean
+// 1-IoU over consecutive / 2-apart sampled frames). Below the D1 floor
+// nothing changes at all, so the picture is stable (score 1). Above
+// it, smooth motion grows with lag (D2 > D1, ratio < 1) while flicker
+// does not (D1 ~= D2, ratio ~= 1) — so 1 - ratio is the flicker score.
+// A D2 below the floor with a D1 above it means the picture changes
+// frame-to-frame but is identical two frames apart: a blink, ratio
+// infinite, score 0. Pure — unit-tested without spawning ffmpeg.
+export function scoreFlicker(d1, d2) {
+  const D1 = num(d1, "d1", { min: 0, max: 1 });
+  const D2 = num(d2, "d2", { min: 0, max: 1 });
+  if (D1 < CRITIC_FLICKER_D1_FLOOR) return 1;
+  const ratio = D2 < CRITIC_FLICKER_D1_FLOOR ? Infinity : D1 / D2;
+  return criticRound3(Math.max(0, Math.min(1, 1 - ratio)));
+}
+
+// One scorer per axis — pure, so the thresholds are unit-testable
+// without a render. Each returns the 0..1 score; the status is derived
+// from the threshold in buildCriticAxes.
+export function scoreCriticMotion(motionEnergy) {
+  return criticRound3(Math.max(0, Math.min(1, num(motionEnergy, "motion_energy", { min: 0 }) / CRITIC_MOTION_FULL)));
+}
+export function scoreCriticLoudness(lufs, targetLufs = -14) {
+  const delta = Math.abs(num(lufs, "lufs") - num(targetLufs, "target_lufs"));
+  return criticRound3(Math.max(0, 1 - Math.min(1, delta / CRITIC_LOUDNESS_TOLERANCE_DB)));
+}
+export function scoreCriticCuts(confirmed, total) {
+  const t = num(total, "total", { min: 0, integer: true });
+  if (t === 0) return 1;
+  return criticRound3(Math.max(0, Math.min(1, num(confirmed, "confirmed", { min: 0, integer: true }) / t)));
+}
+export function scoreCriticCaptions(coverage) {
+  return criticRound3(Math.max(0, Math.min(1, num(coverage, "coverage", { min: 0, max: 1 }))));
+}
+export function scoreCriticSafeZone(violations, layers) {
+  const n = num(layers, "layers", { min: 0, integer: true });
+  if (n === 0) return 1;
+  return criticRound3(Math.max(0, Math.min(1, 1 - num(violations, "violations", { min: 0, integer: true }) / n)));
+}
+export function scoreCriticPacing(findings) {
+  return criticRound3(Math.max(0, 1 - num(findings, "findings", { min: 0, integer: true }) / CRITIC_PACING_FINDINGS_AT_ZERO));
+}
+
+// Pure assembly of the 7 axes from measured values. `measured`:
+//   motionEnergy: number|null, lufs: number|null, targetLufs: number,
+//   cuts: {confirmed, total}|null, captionCoverage: number|null,
+//   safeZone: {violations, layers}|null, pacingFindings: number|null,
+//   flicker: {d1, d2}|null, flickerUnknown: string|null (gate reason).
+// A null measurement is an `unknown` axis with its reason — never a
+// pass. overall_score is the mean of the SCORED axes only (unknowns
+// excluded); verdict is fail when any scored axis is below its
+// threshold, unknown when any axis is unknown and none failed, pass
+// when every axis scored at or above its threshold. fix_route lists
+// only the failing axes, each with the tool that fixes it.
+export function buildCriticAxes(measured) {
+  const axes = [];
+  const add = (id, threshold, score, status, measuredOut, unknownReason, fix) => {
+    axes.push({
+      id,
+      score,
+      threshold,
+      status,
+      measured: measuredOut,
+      ...(unknownReason ? { unknown_reason: unknownReason } : {}),
+      ...(status === "fail" && fix ? { fix } : {}),
+    });
+  };
+  const scored = (score, threshold) => (score === null ? "unknown" : score >= threshold ? "pass" : "fail");
+
+  const motionScore = measured.motionEnergy === null || measured.motionEnergy === undefined
+    ? null : scoreCriticMotion(measured.motionEnergy);
+  add("motion", CRITIC_MOTION_THRESHOLD, motionScore, scored(motionScore, CRITIC_MOTION_THRESHOLD),
+    { motion_energy: measured.motionEnergy ?? null },
+    motionScore === null ? "motion could not be measured" : null,
+    { tool: "preview_shot", note: "render the static shot(s) with a moving template variant and compare the measured motion_energy" });
+
+  const lufsScore = measured.lufs === null || measured.lufs === undefined
+    ? null : scoreCriticLoudness(measured.lufs, measured.targetLufs ?? -14);
+  add("loudness", CRITIC_LOUDNESS_THRESHOLD, lufsScore, scored(lufsScore, CRITIC_LOUDNESS_THRESHOLD),
+    { lufs: measured.lufs ?? null, target_lufs: measured.targetLufs ?? -14 },
+    lufsScore === null ? "no audio stream to measure" : null,
+    { tool: "loudness", args: { target_lufs: measured.targetLufs ?? -14 }, note: "normalize the render to the target LUFS" });
+
+  const cutsScore = measured.cuts ? scoreCriticCuts(measured.cuts.confirmed, measured.cuts.total) : null;
+  add("cuts", CRITIC_CUTS_THRESHOLD, cutsScore, scored(cutsScore, CRITIC_CUTS_THRESHOLD),
+    measured.cuts ? { confirmed: measured.cuts.confirmed, total: measured.cuts.total } : { confirmed: null, total: null },
+    cutsScore === null ? "no film manifest given — cuts need the promised boundaries" : null,
+    { tool: "verify_cuts", args: { strips: true }, note: "inspect the missing boundary on its strip, then re-render the shot" });
+
+  const capScore = measured.captionCoverage === null || measured.captionCoverage === undefined
+    ? null : scoreCriticCaptions(measured.captionCoverage);
+  add("captions", CRITIC_CAPTIONS_THRESHOLD, capScore, scored(capScore, CRITIC_CAPTIONS_THRESHOLD),
+    { coverage: measured.captionCoverage ?? null },
+    capScore === null ? "no captions in the film to measure coverage" : null,
+    { tool: "chunk_captions", note: "chunk the voice words into cues and burn them so the voice span is covered" });
+
+  const safeScore = measured.safeZone ? scoreCriticSafeZone(measured.safeZone.violations, measured.safeZone.layers) : null;
+  add("safe_zone", CRITIC_SAFE_ZONE_THRESHOLD, safeScore, scored(safeScore, CRITIC_SAFE_ZONE_THRESHOLD),
+    measured.safeZone ? { violations: measured.safeZone.violations, layers: measured.safeZone.layers } : { violations: null, layers: null },
+    safeScore === null ? "no film manifest given — safe zone needs the text layers" : null,
+    { tool: "assemble", note: "re-render with a platform so text clamps inside the safe zone, or move the text" });
+
+  const paceScore = measured.pacingFindings === null || measured.pacingFindings === undefined
+    ? null : scoreCriticPacing(measured.pacingFindings);
+  add("pacing", CRITIC_PACING_THRESHOLD, paceScore, scored(paceScore, CRITIC_PACING_THRESHOLD),
+    { findings: measured.pacingFindings ?? null },
+    paceScore === null ? "no film manifest given — pacing needs the shot list" : null,
+    { tool: "align_voice", note: "re-time the shots to the voice, or measure_pace against the style" });
+
+  let flickerScore = null;
+  let flickerUnknown = null;
+  let flickerMeasured = { d1: null, d2: null, ratio: null };
+  if (measured.flickerUnknown) {
+    flickerUnknown = measured.flickerUnknown;
+  } else if (!measured.flicker) {
+    flickerUnknown = "flicker could not be measured";
+  } else {
+    flickerScore = scoreFlicker(measured.flicker.d1, measured.flicker.d2);
+    flickerMeasured = {
+      d1: criticRound3(measured.flicker.d1),
+      d2: criticRound3(measured.flicker.d2),
+      ratio: measured.flicker.d2 < CRITIC_FLICKER_D1_FLOOR
+        ? (measured.flicker.d1 < CRITIC_FLICKER_D1_FLOOR ? 0 : null)
+        : criticRound3(measured.flicker.d1 / measured.flicker.d2),
+    };
+  }
+  add("flicker", CRITIC_FLICKER_THRESHOLD, flickerScore, scored(flickerScore, CRITIC_FLICKER_THRESHOLD),
+    flickerMeasured, flickerUnknown,
+    { tool: "denoise", note: "temporal instability in a near-static picture — denoise the shot or re-render it" });
+
+  const scoredAxes = axes.filter((a) => a.score !== null);
+  const overall = scoredAxes.length
+    ? criticRound3(scoredAxes.reduce((s, a) => s + a.score, 0) / scoredAxes.length)
+    : null;
+  const verdict = axes.some((a) => a.status === "fail")
+    ? "fail"
+    : axes.some((a) => a.status === "unknown") ? "unknown" : "pass";
+  const fixRoute = axes.filter((a) => a.status === "fail").map((a) => ({
+    axis: a.id, tool: a.fix.tool, ...(a.fix.args ? { args: a.fix.args } : {}), note: a.fix.note,
+  }));
+  return { axes, overall_score: overall, verdict, fix_route: fixRoute };
+}
+
+// Flicker measurement: sample the video at full rate (min 30fps,
+// capped at 900 frames — the claude-video-vision adaptive ladder, so
+// a long film does not pipe tens of thousands of frames), 64x36 gray,
+// binarize with a dead band (<=120 dark, >=136 light, inside = don't
+// care), and compare consecutive / 2-apart masks by IoU. Returns the
+// raw D1/D2 (the motion gate lives in criticFilm, not here, so this
+// stays a pure measurement). One decode, ~2MB of raw pixels at most.
+export async function measureFlicker({ input }) {
+  const inPath = await requireInput(input);
+  const meta = await probe(inPath);
+  if (!meta.video) throw new MediaKitError("flicker needs a video input", "INVALID_ARG");
+  const duration = meta.duration_seconds ?? 5;
+  const fps = Math.min(CRITIC_FLICKER_SAMPLE_FPS, CRITIC_FLICKER_MAX_FRAMES / Math.max(duration, 0.1));
+  const { stdout } = await runRaw(FFMPEG, [
+    "-hide_banner", "-nostats", "-i", inPath,
+    "-vf", `fps=${fps},scale=${CRITIC_FLICKER_WIDTH}:${CRITIC_FLICKER_HEIGHT},format=gray`,
+    "-f", "rawvideo", "-",
+  ]);
+  const frameBytes = CRITIC_FLICKER_WIDTH * CRITIC_FLICKER_HEIGHT;
+  const n = Math.floor(stdout.length / frameBytes);
+  if (n < 3) throw new MediaKitError(`flicker needs at least 3 sampled frames, got ${n}`, "MEASURE_FAILED");
+  const masks = [];
+  for (let f = 0; f < n; f++) {
+    const frame = stdout.subarray(f * frameBytes, (f + 1) * frameBytes);
+    const mask = new Uint8Array(frameBytes);
+    for (let i = 0; i < frameBytes; i++) {
+      mask[i] = frame[i] <= CRITIC_FLICKER_LO ? 0 : frame[i] >= CRITIC_FLICKER_HI ? 1 : 2;
+    }
+    masks.push(mask);
+  }
+  const d1 = [];
+  const d2 = [];
+  for (let i = 1; i < masks.length; i++) d1.push(1 - flickerMaskIoU(masks[i - 1], masks[i]));
+  for (let i = 2; i < masks.length; i++) d2.push(1 - flickerMaskIoU(masks[i - 2], masks[i]));
+  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const D1 = mean(d1);
+  const D2 = mean(d2);
+  return {
+    operation: "flicker",
+    input: inPath,
+    sample_fps: +fps.toFixed(2),
+    frames: n,
+    d1: criticRound3(D1),
+    d2: criticRound3(D2),
+    score: scoreFlicker(D1, D2),
+  };
+}
+
+// Ensemble critic for a rendered assemble film: run every axis the
+// render itself can answer, plus the four film axes when --film is
+// given. Probe-only — writes nothing. The flicker axis is gated on
+// motion_energy: at/above 0.03 the picture moves too much to separate
+// flicker from movement (calibrated: blinking square 0.026 scores,
+// rings film 0.048 does not), so it reports unknown with the measured
+// energy instead of a fake pass or a false fail.
+export async function criticFilm({ input, film = null, targetLufs = -14 }) {
+  const videoAbs = await requireInput(input, "video");
+  const meta = await probe(videoAbs);
+  if (!meta.video) throw new MediaKitError("critic needs a video input", "INVALID_ARG");
+  const target = num(targetLufs, "target_lufs", { min: -70, max: 0 });
+  const duration = meta.duration_seconds;
+
+  const motion = await measureMotion({ input: videoAbs });
+  const lufs = meta.audio ? await measureLoudness(videoAbs) : null;
+  const flicker = await measureFlicker({ input: videoAbs });
+  const flickerUnknown = motion.motion_energy >= CRITIC_FLICKER_MOTION_GATE
+    ? `motion_energy ${motion.motion_energy} is at/above the ${CRITIC_FLICKER_MOTION_GATE} gate — flicker cannot be separated from movement`
+    : null;
+
+  let cuts = null;
+  let cutsUnknown = null;
+  let captionCoverage = null;
+  let safeZone = null;
+  let pacingFindings = null;
+  let filmAbs = null;
+  if (film) {
+    filmAbs = await requireInput(film, "film manifest");
+    let doc;
+    try {
+      doc = JSON.parse(await readFile(filmAbs, "utf8"));
+    } catch (e) {
+      throw new MediaKitError(`critic cannot read film manifest ${film}: ${e.message}`, "INVALID_ARG");
+    }
+    const plan = await validateAssembleManifest(doc, filmAbs);
+    try {
+      const vc = await verifyAssembleCuts({ manifestPath: filmAbs, video: videoAbs });
+      const confirmed = vc.cuts.filter((c) => c.status === "confirmed" || c.status === "confirmed_by_diff").length;
+      cuts = { confirmed, total: vc.cuts.length };
+    } catch (e) {
+      cuts = null;
+      // The cuts axis reports unknown with the reason instead of
+      // failing the whole critic when the measurement itself errors.
+      cutsUnknown = `verify_cuts failed: ${e.message}`;
+    }
+    if (plan.captions) {
+      const capExt = path.extname(plan.captions.path).toLowerCase();
+      if (capExt !== ".ass") {
+        const { cues } = parseCaptions(await readFile(plan.captions.path, "utf8"), capExt.slice(1));
+        const covered = cues.reduce((a, c) => a + (c.endMs - c.startMs) / 1000, 0);
+        captionCoverage = plan.total_seconds > 0 ? +(covered / plan.total_seconds).toFixed(3) : 0;
+        pacingFindings = inspectPacing(plan.shots, cues).findings.length;
+      } else {
+        pacingFindings = inspectPacing(plan.shots, null).findings.length;
+      }
+    } else {
+      pacingFindings = inspectPacing(plan.shots, null).findings.length;
+    }
+    const zone = plan.safeZone ?? (reviewAspectOf(plan.width, plan.height) === "9x16" ? REVIEW_SAFE_ZONE_COMBINED : null);
+    if (zone) {
+      let layers = 0;
+      let violations = 0;
+      for (const s of plan.shots) {
+        for (const layer of (s.textLayers ?? [])) {
+          layers++;
+          if (textLayerSafeZoneY(layer.position, { frameHeight: plan.height, zone }).moved) violations++;
+        }
+      }
+      safeZone = { violations, layers };
+    }
+  }
+
+  const result = buildCriticAxes({
+    motionEnergy: motion.motion_energy,
+    lufs,
+    targetLufs: target,
+    cuts,
+    captionCoverage,
+    safeZone,
+    pacingFindings,
+    flicker: { d1: flicker.d1, d2: flicker.d2 },
+    flickerUnknown,
+  });
+  // A cuts measurement that errored is unknown, not a missing film:
+  // patch the reason in after assembly (buildCriticAxes only knows
+  // null = no film).
+  if (film && cuts === null && cutsUnknown) {
+    const axis = result.axes.find((a) => a.id === "cuts");
+    axis.unknown_reason = cutsUnknown;
+  }
+  return {
+    operation: "critic",
+    input: videoAbs,
+    film: filmAbs,
+    target_lufs: target,
+    duration_seconds: duration,
+    ...result,
+    summary: result.verdict === "pass"
+      ? `All ${result.axes.filter((a) => a.status === "pass").length} scored axes pass (overall ${result.overall_score}).`
+      : result.verdict === "fail"
+        ? `${result.fix_route.length} failing axe(s): ${result.fix_route.map((f) => `${f.axis} -> ${f.tool}`).join(", ")} (overall ${result.overall_score}).`
+        : `No failing axis, but ${result.axes.filter((a) => a.status === "unknown").length} axe(s) unmeasured (overall ${result.overall_score}).`,
+  };
 }
 
 // ---------------------------------------------------------------- review

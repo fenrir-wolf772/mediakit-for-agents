@@ -160,7 +160,15 @@ buttons and caption bar on phones).
    out.mp4 --manifest film.json --receipt assemble-receipt.json`,
    exit 0 pass / 1 fail); a check with nothing to measure reports
    `skipped`, never a fake pass.
-6. Record the style id used, so a later re-render or a publishing kit
+6. `critic` for a rendered assemble film — the numbers half of the
+   critic (`review` is the eyes half): 7 measured axes (motion,
+   loudness, cuts, captions, safe_zone, pacing, flicker) with a
+   `fix_route` naming the tool for each failing axis
+   (`mediakit critic out/final.mp4 --film film.json`, exit 0 on
+   pass/unknown, 1 on fail). An axis with no measurement is
+   `unknown`, never a pass — without `--film` the four film axes are
+   unknown and the verdict can be at most `unknown`.
+7. Record the style id used, so a later re-render or a publishing kit
    for this video names the same style.
 
 ### Step 7 — Publishing kit (offer once, after approval)

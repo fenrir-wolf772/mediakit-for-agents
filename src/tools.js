@@ -2623,6 +2623,51 @@ export const TOOL_DEFS = [
   })),
   },
 
+  // Ensemble critic for a rendered assemble film (VidMcp's
+  // Critic-ensemble idea, lượt 210 — 7 axes {score, threshold,
+  // fix_tool}, overall = mean, a failing axis maps to a fix_route;
+  // MediaKit scores with its OWN measurements, never their numbers).
+  // 7 axes, each {score 0..1|null, threshold, status pass/fail/unknown,
+  // measured, fix}: motion (whole-render motion_energy, score =
+  // energy/0.01, threshold 0.5 — a title-card-only film scores ~0.28
+  // and fails, a bounce ~1.0 passes), loudness (integrated LUFS vs
+  // --target-lufs, score = 1-|delta|/2, threshold 0.75 = |delta|<=0.5),
+  // cuts (verify_cuts confirmed/total, threshold 1.0 — needs --film),
+  // captions (coverage over the film, threshold 0.8 — needs --film +
+  // .srt/.vtt, .ass is unmeasured like diagnose), safe_zone (text
+  // layers inside the effective zone — the film's platform zone, else
+  // the combined 15/35/6/15 zone for 9:16 — threshold 1.0, needs
+  // --film), pacing (inspectPacing findings, score = 1-findings/3,
+  // threshold 0.65 — needs --film), flicker (IoU of dead-banded luma
+  // masks at 30fps, 64x36, lag-ratio score, threshold 0.5 — gated on
+  // motion_energy < 0.03, above that it is unknown because flicker
+  // cannot be separated from movement; calibrated on 7 fixtures lượt
+  // 211: a blinking square scores 0, a smooth fade / 1-cut film / static
+  // score 1.0, a moving rings film goes unknown). An axis with no
+  // measurement is unknown, never a pass (cueframe's law). overall =
+  // mean of the scored axes; verdict fail when any scored axis is
+  // below its threshold, unknown when any axis is unknown and none
+  // failed, pass when every axis scores at or above its threshold.
+  // fix_route lists only the failing axes with the tool that fixes
+  // each. Probe-only, writes nothing. Run it after the render, next
+  // to verify + verify_cuts + review — it is the numbers half of the
+  // critic, review is the eyes half.
+  {
+    name: "critic",
+    tier: "READ",
+    description: "Ensemble critic for a rendered assemble film (VidMcp's Critic-ensemble idea): score the render on 7 measured axes — motion (whole-render motion_energy, threshold 0.5), loudness (integrated LUFS vs --target-lufs, threshold 0.75), cuts (verify_cuts confirmed/total, threshold 1.0), captions (coverage, threshold 0.8), safe_zone (text layers inside the effective safe zone, threshold 1.0), pacing (inspectPacing findings, threshold 0.65), flicker (IoU of dead-banded luma masks at 30fps, lag-ratio score, threshold 0.5, gated on motion_energy < 0.03). Each axis returns {score 0..1|null, threshold, status pass/fail/unknown, measured, fix}; an axis with no measurement is unknown, never a pass. overall_score is the mean of the scored axes; verdict is fail when any scored axis is below its threshold, unknown when any axis is unknown and none failed, pass when every axis scores at or above its threshold. fix_route lists only the failing axes with the tool that fixes each (motion -> preview_shot, loudness -> loudness, cuts -> verify_cuts, captions -> chunk_captions, safe_zone -> assemble, pacing -> align_voice, flicker -> denoise). The four film axes (cuts/captions/safe_zone/pacing) need --film; without it they are unknown and the verdict can be at most unknown. Probe-only, writes nothing.",
+    schema: {
+    input: pathSchema.describe("Path to the rendered video to criticize"),
+    film: pathSchema.optional().describe("Path to the assemble film manifest JSON — enables the cuts/captions/safe_zone/pacing axes; without it those four are unknown"),
+    target_lufs: z.number().min(-70).max(0).default(-14).describe("Loudness target in LUFS for the loudness axis (default -14, same as the house master)"),
+  },
+    handler: async (a) => safe(() => core.criticFilm({
+    input: a.input,
+    film: a.film ?? null,
+    targetLufs: a.target_lufs,
+  })),
+  },
+
   // Director preflight for a film manifest (heristop/leclap's
   // `diagnose` idea, turn 64): validate is the format gate (it
   // throws on the first hard error); diagnose is the judgement
@@ -2851,7 +2896,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 108 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 109 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -3190,7 +3235,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 108 tools and tools/list dumps the full JSON schema
+// The catalog is 109 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -3215,14 +3260,14 @@ export const TOOL_FAMILY_DESCRIPTIONS = {
 };
 
 export const TOOL_FAMILY_OF = {
-  // inspect (30)
+  // inspect (31)
   probe: "inspect", check: "inspect", cropdetect: "inspect", scenes: "inspect",
   keyframes: "inspect", audio_levels: "inspect", motion: "inspect", bpm: "inspect",
   beat_grid: "inspect", tempo_drift: "inspect", hook: "inspect", highlights: "inspect",
   sharpness: "inspect",
   chapters: "inspect", measure_pace: "inspect", search_words: "inspect", find: "inspect",
   determinism: "inspect", verify: "inspect", verify_cuts: "inspect", diagnose: "inspect",
-  review: "inspect",
+  review: "inspect", critic: "inspect",
   transitions: "inspect", estimate_conversion: "inspect", doctor: "inspect",
   qa_report: "inspect", audit: "inspect", safety: "inspect", receipt: "inspect",
   clean_temp: "inspect",
