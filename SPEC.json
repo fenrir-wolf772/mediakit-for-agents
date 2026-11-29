@@ -4480,7 +4480,7 @@
       "family": "inspect",
       "tier": "READ",
       "summary": "Find a clip's visual beats with perceptual hashes (EncodeX highlight.ts idea, re-implemented from the blockhash-js block-mean-value paper): sample frames at 2…",
-      "description": "Find a clip's visual beats with perceptual hashes (EncodeX highlight.ts idea, re-implemented from the blockhash-js block-mean-value paper): sample frames at 2 fps, hash each one as an 8x8 average hash (one bit per cell against the frame mean, +/-8 dead zone so encoder noise on a flat frame cannot flip bits, flat-frame tie-break mean > 127.5 -> 1), and call a frame a scene boundary when its hash jumps from the previous frame by >= threshold (normalized Hamming distance, default 0.15). A highlight is the span between two boundaries — spans shorter than min_span_seconds merge into a neighbour, so the timeline never shatters into slivers — and its score is the mean jump inside the span (how much the picture keeps changing there); top_highlights ranks them by score, then duration. Thumbnails are the greedy farthest-point frames (seed = biggest jump, then each pick maximizes its minimum Hamming distance to the picked set) — the most visually distinct moments, for a poster frame or a hook still. Probe-only, writes no file — also available as a probe-only batch operation and manifest step. Long files sample slower instead of refusing (frame cap 1200; below 0.5 fps the file is refused as too long). Sentence snap: pass words_file (a transcribe words.json) with snap_sentences=true and every span widens outward to whole sentences — a highlight must open on a sentence start and close on a sentence end, never mid-thought; each span reports the snap in sentence_snap (moved seconds per edge, unmoved_edges when a shift would exceed 3s), and the result lists the sentences found. Energy peak: pass energy_peak=true to also report the loudest mean-energy window (sonic-match peak_window) as energy_peak_window, and flag each span that contains it (contains_energy_peak) — an audio-only second opinion that never re-ranks the spans.",
+      "description": "Find a clip's visual beats with perceptual hashes (EncodeX highlight.ts idea, re-implemented from the blockhash-js block-mean-value paper): sample frames at 2 fps, hash each one as an 8x8 average hash (one bit per cell against the frame mean, +/-8 dead zone so encoder noise on a flat frame cannot flip bits, flat-frame tie-break mean > 127.5 -> 1), and call a frame a scene boundary when its hash jumps from the previous frame by >= threshold (normalized Hamming distance, default 0.15). A highlight is the span between two boundaries — spans shorter than min_span_seconds merge into a neighbour, so the timeline never shatters into slivers — and its score is the mean jump inside the span (how much the picture keeps changing there); top_highlights ranks them by score, then duration. Thumbnails are the greedy farthest-point frames (seed = biggest jump, then each pick maximizes its minimum Hamming distance to the picked set) — the most visually distinct moments, for a poster frame or a hook still. Probe-only, writes no file — also available as a probe-only batch operation and manifest step. Long files sample slower instead of refusing (frame cap 1200; below 0.5 fps the file is refused as too long). Sentence snap: pass words_file (a transcribe words.json) with snap_sentences=true and every span widens outward to whole sentences — a highlight must open on a sentence start and close on a sentence end, never mid-thought; each span reports the snap in sentence_snap (moved seconds per edge, unmoved_edges when a shift would exceed 3s), and the result lists the sentences found. Edge snap: pass words_file with snap_edges=true and every span edge nudges at most 0.5s to the nearest sentence boundary (podcli's snap_boundaries, sentence-end source) — a cut that already lands close to a sentence boundary lands exactly on it, in either direction; each span reports the nudge in edge_snap, and an edge with no boundary in range stays put. Energy peak: pass energy_peak=true to also report the loudest mean-energy window (sonic-match peak_window) as energy_peak_window, and flag each span that contains it (contains_energy_peak) — an audio-only second opinion that never re-ranks the spans. Clip history: pass history_file (a JSON file {version: 1, records: [{source_sha256, start, end, score, recorded_at}]}, the same file hook uses) to check every span against moments already cut — a span from the same source file overlapping a recorded span by >= history_overlap (default 0.5) of the shorter span is flagged already_published with duplicate_of; published spans are demoted in top_highlights (unpublished first, then score) instead of hidden. With record: true the top unpublished span is appended to the history file (only the winner — the alternatives were never cut, and a span already published is never re-recorded); record without history_file is refused. A missing history file is an empty history; a corrupt one fails loudly.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4526,12 +4526,33 @@
           },
           "words_file": {
             "type": "string",
-            "description": "Transcript JSON with a words array (transcribe --word-timestamps) — needed for snap_sentences; also reported as sentences in the result"
+            "description": "Transcript JSON with a words array (transcribe --word-timestamps) — needed for snap_sentences/snap_edges; also reported as sentences in the result"
           },
           "snap_sentences": {
             "type": "boolean",
             "default": false,
             "description": "Widen every span outward to whole sentence boundaries from words_file (default false; needs words_file)"
+          },
+          "snap_edges": {
+            "type": "boolean",
+            "default": false,
+            "description": "Nudge every span edge at most 0.5s to the nearest sentence boundary from words_file, in either direction (default false; needs words_file; each span reports the nudge in edge_snap)"
+          },
+          "history_file": {
+            "type": "string",
+            "description": "JSON clip-history file to check spans against (see description); a missing file is an empty history"
+          },
+          "record": {
+            "type": "boolean",
+            "default": false,
+            "description": "Append the top unpublished span to history_file after the run (needs history_file; only the winner is recorded)"
+          },
+          "history_overlap": {
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 1,
+            "default": 0.5,
+            "description": "Overlap fraction of the shorter span that marks a span already published (default 0.5)"
           },
           "energy_peak": {
             "type": "boolean",
@@ -7501,5 +7522,5 @@
       }
     }
   ],
-  "spec_hash": "a2e3e68dc96a4cb6863fed7be24b182e7302e92b9694074a88b2a8fe44001f0b"
+  "spec_hash": "af700ff7f35f1ec7c30a13ec886f34273b3c6fd5b5ed9e6a4659ceb6966279d2"
 }

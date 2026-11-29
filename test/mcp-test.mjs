@@ -16,7 +16,7 @@ import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -5057,6 +5057,99 @@ const hlSentenceJson = JSON.parse(hlSentenceRes.content[0].text);
 checkOk(hlSentenceJson.highlights.length === 3 && hlSentenceJson.highlights[0].start === 0 && hlSentenceJson.highlights[0].end === 7 && hlSentenceJson.highlights[1].start === 2.5 && hlSentenceJson.highlights[1].end === 12.5 && hlSentenceJson.highlights[2].start === 7.5 && hlSentenceJson.highlights[2].end === 15 && hlSentenceJson.highlights.every((h) => h.sentence_snap?.snapped === true) && hlSentenceJson.sentences?.count === 3, "highlights --snap-sentences widens the three 5s spans to whole sentences [0,7] [2.5,12.5] [7.5,15]", JSON.stringify(hlSentenceJson.highlights.map((h) => [h.start, h.end])));
 const hlSentenceNoWords = await callExpectThrow("highlights", { input: path.join(root, "test/highlights-source.mp4"), snap_sentences: true });
 checkOk(/snap-sentences needs.*words-file/.test(hlSentenceNoWords ?? ""), "highlights snap_sentences without words_file is refused", (hlSentenceNoWords ?? "").slice(0, 160));
+// highlights edge snap (lượt 209, podcli snap_boundaries): the same
+// 3x5s spans, three sentences [0,4.5] [5.3,9.7] [10.4,15] — every
+// interior edge sits 0.3s from a boundary, so each span nudges to
+// [0,5.3] [5.3,9.7] [9.7,15] instead of widening by seconds.
+const hlEdgeWordsPath = path.join(root, "outputs/mcp-highlights-edge-words.json");
+await writeFile(hlEdgeWordsPath, JSON.stringify({ words: [
+  { word: "One", start: 0, end: 0.5 }, { word: "two", start: 0.6, end: 1.1 }, { word: "three", start: 1.2, end: 1.7 }, { word: "four", start: 1.8, end: 2.3 }, { word: "five", start: 2.4, end: 2.9 }, { word: "six", start: 3.0, end: 3.5 }, { word: "seven.", start: 3.6, end: 4.5 },
+  { word: "nine", start: 5.3, end: 5.8 }, { word: "ten", start: 5.9, end: 6.4 }, { word: "eleven", start: 6.5, end: 7.0 }, { word: "twelve", start: 7.1, end: 7.6 }, { word: "thirteen", start: 7.7, end: 8.2 }, { word: "fourteen.", start: 8.3, end: 9.7 },
+  { word: "fifteen", start: 10.4, end: 10.9 }, { word: "sixteen", start: 11.0, end: 11.5 }, { word: "seventeen", start: 11.6, end: 12.1 }, { word: "eighteen", start: 12.2, end: 12.7 }, { word: "nineteen", start: 12.8, end: 13.3 }, { word: "twenty.", start: 13.4, end: 15 },
+] }), "utf8");
+const hlEdgeRes = await client.callTool({
+  name: "highlights",
+  arguments: { input: path.join(root, "test/highlights-source.mp4"), words_file: hlEdgeWordsPath, snap_edges: true },
+});
+const hlEdgeJson = JSON.parse(hlEdgeRes.content[0].text);
+checkOk(hlEdgeJson.highlights.length === 3 && hlEdgeJson.highlights[0].start === 0 && hlEdgeJson.highlights[0].end === 5.3 && hlEdgeJson.highlights[1].start === 5.3 && hlEdgeJson.highlights[1].end === 9.7 && hlEdgeJson.highlights[2].start === 9.7 && hlEdgeJson.highlights[2].end === 15 && hlEdgeJson.highlights.every((h) => h.edge_snap?.snapped === true) && hlEdgeJson.highlights[1].edge_snap.moved_start_seconds === -0.3 && hlEdgeJson.highlights[1].edge_snap.moved_end_seconds === -0.3 && hlEdgeJson.highlights[2].edge_snap.moved_start_seconds === 0.3 && hlEdgeJson.sentences?.count === 3, "highlights --snap-edges nudges the three 5s spans to [0,5.3] [5.3,9.7] [9.7,15] (0.3s per edge)", JSON.stringify(hlEdgeJson.highlights.map((h) => [h.start, h.end])));
+const hlEdgeNoWords = await callExpectThrow("highlights", { input: path.join(root, "test/highlights-source.mp4"), snap_edges: true });
+checkOk(/snap-edges needs.*words-file/.test(hlEdgeNoWords ?? ""), "highlights snap_edges without words_file is refused", (hlEdgeNoWords ?? "").slice(0, 160));
+// highlights edge snap + sentence snap together (lượt 209): the
+// widening runs first, then the nudge — the last span's end sits
+// 0.2s past the final sentence end (15 vs 14.8), so it nudges back
+// to 14.8 while the other edges, already on boundaries, stay.
+const hlBothRes = await client.callTool({
+  name: "highlights",
+  arguments: { input: path.join(root, "test/highlights-source.mp4"), words_file: hlSentenceWordsPath, snap_sentences: true, snap_edges: true },
+});
+const hlBothJson = JSON.parse(hlBothRes.content[0].text);
+checkOk(hlBothJson.highlights[0].start === 0 && hlBothJson.highlights[0].end === 7 && hlBothJson.highlights[1].start === 2.5 && hlBothJson.highlights[1].end === 12.5 && hlBothJson.highlights[2].start === 7.5 && hlBothJson.highlights[2].end === 14.8 && hlBothJson.highlights[0].edge_snap?.snapped === false && hlBothJson.highlights[1].edge_snap?.snapped === false && hlBothJson.highlights[2].edge_snap?.snapped === true && hlBothJson.highlights[2].edge_snap?.moved_end_seconds === -0.2, "highlights --snap-sentences + --snap-edges widens then nudges: only the file-end edge moves, 15 -> 14.8", JSON.stringify(hlBothJson.highlights.map((h) => [h.start, h.end])));
+// highlights clip history (lượt 209, podcli clip-history idea, same
+// file + overlap rule as hook): a recorded span flags its highlight
+// already_published, demotes it in top_highlights, and is never
+// re-recorded.
+checkOk(hlJson.history === null && hlJson.highlights.every((h) => h.already_published === false && h.duplicate_of === null), "highlights without history_file: history null, all spans fresh", JSON.stringify(hlJson.history));
+const hlSrcSha = createHash("sha256").update(await readFile(path.join(root, "test/highlights-source.mp4"))).digest("hex");
+const hlHistPath = path.join(root, "outputs", "mcp-highlights-history.json");
+await rm(hlHistPath, { force: true });
+await writeFile(hlHistPath, JSON.stringify({ version: 1, records: [{ source_sha256: hlSrcSha, start: 5, end: 10, score: 0, recorded_at: "2026-11-29T00:00:00.000Z" }] }), "utf8");
+const hlHistRes = await client.callTool({
+  name: "highlights",
+  arguments: { input: path.join(root, "test/highlights-source.mp4"), history_file: hlHistPath },
+});
+const hlHistJson = JSON.parse(hlHistRes.content[0].text);
+checkOk(hlHistJson.highlights[1].already_published === true && hlHistJson.highlights[1].duplicate_of?.start === 5 && hlHistJson.highlights[1].duplicate_of?.end === 10 && hlHistJson.highlights[1].duplicate_of?.overlap_seconds === 5 && hlHistJson.highlights[0].already_published === false && hlHistJson.highlights[2].already_published === false && hlHistJson.history.records_checked === 1 && hlHistJson.history.duplicates_found === 1 && hlHistJson.history.recorded === false && hlHistJson.history.records_total === 1, "highlights with a recorded [5,10] flags only that span already_published (overlap 5s)", JSON.stringify(hlHistJson.highlights.map((h) => [h.start, h.end, h.already_published])));
+checkOk(hlHistJson.top_highlights.length === 3 && hlHistJson.top_highlights[0].start === 0 && hlHistJson.top_highlights[1].start === 10 && hlHistJson.top_highlights[2].start === 5 && hlHistJson.top_highlights[2].already_published === true, "highlights demotes the published span to last in top_highlights instead of hiding it", JSON.stringify(hlHistJson.top_highlights.map((h) => [h.start, h.already_published])));
+// A 2s record [4,6] overlaps [0,5] and [5,10] by 1s each — 1/2 =
+// 0.5 meets the default threshold, 0.6 does not.
+const hlHistPartialPath = path.join(root, "outputs", "mcp-highlights-history-partial.json");
+await writeFile(hlHistPartialPath, JSON.stringify({ version: 1, records: [{ source_sha256: hlSrcSha, start: 4, end: 6, score: 0, recorded_at: "2026-11-29T00:00:00.000Z" }] }), "utf8");
+const hlHistPartialRes = await client.callTool({
+  name: "highlights",
+  arguments: { input: path.join(root, "test/highlights-source.mp4"), history_file: hlHistPartialPath },
+});
+const hlHistPartialJson = JSON.parse(hlHistPartialRes.content[0].text);
+checkOk(hlHistPartialJson.highlights[0].already_published === true && hlHistPartialJson.highlights[1].already_published === true && hlHistPartialJson.highlights[2].already_published === false && hlHistPartialJson.history.duplicates_found === 2, "highlights history_overlap 0.5 flags both spans a 2s record overlaps by half", JSON.stringify(hlHistPartialJson.highlights.map((h) => h.already_published)));
+const hlHistPartial06Res = await client.callTool({
+  name: "highlights",
+  arguments: { input: path.join(root, "test/highlights-source.mp4"), history_file: hlHistPartialPath, history_overlap: 0.6 },
+});
+const hlHistPartial06Json = JSON.parse(hlHistPartial06Res.content[0].text);
+checkOk(hlHistPartial06Json.highlights.every((h) => h.already_published === false) && hlHistPartial06Json.history.duplicates_found === 0, "highlights history_overlap 0.6 leaves the half-overlap spans fresh", JSON.stringify(hlHistPartial06Json.history));
+// Record: the first run banks the top unpublished span [0,5]; the
+// second run demotes it and banks [5,10] instead — a published
+// span is never re-recorded.
+const hlHistRecPath = path.join(root, "outputs", "mcp-highlights-history-record.json");
+await rm(hlHistRecPath, { force: true });
+const hlHistRecRes = await client.callTool({
+  name: "highlights",
+  arguments: { input: path.join(root, "test/highlights-source.mp4"), history_file: hlHistRecPath, record: true },
+});
+const hlHistRecJson = JSON.parse(hlHistRecRes.content[0].text);
+checkOk(hlHistRecJson.history.recorded === true && hlHistRecJson.history.records_checked === 0 && hlHistRecJson.history.records_total === 1 && hlHistRecJson.top_highlights[0].start === 0 && hlHistRecJson.top_highlights[0].already_published === false, "highlights --record creates the history file with the top unpublished span [0,5]", JSON.stringify(hlHistRecJson.history));
+const hlHistRecDoc = JSON.parse(await readFile(hlHistRecPath, "utf8"));
+checkOk(hlHistRecDoc.version === 1 && hlHistRecDoc.records.length === 1 && hlHistRecDoc.records[0].source_sha256 === hlSrcSha && hlHistRecDoc.records[0].start === 0 && hlHistRecDoc.records[0].end === 5 && hlHistRecDoc.records[0].score === 0 && typeof hlHistRecDoc.records[0].recorded_at === "string", "history file on disk: version 1, one record, sha/start/end/score match the recorded span", JSON.stringify(hlHistRecDoc.records[0]));
+const hlHistRec2Res = await client.callTool({
+  name: "highlights",
+  arguments: { input: path.join(root, "test/highlights-source.mp4"), history_file: hlHistRecPath, record: true },
+});
+const hlHistRec2Json = JSON.parse(hlHistRec2Res.content[0].text);
+checkOk(hlHistRec2Json.history.recorded === true && hlHistRec2Json.history.records_total === 2 && hlHistRec2Json.history.duplicates_found === 1 && hlHistRec2Json.top_highlights[0].start === 5 && hlHistRec2Json.top_highlights[0].already_published === false, "highlights second --record banks the next fresh span [5,10] instead of re-recording [0,5]", JSON.stringify(hlHistRec2Json.history));
+const hlHistRecDoc2 = JSON.parse(await readFile(hlHistRecPath, "utf8"));
+checkOk(hlHistRecDoc2.records.length === 2 && hlHistRecDoc2.records[1].start === 5 && hlHistRecDoc2.records[1].end === 10, "history file now has exactly 2 records: [0,5] then [5,10]", JSON.stringify(hlHistRecDoc2.records.map((r) => [r.start, r.end])));
+const hlRecNoFile = await callExpectThrow("highlights", { input: path.join(root, "test/highlights-source.mp4"), record: true });
+checkOk(/needs --history-file/.test(hlRecNoFile ?? ""), "highlights --record without --history-file is refused", (hlRecNoFile ?? "").slice(0, 120));
+const hlHistBadPath = path.join(root, "outputs", "mcp-highlights-history-bad.json");
+await writeFile(hlHistBadPath, "{not json", "utf8");
+const hlBadHist = await callExpectThrow("highlights", { input: path.join(root, "test/highlights-source.mp4"), history_file: hlHistBadPath });
+checkOk(/not valid JSON/.test(hlBadHist ?? ""), "highlights refuses a corrupt history file", (hlBadHist ?? "").slice(0, 120));
+await writeFile(hlHistBadPath, JSON.stringify({ version: 2, records: [] }), "utf8");
+const hlBadShape = await callExpectThrow("highlights", { input: path.join(root, "test/highlights-source.mp4"), history_file: hlHistBadPath });
+checkOk(/wrong shape/.test(hlBadShape ?? ""), "highlights refuses a history file with the wrong shape", (hlBadShape ?? "").slice(0, 120));
+// CLI: --snap-edges reports the same nudged spans as the MCP call.
+const hlCliEdge = await runCliJson(["highlights", path.join(root, "test/highlights-source.mp4"), "--words-file", hlEdgeWordsPath, "--snap-edges"]);
+checkOk(hlCliEdge.highlights[0].end === 5.3 && hlCliEdge.highlights[1].start === 5.3 && hlCliEdge.highlights[1].end === 9.7 && hlCliEdge.highlights[2].start === 9.7 && hlCliEdge.highlights.every((h) => h.edge_snap?.snapped === true), "CLI highlights --snap-edges reports the same nudged spans [0,5.3] [5.3,9.7] [9.7,15]", JSON.stringify(hlCliEdge.highlights.map((h) => [h.start, h.end])));
 
 // highlights energy peak (lượt 193, sonic-match peak_window):
 // hook-source.mp4 has audio, so the peak is [15.5,21.5] — the same
@@ -5409,6 +5502,24 @@ checkOk(JSON.stringify(snapRangeToSentences({ start: 16.4, end: 17 }, sbWords)) 
 const srsCapped = snapRangeToSentences({ start: 15, end: 25 }, [{ word: "A", start: 0, end: 5 }, { word: "very", start: 5.1, end: 10 }, { word: "long", start: 10.1, end: 15 }, { word: "sentence.", start: 15.1, end: 20 }]);
 checkOk(srsCapped.start === 15 && srsCapped.end === 25 && srsCapped.snapped === false && JSON.stringify(srsCapped.unmoved_edges) === JSON.stringify(["start"]), "snapRangeToSentences refuses a start shift over the 3s cap (15s into a 20s sentence) and reports it unmoved", JSON.stringify(srsCapped));
 checkOk(snapRangeToSentences({ start: 15, end: 25 }, []).snapped === false, "snapRangeToSentences with no words leaves the range unchanged", "");
+// Edge snap (lượt 209, podcli snap_boundaries): the fine version of
+// snapRangeToSentences — at most 0.5s per edge, either direction.
+// Sentences [0,4.5] [5.3,9.7] [10.4,15]; boundaries 0, 4.5, 5.3,
+// 9.7, 10.4, 15. Words inside a sentence stay 0.1s apart so the
+// 0.8s pause rule never splits one mid-sentence.
+const edgeWords = [
+  { word: "One", start: 0, end: 0.5 }, { word: "two", start: 0.6, end: 1.1 }, { word: "three", start: 1.2, end: 1.7 }, { word: "four", start: 1.8, end: 2.3 }, { word: "five", start: 2.4, end: 2.9 }, { word: "six", start: 3.0, end: 3.5 }, { word: "seven.", start: 3.6, end: 4.5 },
+  { word: "nine", start: 5.3, end: 5.8 }, { word: "ten", start: 5.9, end: 6.4 }, { word: "eleven", start: 6.5, end: 7.0 }, { word: "twelve", start: 7.1, end: 7.6 }, { word: "thirteen", start: 7.7, end: 8.2 }, { word: "fourteen.", start: 8.3, end: 9.7 },
+  { word: "fifteen", start: 10.4, end: 10.9 }, { word: "sixteen", start: 11.0, end: 11.5 }, { word: "seventeen", start: 11.6, end: 12.1 }, { word: "eighteen", start: 12.2, end: 12.7 }, { word: "nineteen", start: 12.8, end: 13.3 }, { word: "twenty.", start: 13.4, end: 15 },
+];
+const sre = snapRangeEdgesToSentences({ start: 5, end: 10 }, edgeWords);
+checkOk(sre.start === 5.3 && sre.end === 9.7 && sre.snapped === true && sre.moved_start_seconds === -0.3 && sre.moved_end_seconds === -0.3 && sre.sentence_count === 3 && sre.unmoved_edges.length === 0, "snapRangeEdgesToSentences nudges [5,10] to the nearest boundaries [5.3,9.7] (both edges shrink 0.3s)", JSON.stringify(sre));
+checkOk(JSON.stringify(snapRangeEdgesToSentences({ start: 0, end: 15 }, edgeWords)) === JSON.stringify({ start: 0, end: 15, snapped: false, moved_start_seconds: 0, moved_end_seconds: 0, sentence_count: 3, unmoved_edges: [] }), "snapRangeEdgesToSentences leaves edges already on a boundary unchanged", "");
+const sreFar = snapRangeEdgesToSentences({ start: 2, end: 12 }, edgeWords);
+checkOk(sreFar.start === 2 && sreFar.end === 12 && sreFar.snapped === false && JSON.stringify(sreFar.unmoved_edges) === JSON.stringify(["start", "end"]), "snapRangeEdgesToSentences leaves both edges when no boundary is within 0.5s", JSON.stringify(sreFar));
+const sreGuard = snapRangeEdgesToSentences({ start: 5.1, end: 5.4 }, edgeWords);
+checkOk(sreGuard.start === 5.3 && sreGuard.end === 5.4 && sreGuard.snapped === true && JSON.stringify(sreGuard.unmoved_edges) === JSON.stringify(["end"]), "snapRangeEdgesToSentences refuses an end move that would invert the range (5.3 is past the moved start)", JSON.stringify(sreGuard));
+checkOk(snapRangeEdgesToSentences({ start: 5, end: 10 }, []).snapped === false, "snapRangeEdgesToSentences with no words leaves the range unchanged", "");
 // hook robust-z motion (lượt 191, podcli `_robust_z`): pure math, no
 // ffmpeg. Calibration on known arrays + the z mapping + the scale
 // floor that keeps grain from ever reading as motion.
@@ -5936,6 +6047,23 @@ const hlManifestEnergyRes = await client.callTool({
 });
 const hlManifestEnergyJson = JSON.parse(hlManifestEnergyRes.content[0].text);
 checkOk(hlManifestEnergyJson.steps_run === 1 && hlManifestEnergyJson.steps[0].status === "ok" && hlManifestEnergyJson.steps[0].result.energy_peak_window?.start === 15 && hlManifestEnergyJson.steps[0].result.energy_peak_window?.end === 21 && hlManifestEnergyJson.steps[0].result.highlights[0]?.contains_energy_peak === true, "manifest highlights step with energy_peak reports [15,21] and flags the span that contains it", JSON.stringify(hlManifestEnergyJson.steps[0].result?.energy_peak_window));
+
+// manifest highlights edge snap + history (lượt 209): the step
+// passes snap_edges + history_file/record through to
+// findHighlights, and the history file is skipped by the dry-run
+// sidecar guard (a missing file is a legitimate empty history).
+const hlHistManifestPath = path.join(root, "outputs", "mcp-highlights-history-manifest.json");
+await rm(hlHistManifestPath, { force: true });
+const hlManifestHistPath = path.join(root, "outputs", "manifest-hl-history.json");
+await writeFile(hlManifestHistPath, JSON.stringify({ version: 1, input: path.join(root, "test/highlights-source.mp4"), output: path.join(root, "outputs/mcp-manifest-hl-history.mp4"), steps: [{ tool: "highlights", args: { words_file: "mcp-highlights-edge-words.json", snap_edges: true, history_file: "mcp-highlights-history-manifest.json", record: true } }] }), "utf8");
+const hlManifestHistRes = await client.callTool({
+  name: "manifest",
+  arguments: { manifest_path: hlManifestHistPath },
+});
+const hlManifestHistJson = JSON.parse(hlManifestHistRes.content[0].text);
+checkOk(hlManifestHistJson.steps_run === 1 && hlManifestHistJson.steps[0].status === "ok" && hlManifestHistJson.steps[0].result.highlights[1].start === 5.3 && hlManifestHistJson.steps[0].result.highlights[1].end === 9.7 && hlManifestHistJson.steps[0].result.history?.recorded === true && hlManifestHistJson.steps[0].result.history?.records_total === 1, "manifest highlights step with snap_edges + history_file/record nudges the spans and records the winner", JSON.stringify(hlManifestHistJson.steps[0].result?.history));
+const hlManifestHistDoc = JSON.parse(await readFile(hlHistManifestPath, "utf8"));
+checkOk(hlManifestHistDoc.records.length === 1 && hlManifestHistDoc.records[0].start === 0 && hlManifestHistDoc.records[0].end === 5.3, "manifest highlights step recorded the nudged top span [0,5.3] into the history file", JSON.stringify(hlManifestHistDoc.records[0]));
 
 // hook clip history in batch + manifest: the same history file is
 // shared across files, the cache key hashes its bytes (so a recorded

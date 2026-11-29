@@ -16557,6 +16557,9 @@ export const HIGHLIGHTS_DEFAULT_THUMBNAIL_COUNT = 3;
 export const HIGHLIGHTS_MAX_FRAMES = 1200;
 export const HIGHLIGHTS_HASH_DEAD_ZONE = 8;
 export const HIGHLIGHTS_MIN_FPS = 0.5;
+// Edge snap (podcli's snap_boundaries, lượt 209): a highlight edge
+// nudges at most this far to the nearest sentence boundary.
+export const HIGHLIGHTS_EDGE_SNAP_MAX_SHIFT_SECONDS = 0.5;
 
 const HAMMING_NIBBLE_BITS = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
 
@@ -16706,11 +16709,16 @@ async function sampleHighlightFrames({ input, fps = HIGHLIGHTS_DEFAULT_FPS, thre
   }
 }
 
-export async function findHighlights({ input, fps = HIGHLIGHTS_DEFAULT_FPS, threshold = HIGHLIGHTS_DEFAULT_THRESHOLD, minSpanSeconds = HIGHLIGHTS_DEFAULT_MIN_SPAN_SECONDS, top = HIGHLIGHTS_DEFAULT_TOP, thumbnailCount = HIGHLIGHTS_DEFAULT_THUMBNAIL_COUNT, wordsFile = null, snapSentences = false, energyPeak = false }) {
+export async function findHighlights({ input, fps = HIGHLIGHTS_DEFAULT_FPS, threshold = HIGHLIGHTS_DEFAULT_THRESHOLD, minSpanSeconds = HIGHLIGHTS_DEFAULT_MIN_SPAN_SECONDS, top = HIGHLIGHTS_DEFAULT_TOP, thumbnailCount = HIGHLIGHTS_DEFAULT_THUMBNAIL_COUNT, wordsFile = null, snapSentences = false, energyPeak = false, historyFile = null, record = false, historyOverlap = 0.5, snapEdges = false }) {
   if (typeof minSpanSeconds !== "number" || !Number.isFinite(minSpanSeconds) || minSpanSeconds < 0 || minSpanSeconds > 30) throw new MediaKitError(`highlights min_span_seconds must be 0-30, got: ${minSpanSeconds}`, "INVALID_ARG");
   if (!Number.isInteger(top) || top < 1 || top > 20) throw new MediaKitError(`highlights top must be 1-20, got: ${top}`, "INVALID_ARG");
   if (!Number.isInteger(thumbnailCount) || thumbnailCount < 0 || thumbnailCount > 10) throw new MediaKitError(`highlights thumbnail_count must be 0-10, got: ${thumbnailCount}`, "INVALID_ARG");
   if (snapSentences !== true && snapSentences !== false) throw new MediaKitError(`snap_sentences must be true or false, got: ${snapSentences}`, "INVALID_ARG");
+  if (snapEdges !== true && snapEdges !== false) throw new MediaKitError(`snap_edges must be true or false, got: ${snapEdges}`, "INVALID_ARG");
+  if (record !== false && record !== true) throw new MediaKitError(`record must be true or false, got: ${record}`, "INVALID_ARG");
+  const overlapThreshold = num(historyOverlap, "history_overlap", { min: 0.05, max: 1 });
+  const historyAbs = historyFile === null || historyFile === undefined ? null : path.resolve(String(historyFile));
+  if (record && !historyAbs) throw new MediaKitError("highlights --record needs --history-file: there is nowhere to record the span", "INVALID_ARG");
   let wordsPathAbs = null;
   let words = null;
   if (wordsFile !== null && wordsFile !== undefined) {
@@ -16724,7 +16732,9 @@ export async function findHighlights({ input, fps = HIGHLIGHTS_DEFAULT_FPS, thre
     words = normalizeTranscriptWords(rawWords, "words file", "highlights");
   }
   if (snapSentences && !wordsPathAbs) throw new MediaKitError("highlights --snap-sentences needs --words-file: there are no sentences to snap to", "INVALID_ARG");
+  if (snapEdges && !wordsPathAbs) throw new MediaKitError("highlights --snap-edges needs --words-file: there are no sentences to snap to", "INVALID_ARG");
   if (energyPeak !== true && energyPeak !== false) throw new MediaKitError(`energy_peak must be true or false, got: ${energyPeak}`, "INVALID_ARG");
+  if (historyAbs) await assertInsideWorkdir(historyAbs, "history file");
   const { frames, boundaries, effFps, duration } = await sampleHighlightFrames({ input, fps, threshold });
   const inPath = await requireInput(input);
   const spans = findHighlightSpans({ boundaries: boundaries.map((b) => b.at_seconds), duration, minSpanSeconds });
@@ -16773,14 +16783,67 @@ export async function findHighlights({ input, fps = HIGHLIGHTS_DEFAULT_FPS, thre
         h.duration = +(snapped.end - snapped.start).toFixed(3);
       }
     }
+    // Edge snap (lượt 209): after the sentence widening, nudge each
+    // edge at most 0.5s to the nearest sentence boundary — a cut that
+    // already lands close to one lands exactly on it. When both are
+    // on, the widening runs first and the nudge is usually a no-op;
+    // an edge the widening left unmoved (shift over the 3s cap) can
+    // still be nudged here.
+    if (snapEdges) {
+      if (sentences.count === 0) {
+        h.edge_snap = { snapped: false, moved_start_seconds: 0, moved_end_seconds: 0, unmoved_edges: ["start", "end"], sentences_found: 0 };
+      } else {
+        const snapped = snapRangeEdgesToSentences(h, words);
+        h.edge_snap = { snapped: snapped.snapped, moved_start_seconds: snapped.moved_start_seconds, moved_end_seconds: snapped.moved_end_seconds, unmoved_edges: snapped.unmoved_edges, sentences_found: snapped.sentence_count };
+        h.start = snapped.start;
+        h.end = snapped.end;
+        h.duration = +(snapped.end - snapped.start).toFixed(3);
+      }
+    }
     if (energyPeakWindow) {
       h.contains_energy_peak = energyPeakWindow.start < h.end && energyPeakWindow.end > h.start;
     }
     return h;
   });
+  // Published-moment memory (podcli's clip-history idea, lượt 209):
+  // the same history file hook uses — same source sha256, same
+  // overlap rule — so a span already cut stays flagged wherever it
+  // is suggested from. Published spans are DEMOTED in top_highlights
+  // (unpublished first, then score) instead of hidden: the director
+  // sees them and decides. Record appends only the top UNPUBLISHED
+  // span — the alternatives were never cut, and a span already
+  // published is never re-recorded.
+  let history = null;
+  let historySourceSha256 = null;
+  if (historyAbs) {
+    historySourceSha256 = await hashFile(inPath);
+    const doc = await loadHookHistory(historyAbs);
+    const sameSource = doc.records.filter((r) => r.source_sha256 === historySourceSha256);
+    let duplicatesFound = 0;
+    for (const h of highlights) {
+      const dup = hookDuplicateOf(h, sameSource, overlapThreshold);
+      h.already_published = dup !== null;
+      h.duplicate_of = dup;
+      if (dup) duplicatesFound++;
+    }
+    history = { file: historyAbs, records_checked: sameSource.length, duplicates_found: duplicatesFound, recorded: false, records_total: doc.records.length };
+  } else {
+    for (const h of highlights) { h.already_published = false; h.duplicate_of = null; }
+  }
   const topHighlights = [...highlights]
-    .sort((a, b) => b.score - a.score || b.duration - a.duration || a.start - b.start)
+    .sort((a, b) => (a.already_published === b.already_published ? 0 : a.already_published ? 1 : -1) || b.score - a.score || b.duration - a.duration || a.start - b.start)
     .slice(0, top);
+  if (history && record && topHighlights[0] && !topHighlights[0].already_published) {
+    history.records_total = await appendHookHistory(historyAbs, {
+      source_sha256: historySourceSha256,
+      source: path.basename(inPath),
+      start: topHighlights[0].start,
+      end: topHighlights[0].end,
+      score: topHighlights[0].score,
+      recorded_at: new Date().toISOString(),
+    });
+    history.recorded = true;
+  }
   return {
     operation: "highlights",
     input: inPath,
@@ -16795,6 +16858,7 @@ export async function findHighlights({ input, fps = HIGHLIGHTS_DEFAULT_FPS, thre
     top_highlights: topHighlights,
     thumbnails: pickFarthestThumbnails(frames, thumbnailCount),
     energy_peak_window: energyPeakWindow,
+    history,
     warnings: hlWarnings,
   };
 }
@@ -17689,6 +17753,58 @@ export function snapRangeToSentences(range, words, { maxShiftSeconds = HOOK_SENT
     if (containingEnd.end - end <= maxShift) newEnd = containingEnd.end;
     else unmovedEdges.push("end");
   }
+  return {
+    ...range,
+    start: +newStart.toFixed(3),
+    end: +newEnd.toFixed(3),
+    snapped: newStart !== start || newEnd !== end,
+    moved_start_seconds: +(start - newStart).toFixed(3),
+    moved_end_seconds: +(newEnd - end).toFixed(3),
+    sentence_count: sentences.length,
+    unmoved_edges: unmovedEdges,
+  };
+}
+
+// Nudge a range's edges to the nearest sentence boundary within
+// maxShiftSeconds (podcli's snap_boundaries, sentence-end source,
+// lượt 209) — the fine version of snapRangeToSentences: that one
+// WIDENS outward to whole sentences (up to 3s), this one moves each
+// edge at most 0.5s in EITHER direction, so a cut that already lands
+// close to a sentence boundary lands exactly on it. A boundary is
+// any sentence start or end — the gap after one sentence ends and
+// the gap before the next starts are both clean cut points — and
+// the nearest wins, earliest on a tie. An edge with no boundary in
+// range stays and is listed in unmoved_edges, and a move that would
+// invert the range (end <= start) is refused the same way. Deltas
+// follow the snapRangeToSentences convention: positive means the
+// span grew on that side, negative means it shrank.
+export function snapRangeEdgesToSentences(range, words, { maxShiftSeconds = HIGHLIGHTS_EDGE_SNAP_MAX_SHIFT_SECONDS } = {}) {
+  if (!range || typeof range !== "object") throw new MediaKitError("snapRangeEdgesToSentences needs a range {start, end}", "INVALID_ARG");
+  let { start, end } = range;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !(end > start)) {
+    throw new MediaKitError("snapRangeEdgesToSentences needs a range with end > start", "INVALID_ARG");
+  }
+  const maxShift = num(maxShiftSeconds, "max_shift_seconds", { min: 0, max: 30 });
+  const { sentences } = sentenceBoundaries(words ?? []);
+  const boundaries = [...new Set(sentences.flatMap((s) => [s.start, s.end]))].sort((a, b) => a - b);
+  const nearest = (t) => {
+    let best = null;
+    let bestDist = Infinity;
+    for (const b of boundaries) {
+      const d = Math.abs(b - t);
+      if (d <= maxShift && d < bestDist) { best = b; bestDist = d; }
+    }
+    return best;
+  };
+  let newStart = start;
+  let newEnd = end;
+  const unmovedEdges = [];
+  const snapStart = nearest(start);
+  if (snapStart !== null && snapStart < end) newStart = snapStart;
+  else unmovedEdges.push("start");
+  const snapEnd = nearest(end);
+  if (snapEnd !== null && snapEnd > newStart) newEnd = snapEnd;
+  else unmovedEdges.push("end");
   return {
     ...range,
     start: +newStart.toFixed(3),
@@ -19234,12 +19350,19 @@ export const BATCH_OPERATIONS = {
   // on a real scene change instead of a guessed timestamp.
   highlights: {
     probeOnly: true,
-    args: ["fps", "threshold", "min_span_seconds", "top", "thumbnail_count", "words_dir", "snap_sentences", "energy_peak"],
-    run: (input, output, a) => findHighlights({ input, fps: a.fps ?? 2, threshold: a.threshold ?? 0.15, minSpanSeconds: a.min_span_seconds ?? 2, top: a.top ?? 5, thumbnailCount: a.thumbnail_count ?? 3, wordsFile: a.snap_sentences ? cutWordsFileFor(input, a.words_dir) : null, snapSentences: a.snap_sentences ?? false, energyPeak: a.energy_peak ?? false }),
-    // Sentence snap reads the per-clip words file, so its bytes
-    // belong in the cache key — editing the transcript must re-run
-    // the snap, not re-serve old span edges.
-    extraHash: async (input, a) => (a.snap_sentences ? hashSidecar(cutWordsFileFor(input, a.words_dir)) : null),
+    args: ["fps", "threshold", "min_span_seconds", "top", "thumbnail_count", "words_dir", "snap_sentences", "snap_edges", "history_file", "record", "history_overlap", "energy_peak"],
+    run: (input, output, a) => findHighlights({ input, fps: a.fps ?? 2, threshold: a.threshold ?? 0.15, minSpanSeconds: a.min_span_seconds ?? 2, top: a.top ?? 5, thumbnailCount: a.thumbnail_count ?? 3, wordsFile: (a.snap_sentences || a.snap_edges) ? cutWordsFileFor(input, a.words_dir) : null, snapSentences: a.snap_sentences ?? false, snapEdges: a.snap_edges ?? false, historyFile: a.history_file ?? null, record: a.record ?? false, historyOverlap: a.history_overlap ?? 0.5, energyPeak: a.energy_peak ?? false }),
+    // The history file is a sidecar like hook's: hash its bytes
+    // into the cache key, so a recorded span invalidates the
+    // cached published flags instead of serving stale ones. The
+    // sentence/edge snap reads the per-clip words file, so its
+    // bytes belong in the key too — editing the transcript must
+    // re-run the snap, not re-serve old span edges.
+    extraHash: async (input, a) => {
+      const historyHash = await hashSidecar(a.history_file);
+      const wordsHash = (a.snap_sentences || a.snap_edges) ? await hashSidecar(cutWordsFileFor(input, a.words_dir)) : null;
+      return createHash("sha256").update(JSON.stringify([historyHash, wordsHash])).digest("hex");
+    },
   },
   // sharpness in batch/manifest is probe-only like hook: the curve +
   // stats come back in the row's `result` (batch) or the step's
@@ -19931,8 +20054,8 @@ export const MANIFEST_STEPS = {
   // probeOnly must be repeated here, like search_words above.
   highlights: {
     probeOnly: true,
-    args: ["fps", "threshold", "min_span_seconds", "top", "thumbnail_count", "words_file", "snap_sentences", "energy_peak"],
-    run: (input, output, a) => findHighlights({ input, fps: a.fps ?? 2, threshold: a.threshold ?? 0.15, minSpanSeconds: a.min_span_seconds ?? 2, top: a.top ?? 5, thumbnailCount: a.thumbnail_count ?? 3, wordsFile: a.words_file ?? null, snapSentences: a.snap_sentences ?? false, energyPeak: a.energy_peak ?? false }),
+    args: ["fps", "threshold", "min_span_seconds", "top", "thumbnail_count", "words_file", "snap_sentences", "snap_edges", "history_file", "record", "history_overlap", "energy_peak"],
+    run: (input, output, a) => findHighlights({ input, fps: a.fps ?? 2, threshold: a.threshold ?? 0.15, minSpanSeconds: a.min_span_seconds ?? 2, top: a.top ?? 5, thumbnailCount: a.thumbnail_count ?? 3, wordsFile: a.words_file ?? null, snapSentences: a.snap_sentences ?? false, snapEdges: a.snap_edges ?? false, historyFile: a.history_file ?? null, record: a.record ?? false, historyOverlap: a.history_overlap ?? 0.5, energyPeak: a.energy_peak ?? false }),
   },
   // download is manifest-only, not a batch operation: batch maps one
   // operation over files matching a glob, and a download's input is

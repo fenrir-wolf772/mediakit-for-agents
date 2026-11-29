@@ -933,8 +933,8 @@ const COMMANDS = {
     ],
   },
   highlights: {
-    usage: "mediakit highlights <input> [--fps 2] [--threshold 0.15] [--min-span 2] [--top 5] [--thumbnails 3] [--words-file <words.json>] [--snap-sentences] [--energy-peak]",
-    desc: "Find a clip's visual beats with perceptual hashes: sample frames at --fps (default 2), hash each one as an 8x8 average hash, and call a frame a scene boundary when its hash jumps from the previous frame by >= --threshold (normalized Hamming distance, default 0.15). A highlight is the span between two boundaries — spans shorter than --min-span seconds (default 2) merge into a neighbour — and its score is the mean jump inside the span; --top ranks the best spans. --thumbnails returns that many greedy farthest-point frames (the most visually distinct moments, for a poster frame or a hook still). Probe-only, writes no file. --words-file <words.json> with --snap-sentences widens every span outward to whole sentence boundaries (final punctuation or a 0.8s+ pause), so a highlight opens on a sentence start and closes on a sentence end. --energy-peak also reports the loudest mean-energy window (sonic-match peak_window) as energy_peak_window, and flags each span that contains it (contains_energy_peak) — an audio-only second opinion that never re-ranks the spans.",
+    usage: "mediakit highlights <input> [--fps 2] [--threshold 0.15] [--min-span 2] [--top 5] [--thumbnails 3] [--words-file <words.json>] [--snap-sentences] [--snap-edges] [--history-file <path>] [--record] [--history-overlap 0.5] [--energy-peak]",
+    desc: "Find a clip's visual beats with perceptual hashes: sample frames at --fps (default 2), hash each one as an 8x8 average hash, and call a frame a scene boundary when its hash jumps from the previous frame by >= --threshold (normalized Hamming distance, default 0.15). A highlight is the span between two boundaries — spans shorter than --min-span seconds (default 2) merge into a neighbour — and its score is the mean jump inside the span; --top ranks the best spans. --thumbnails returns that many greedy farthest-point frames (the most visually distinct moments, for a poster frame or a hook still). Probe-only, writes no file. --words-file <words.json> with --snap-sentences widens every span outward to whole sentence boundaries (final punctuation or a 0.8s+ pause), so a highlight opens on a sentence start and closes on a sentence end. --snap-edges nudges every span edge at most 0.5s to the nearest sentence boundary, in either direction (each span reports the nudge in edge_snap). --energy-peak also reports the loudest mean-energy window (sonic-match peak_window) as energy_peak_window, and flags each span that contains it (contains_energy_peak) — an audio-only second opinion that never re-ranks the spans. Clip history: --history-file <path> (the same JSON file hook uses) flags spans already cut as already_published with duplicate_of; published spans are demoted in top_highlights instead of hidden. --record appends the top unpublished span to the history file (only the winner); a missing history file is an empty history, a corrupt one fails loudly.",
     args: [{ name: "input", required: true }],
     options: [
       ["--fps", "Sample rate in frames per second, 0.5-5 (default 2; long files sample slower automatically, down to 0.5)"],
@@ -942,8 +942,12 @@ const COMMANDS = {
       ["--min-span", "Spans shorter than this merge into a neighbour, in seconds 0-30 (default 2)"],
       ["--top", "How many top highlights to rank, 1-20 (default 5)"],
       ["--thumbnails", "How many farthest-point thumbnail candidates to return, 0-10 (default 3; 0 = none)"],
-      ["--words-file", "Transcribe words.json — needed for --snap-sentences"],
+      ["--words-file", "Transcribe words.json — needed for --snap-sentences/--snap-edges"],
       ["--snap-sentences", "Widen every span outward to whole sentence boundaries from --words-file (needs --words-file)"],
+      ["--snap-edges", "Nudge every span edge at most 0.5s to the nearest sentence boundary from --words-file (needs --words-file)"],
+      ["--history-file", "JSON clip-history file to check spans against (a missing file is an empty history)"],
+      ["--record", "Append the top unpublished span to --history-file after the run (needs --history-file)"],
+      ["--history-overlap", "Overlap fraction of the shorter span that marks a span already published (default 0.5)"],
       ["--energy-peak", "Also report the loudest mean-energy window (sonic-match peak_window) as energy_peak_window, and flag each span that contains it (contains_energy_peak)"],
     ],
   },
@@ -1069,7 +1073,7 @@ const COMMANDS = {
   },
   batch: {
     usage: "mediakit batch <operation> --pattern <glob> --input-dir <dir> -o <output-dir> [--args-json '{\"target_lufs\": -14}'] [--jobs 1] [--suffix -loudness] [--no-cache] [--stop-on-error] [--timeout 1800] [--max-files 200] [--dry-run]",
-    desc: "Apply one operation (loudness|resize|reframe|compress|convert|extract-audio|reverse|rotate|boomerang|make-loopable|freeze|grade|fit|trim|silence|chroma-key|cut-words|remove-retakes|smart-cut|clean-voice|slideshow|hook|audio-levels|search-words|highlights) to every file matching a glob under a folder, with the same args for all. Outputs are <stem>-<operation>.<ext> under the output dir, mirroring the input tree; a batch-manifest.json records every file's result, and batch-manifest.jsonl streams one JSON line per finished row. Exit code: 0 = every row done/cached/skipped, 1 = any row failed, 2 = input error (unknown operation, bad pattern/args, no matches). Unchanged files are skipped via a content-hash cache; --dry-run lists the planned outputs and writes nothing. cut-words, remove-retakes, smart-cut, search-words, hook and highlights find each clip's words file as <words-dir>/<stem>.words.json (default: the input's own folder) — a clip with no words file fails its own row only; hook/highlights only read the words file when snap_sentences is on. clean-voice writes .wav always (48 kHz mono float), whatever the input was, and a take whose plan needs clearvoice/sr fails its own row (pass --args-json '{\"steps\": \"declip,dehum\"}' to clean anyway). slideshow is a set operation: the whole matched set of images (2-32) becomes ONE slideshow video (--args-json '{\"output_name\": \"reel.mp4\"}'), and the per-file cache does not apply. hook, audio-levels, search-words and highlights are probe-only: they write no file (output null in each row) — the measurement comes back in the row's result, and the cache stores that result.",
+    desc: "Apply one operation (loudness|resize|reframe|compress|convert|extract-audio|reverse|rotate|boomerang|make-loopable|freeze|grade|fit|trim|silence|chroma-key|cut-words|remove-retakes|smart-cut|clean-voice|slideshow|hook|audio-levels|search-words|highlights) to every file matching a glob under a folder, with the same args for all. Outputs are <stem>-<operation>.<ext> under the output dir, mirroring the input tree; a batch-manifest.json records every file's result, and batch-manifest.jsonl streams one JSON line per finished row. Exit code: 0 = every row done/cached/skipped, 1 = any row failed, 2 = input error (unknown operation, bad pattern/args, no matches). Unchanged files are skipped via a content-hash cache; --dry-run lists the planned outputs and writes nothing. cut-words, remove-retakes, smart-cut, search-words, hook and highlights find each clip's words file as <words-dir>/<stem>.words.json (default: the input's own folder) — a clip with no words file fails its own row only; hook/highlights only read the words file when snap_sentences or snap_edges is on. clean-voice writes .wav always (48 kHz mono float), whatever the input was, and a take whose plan needs clearvoice/sr fails its own row (pass --args-json '{\"steps\": \"declip,dehum\"}' to clean anyway). slideshow is a set operation: the whole matched set of images (2-32) becomes ONE slideshow video (--args-json '{\"output_name\": \"reel.mp4\"}'), and the per-file cache does not apply. hook, audio-levels, search-words and highlights are probe-only: they write no file (output null in each row) — the measurement comes back in the row's result, and the cache stores that result.",
     args: [{ name: "operation", required: true }],
     options: [
       ["--pattern", "Glob under --input-dir: **/*.mp4 (any depth), sub/*.mp4 (one folder), or bare *.mp4 (basename at any depth) (required)"],
@@ -2516,6 +2520,10 @@ async function main() {
           thumbnailCount: numOpt(opts, "thumbnails") ?? 3,
           wordsFile: opts.words_file ?? null,
           snapSentences: opts.snap_sentences === true,
+          snapEdges: opts.snap_edges === true,
+          historyFile: opts.history_file ?? null,
+          record: opts.record === true,
+          historyOverlap: numOpt(opts, "history_overlap") ?? 0.5,
           energyPeak: opts.energy_peak === true,
         });
         break;
