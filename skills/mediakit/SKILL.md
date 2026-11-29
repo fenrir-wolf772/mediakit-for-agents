@@ -1848,7 +1848,7 @@ exactly the unguarded pattern brookcs3/m3u8-mcp-server's
 verify) — MediaKit's `download` exists so the agent never has to.
 
 ### 52. Test a tool over HTTP before wiring up an MCP client — same tools, curl instead of stdio
-`mediakit mcp --http [--port 3000]` serves the same 110 tools over
+`mediakit mcp --http [--port 3000]` serves the same 111 tools over
 HTTP on `127.0.0.1`: `GET /mcp` (metadata), `GET /mcp/tools`
 (every tool + JSON input schema), `POST /mcp/tools/{name}/invoke`
 (`{"arguments": {...}}`), and `POST /` for JSON-RPC 2.0
@@ -2292,7 +2292,7 @@ one tier — `mediakit safety` lists them, and the MCP `tools/list`
 carries the same tiers as standard annotations
 (`readOnlyHint` / `destructiveHint` / `idempotentHint` /
 `openWorldHint`), so a client can gate on them instead of trusting
-prose. READ (33 tools) only probes and writes nothing; PLAN (5)
+prose. READ (34 tools) only probes and writes nothing; PLAN (5)
 answers a question by transient work and leaves no artifact —
 `determinism` renders to a hidden work dir that is removed,
 `verify_cuts` renders a draft to temp (plus caller-requested
@@ -2462,7 +2462,7 @@ read `sheet.jpg` and the strips with a human eye before shipping.
 
 ### 58i. Browse the catalog before you dump it — progressive discovery
 
-110 tools is too many schemas to pay for in every turn. Don't start
+111 tools is too many schemas to pay for in every turn. Don't start
 from `tools/list` — start from `list_operations`: one compact line
 per tool (name, family, tier, one-sentence summary), optionally
 narrowed with `family` (`inspect`, `edit`, `text`, `image`,

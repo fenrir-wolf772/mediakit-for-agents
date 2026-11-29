@@ -14093,6 +14093,10 @@ const TOOL_REQUIREMENTS = {
   // tempo_drift is the same family (decode + pure-Node tempogram) —
   // no ffmpeg capability needed either.
   tempo_drift: {},
+  // snap_beats snaps onto the bpm family's grid (measure the bed
+  // like bpm when one is given, pure Node math otherwise) — no
+  // ffmpeg capability needed either.
+  snap_beats: {},
   // search_words reads a transcript JSON in pure Node — no ffmpeg
   // capability needed either.
   search_words: {},
@@ -18506,6 +18510,206 @@ export async function detectBpm({ input, minBpm = 40, maxBpm = 240, fullGrid = f
 // (trim --snap-beat) refuses to snap to it.
 export async function detectBeatGrid({ input, minBpm = 40, maxBpm = 240, method = "grid" }) {
   return detectBpm({ input, minBpm, maxBpm, fullGrid: true, method });
+}
+
+// ------------------------------------------------------------- snap beats
+// Snap shot boundaries onto the music's beat grid (js713-lab/
+// sonic-match-mcp `suggest_cuts` idea: grid 60/BPM, bar 4 beats,
+// bounds closer than 0.25s merge, EDL intro/peak/outro) — the
+// music-side snap for assemble, complementing align_voice (which
+// snaps to the voice's pauses). The film's first and last boundaries
+// are anchors by default (anchor_ends): the voice-led timeline fixes
+// the start (0) and the total, so only interior cuts move — set
+// anchor_ends=false to snap every boundary (a standalone cut list,
+// not a film timeline). A tie snaps to the earlier beat, so the
+// result is deterministic. Acts need an energy curve (audio_levels
+// buckets {start, end, rms_db}); without one acts is null with a
+// reason, never an invented split. Pure — no file reads.
+export function snapBeatsToGrid({ bpm, boundaries, firstBeat = 0, barLength = 4, minGap = 0.25, energy = null, beats = null, anchorEnds = true }) {
+  const tempo = num(bpm, "bpm", { min: 20, max: 300 });
+  const fb = num(firstBeat, "first_beat", { min: 0 });
+  const barLen = num(barLength, "bar_length", { min: 1, max: 16, integer: true });
+  const gap = num(minGap, "min_gap", { min: 0, max: 2 });
+  if (!Array.isArray(boundaries) || boundaries.length < 2) {
+    throw new MediaKitError("snap_beats needs at least 2 boundaries (the shot-boundary list, e.g. [0, 4.2, 9.8])", "INVALID_ARG");
+  }
+  if (boundaries.length > 1000) throw new MediaKitError(`snap_beats refuses ${boundaries.length} boundaries (cap 1000) — pass the shot boundaries, not a frame list`, "INVALID_ARG");
+  for (let i = 0; i < boundaries.length; i++) {
+    const b = boundaries[i];
+    if (typeof b !== "number" || !Number.isFinite(b) || b < 0) {
+      throw new MediaKitError(`snap_beats boundary ${i} must be a finite number of seconds >= 0, got: ${JSON.stringify(b)}`, "INVALID_ARG");
+    }
+    if (i > 0 && b <= boundaries[i - 1]) {
+      throw new MediaKitError(`snap_beats boundaries must be strictly ascending — boundary ${i} (${b}) is not after boundary ${i - 1} (${boundaries[i - 1]})`, "INVALID_ARG");
+    }
+  }
+  let measuredBeats = null;
+  if (beats !== null && beats !== undefined) {
+    if (!Array.isArray(beats) || beats.length < 2) throw new MediaKitError("snap_beats needs at least 2 measured beats for method dp", "INVALID_ARG");
+    for (let i = 0; i < beats.length; i++) {
+      if (typeof beats[i] !== "number" || !Number.isFinite(beats[i]) || beats[i] < 0) throw new MediaKitError(`snap_beats measured beat ${i} must be a finite number >= 0`, "INVALID_ARG");
+      if (i > 0 && beats[i] <= beats[i - 1]) throw new MediaKitError("snap_beats measured beats must be strictly ascending", "INVALID_ARG");
+    }
+    measuredBeats = beats;
+  }
+  const period = 60 / tempo;
+  const r3 = (v) => +(v.toFixed(3));
+  // Nearest beat for one boundary: rigid grid by index, or the
+  // nearest measured beat (DP) by scan. A tie goes to the earlier
+  // beat. Returns {snapped, beatIndex} with beatIndex counted from
+  // the grid start (rigid) or the beats array (DP).
+  const nearestBeat = (b) => {
+    if (measuredBeats) {
+      let best = 0;
+      let bestD = Math.abs(measuredBeats[0] - b);
+      for (let i = 1; i < measuredBeats.length; i++) {
+        const d = Math.abs(measuredBeats[i] - b);
+        if (d < bestD - 1e-9) { best = i; bestD = d; }
+      }
+      return { snapped: measuredBeats[best], beatIndex: best };
+    }
+    let k = Math.floor((b - fb) / period + 0.5);
+    // An exact tie (halfway between two beats) snaps to the
+    // EARLIER beat, so the result is deterministic — Math.round
+    // would round half up (4.25 -> 4.5 at 120 BPM).
+    if (Math.abs((b - fb) / period - (k - 0.5)) < 1e-9) k -= 1;
+    if (k < 0) k = 0;
+    return { snapped: fb + k * period, beatIndex: k };
+  };
+  const snapped = [];
+  for (let i = 0; i < boundaries.length; i++) {
+    const b = boundaries[i];
+    const isAnchor = anchorEnds && (i === 0 || i === boundaries.length - 1);
+    if (isAnchor) {
+      snapped.push({ requested: r3(b), snapped: r3(b), nudge: 0, bar: null, beat_in_bar: null, anchor: true });
+      continue;
+    }
+    const { snapped: s, beatIndex } = nearestBeat(b);
+    snapped.push({
+      requested: r3(b),
+      snapped: r3(s),
+      nudge: r3(s - b),
+      bar: Math.floor(beatIndex / barLen) + 1,
+      beat_in_bar: (beatIndex % barLen) + 1,
+      anchor: false,
+    });
+  }
+  // Merge bounds that landed closer than minGap (sonic-match's
+  // 0.25s rule): keep the earlier, record the dropped one.
+  const merged = [];
+  const kept = [];
+  for (const row of snapped) {
+    if (kept.length && row.snapped - kept[kept.length - 1].snapped < gap) {
+      merged.push({ dropped_boundary: row.snapped, kept_boundary: kept[kept.length - 1].snapped, gap: r3(row.snapped - kept[kept.length - 1].snapped) });
+      continue;
+    }
+    kept.push(row);
+  }
+  // EDL acts from the energy curve (audio_levels buckets): span
+  // energy is the duration-weighted mean power 10^(rms_db/10) over
+  // the buckets overlapping the span; the peak span is the loudest.
+  // A film of 20s or less is one act ("single", sonic-match's rule);
+  // longer films split intro/peak/outro around the peak span. No
+  // energy curve, or buckets with no measurable RMS, means no acts
+  // at all — the field is null with a reason, never a guessed split.
+  let acts = null;
+  let actsReason = null;
+  let energyBuckets = null;
+  if (energy !== null && energy !== undefined) {
+    if (!Array.isArray(energy)) throw new MediaKitError("snap_beats energy must be an array of audio_levels buckets {start, end, rms_db}", "INVALID_ARG");
+    if (energy.length > 3600) throw new MediaKitError(`snap_beats refuses ${energy.length} energy buckets (cap 3600) — raise audio_levels bucket_seconds`, "INVALID_ARG");
+    for (let i = 0; i < energy.length; i++) {
+      const bk = energy[i];
+      if (!bk || typeof bk.start !== "number" || typeof bk.end !== "number" || !Number.isFinite(bk.start) || !Number.isFinite(bk.end) || bk.end <= bk.start || (bk.rms_db !== null && bk.rms_db !== undefined && (typeof bk.rms_db !== "number" || !Number.isFinite(bk.rms_db)))) {
+        throw new MediaKitError(`snap_beats energy bucket ${i} must be {start, end, rms_db} with end > start and rms_db a finite number or null`, "INVALID_ARG");
+      }
+    }
+    energyBuckets = energy;
+  }
+  if (energyBuckets) {
+    const spanEnergy = (s, e) => {
+      let power = 0;
+      let weight = 0;
+      for (const bk of energyBuckets) {
+        const overlap = Math.min(e, bk.end) - Math.max(s, bk.start);
+        if (overlap <= 0 || bk.rms_db === null || bk.rms_db === undefined) continue;
+        power += Math.pow(10, bk.rms_db / 10) * overlap;
+        weight += overlap;
+      }
+      return weight > 0 ? power / weight : null;
+    };
+    const spans = [];
+    for (let i = 0; i < kept.length - 1; i++) {
+      spans.push({ start: kept[i].snapped, end: kept[i + 1].snapped, energy: spanEnergy(kept[i].snapped, kept[i + 1].snapped) });
+    }
+    const measurable = spans.filter((s) => s.energy !== null);
+    if (!measurable.length) {
+      actsReason = "energy buckets carry no measurable RMS (all null) — pass audio_levels buckets with rms_db to get intro/peak/outro acts";
+    } else {
+      const total = r3(kept[kept.length - 1].snapped - kept[0].snapped);
+      if (total <= 20) {
+        acts = [{ name: "single", start: kept[0].snapped, end: kept[kept.length - 1].snapped }];
+      } else {
+        let peak = measurable[0];
+        for (const s of measurable) if (s.energy > peak.energy) peak = s;
+        acts = [
+          peak.start > kept[0].snapped ? { name: "intro", start: kept[0].snapped, end: peak.start } : null,
+          { name: "peak", start: peak.start, end: peak.end },
+          peak.end < kept[kept.length - 1].snapped ? { name: "outro", start: peak.end, end: kept[kept.length - 1].snapped } : null,
+        ].filter(Boolean);
+      }
+    }
+  } else {
+    actsReason = "no energy curve — pass audio_levels buckets as energy to get intro/peak/outro acts";
+  }
+  return {
+    operation: "snap_beats",
+    bpm: tempo,
+    beat_period_seconds: r3(period),
+    grid_method: measuredBeats ? "dp" : "grid",
+    first_beat_seconds: measuredBeats ? r3(measuredBeats[0]) : r3(fb),
+    bar_length: barLen,
+    min_gap_seconds: gap,
+    anchor_ends: anchorEnds,
+    boundaries: boundaries.map(r3),
+    snapped_boundaries: kept,
+    merged,
+    acts,
+    acts_reason: actsReason,
+  };
+}
+
+// Snap shot boundaries to a bed's beat grid: bpm (a known tempo) or
+// bed (a file to measure, like beat_grid) — exactly one. A bed whose
+// grid is unreliable (speech, tone, drone) refuses, like trim
+// --snap-beat: there is no steady beat to snap to. method dp follows
+// the DP tracker's real onset beats and needs a bed; with bpm only
+// the rigid grid is all there is.
+export async function snapBeats({ bpm = null, bed = null, boundaries, firstBeat = null, barLength = 4, minGap = 0.25, method = "grid", energy = null, anchorEnds = true }) {
+  if ((bpm === null || bpm === undefined) === (bed === null || bed === undefined)) {
+    throw new MediaKitError("snap_beats needs exactly one of bpm or bed — a known tempo, or a bed file to measure", "INVALID_ARG");
+  }
+  if (method !== "grid" && method !== "dp") throw new MediaKitError(`snap_beats method must be "grid" or "dp", got: ${method}`, "INVALID_ARG");
+  if (method === "dp" && (bed === null || bed === undefined)) {
+    throw new MediaKitError("snap_beats method dp needs a bed file to track (the DP tracker follows real onsets — a bpm number has no audio to follow)", "INVALID_ARG");
+  }
+  if (bed !== null && bed !== undefined) {
+    const grid = await detectBpm({ input: bed, fullGrid: method === "dp", method });
+    if (grid.bpm === null || !grid.reliable) {
+      throw new MediaKitError(`snap_beats needs a reliable beat grid — bpm measured ${grid.bpm ?? "unknown"} (confidence ${grid.confidence}, reliable: false); this audio has no steady beat, so there is nothing musical to snap to — cut with plain boundaries instead`, "INVALID_ARG");
+    }
+    return snapBeatsToGrid({
+      bpm: grid.bpm,
+      boundaries,
+      firstBeat: firstBeat ?? grid.first_beat_seconds ?? 0,
+      barLength,
+      minGap,
+      energy,
+      beats: method === "dp" ? grid.beats : null,
+      anchorEnds,
+    });
+  }
+  return snapBeatsToGrid({ bpm, boundaries, firstBeat: firstBeat ?? 0, barLength, minGap, energy, anchorEnds });
 }
 
 // ------------------------------------------------------------- tempo drift

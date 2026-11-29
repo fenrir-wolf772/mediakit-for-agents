@@ -16,7 +16,7 @@ import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -215,19 +215,19 @@ await client.connect(transport);
 const tools = await client.listTools();
 const names = tools.tools.map((t) => t.name);
 console.log("tools/list:", names.join(", "));
-const expected = ["probe", "trim", "crop", "resize", "extract_audio", "extract_frame", "thumbnail", "loudness", "concat", "burn_captions", "convert", "normalize", "reframe", "check", "silence", "doctor", "cropdetect", "package", "mix", "frames", "overlay", "scenes", "keyframes", "fit", "pip", "magnify", "broll", "titlecard", "intro", "social", "convert_captions", "generate_srt", "find", "svg_animate", "compress", "receipt", "mux", "export_gif", "transcribe", "grade", "reverse", "rotate", "make_loopable", "freeze", "fastforward", "boomerang", "batch", "interpolate", "denoise", "stabilize", "sharpness", "segment", "publish_kit", "qa_report", "manifest", "determinism", "chroma_key", "zoom_pan", "image_to_video", "cut_words", "assemble", "slideshow", "remove_retakes", "job", "download", "audit", "motion", "verify", "verify_cuts", "review", "critic", "diagnose", "chapters", "hook", "apply_hook", "bpm", "beat_grid", "tempo_drift", "transitions", "init_project", "patch_manifest", "export_timeline", "extract_frames", "audio_levels", "search_words", "smart_cut", "clean_voice", "measure_pace", "highlights", "align_voice", "safety", "estimate_conversion", "release_checkpoint", "list_operations", "describe_operation", "list_templates", "validate_template_package", "chunk_captions", "validate_shot_spec", "lease", "project_summary", "preview_compare", "propose_edit", "edit_session", "demo_frames", "clean_temp", "brief", "compose", "preview_shot", "gate"];
+const expected = ["probe", "trim", "crop", "resize", "extract_audio", "extract_frame", "thumbnail", "loudness", "concat", "burn_captions", "convert", "normalize", "reframe", "check", "silence", "doctor", "cropdetect", "package", "mix", "frames", "overlay", "scenes", "keyframes", "fit", "pip", "magnify", "broll", "titlecard", "intro", "social", "convert_captions", "generate_srt", "find", "svg_animate", "compress", "receipt", "mux", "export_gif", "transcribe", "grade", "reverse", "rotate", "make_loopable", "freeze", "fastforward", "boomerang", "batch", "interpolate", "denoise", "stabilize", "sharpness", "segment", "publish_kit", "qa_report", "manifest", "determinism", "chroma_key", "zoom_pan", "image_to_video", "cut_words", "assemble", "slideshow", "remove_retakes", "job", "download", "audit", "motion", "verify", "verify_cuts", "review", "critic", "diagnose", "chapters", "hook", "apply_hook", "bpm", "beat_grid", "tempo_drift", "transitions", "init_project", "patch_manifest", "export_timeline", "extract_frames", "audio_levels", "search_words", "smart_cut", "clean_voice", "measure_pace", "highlights", "align_voice", "safety", "estimate_conversion", "release_checkpoint", "list_operations", "describe_operation", "list_templates", "validate_template_package", "chunk_captions", "validate_shot_spec", "lease", "project_summary", "preview_compare", "propose_edit", "edit_session", "demo_frames", "clean_temp", "brief", "compose", "preview_shot", "gate", "snap_beats"];
 const missing = expected.filter((n) => !names.includes(n));
-console.log(missing.length ? `MISSING: ${missing.join(", ")}` : "all 110 tools present");
-checkOk(missing.length === 0, "tools/list has all 110 tools", `missing: ${missing.join(", ")}`);
+console.log(missing.length ? `MISSING: ${missing.join(", ")}` : "all 111 tools present");
+checkOk(missing.length === 0, "tools/list has all 111 tools", `missing: ${missing.join(", ")}`);
 
 // Progressive discovery (lượt 147, idea: KyaniteLabs/kinocut):
 // the compact catalog first, full schema only on demand.
 const discAll = listOperations({});
 console.log("list_operations:", discAll.tools.length, "tools | families", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
-checkOk(discAll.total_tools === 110 && discAll.tools.length === 110 && discAll.profile === "full" && discAll.visible_tools === 110, "list_operations (pure) lists all 110 tools in full profile", JSON.stringify({ total: discAll.total_tools, visible: discAll.visible_tools, profile: discAll.profile }));
-checkOk(discAll.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:32 edit:39 text:7 image:9 assemble:21 meta:2", "list_operations families split 32/39/7/9/21/2", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
+checkOk(discAll.total_tools === 111 && discAll.tools.length === 111 && discAll.profile === "full" && discAll.visible_tools === 111, "list_operations (pure) lists all 111 tools in full profile", JSON.stringify({ total: discAll.total_tools, visible: discAll.visible_tools, profile: discAll.profile }));
+checkOk(discAll.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:32 edit:39 text:7 image:9 assemble:22 meta:2", "list_operations families split 32/39/7/9/22/2", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
 checkOk(discAll.tools.every((t) => typeof t.name === "string" && ["inspect", "edit", "text", "image", "assemble", "meta"].includes(t.family) && ["READ", "PLAN", "WRITE", "DESTRUCTIVE"].includes(t.tier) && typeof t.summary === "string" && t.summary.length > 10 && t.summary.length <= 161 && (t.summary.endsWith(".") || t.summary.endsWith("…"))), "every list_operations entry has a known family, a tier and a one-sentence summary (<=160 chars, ends . or …)", discAll.tools.filter((t) => !(t.summary.endsWith(".") || t.summary.endsWith("…"))).map((t) => t.name).join(","));
-checkOk(Object.keys(TOOL_FAMILY_OF).length === 110 && TOOL_DEFS.every((t) => TOOL_FAMILY_OF[t.name] !== undefined) && new Set(Object.values(TOOL_FAMILY_OF)).size === 6, "TOOL_FAMILY_OF covers every TOOL_DEFS entry exactly once, in 6 families", `map=${Object.keys(TOOL_FAMILY_OF).length} defs=${TOOL_DEFS.length}`);
+checkOk(Object.keys(TOOL_FAMILY_OF).length === 111 && TOOL_DEFS.every((t) => TOOL_FAMILY_OF[t.name] !== undefined) && new Set(Object.values(TOOL_FAMILY_OF)).size === 6, "TOOL_FAMILY_OF covers every TOOL_DEFS entry exactly once, in 6 families", `map=${Object.keys(TOOL_FAMILY_OF).length} defs=${TOOL_DEFS.length}`);
 const discEdit = listOperations({ family: "edit" });
 checkOk(discEdit.tools.length === 39 && discEdit.tools.every((t) => t.family === "edit"), "list_operations family=edit narrows to the 39 edit tools", `got ${discEdit.tools.length}`);
 let discBadFamily = null;
@@ -260,12 +260,12 @@ for (const [badArgs, why] of [[{ category: "nope" }, "unknown category"], [{ tim
   try { await listSceneTemplates(badArgs); } catch (e) { threw = e; }
   checkOk(threw?.code === "INVALID_ARG" && typeof threw?.message === "string" && threw.message.length > 0, `listSceneTemplates rejects ${why} with INVALID_ARG`, threw?.message ?? "no throw");
 }
-checkOk(toolProfile() === "full" && visibleTools().length === 110 && HOT_TOOLS.length === 18 && HOT_TOOLS.every((n) => TOOL_DEFS.some((t) => t.name === n)), "default profile is full (110 visible) and the 18 hot tools all exist", `profile=${toolProfile()} hot=${HOT_TOOLS.length}`);
+checkOk(toolProfile() === "full" && visibleTools().length === 111 && HOT_TOOLS.length === 18 && HOT_TOOLS.every((n) => TOOL_DEFS.some((t) => t.name === n)), "default profile is full (111 visible) and the 18 hot tools all exist", `profile=${toolProfile()} hot=${HOT_TOOLS.length}`);
 process.env.MEDIAKIT_TOOL_PROFILE = "hot";
 checkOk(toolProfile() === "hot" && visibleTools().length === 20 && visibleTools().some((t) => t.name === "list_operations") && visibleTools().some((t) => t.name === "describe_operation") && !visibleTools().some((t) => t.name === "chroma_key"), "hot profile narrows tools/list to 20 (18 hot + 2 discovery), chroma_key hidden", `visible=${visibleTools().length}`);
-checkOk(listOperations({}).tools.length === 110 && listOperations({}).visible_tools === 20, "list_operations still reports the FULL 110-tool catalog in hot profile (visible_tools 20)", JSON.stringify({ tools: listOperations({}).tools.length, visible: listOperations({}).visible_tools }));
+checkOk(listOperations({}).tools.length === 111 && listOperations({}).visible_tools === 20, "list_operations still reports the FULL 111-tool catalog in hot profile (visible_tools 20)", JSON.stringify({ tools: listOperations({}).tools.length, visible: listOperations({}).visible_tools }));
 process.env.MEDIAKIT_TOOL_PROFILE = "bogus";
-checkOk(toolProfile() === "full" && visibleTools().length === 110, "an unknown MEDIAKIT_TOOL_PROFILE value falls back to full (110 visible)", `profile=${toolProfile()}`);
+checkOk(toolProfile() === "full" && visibleTools().length === 111, "an unknown MEDIAKIT_TOOL_PROFILE value falls back to full (111 visible)", `profile=${toolProfile()}`);
 delete process.env.MEDIAKIT_TOOL_PROFILE;
 // Machine-readable contract (lượt 149): SPEC.json is generated from
 // the same TOOL_DEFS registry — the committed file must equal a
@@ -278,10 +278,10 @@ const specFresh = await buildSpec();
 checkOk(specOnDisk.spec_version === SPEC_VERSION && specFresh.spec_version === SPEC_VERSION, "SPEC.json carries spec_version 1", `on-disk=${specOnDisk.spec_version} fresh=${specFresh.spec_version}`);
 const pkgJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 checkOk(specOnDisk.mediakit_version === pkgJson.version && specFresh.mediakit_version === pkgJson.version, "SPEC.json mediakit_version matches package.json", `spec=${specOnDisk.mediakit_version} pkg=${pkgJson.version}`);
-checkOk(specOnDisk.tool_count === 110 && specFresh.tool_count === 110 && specOnDisk.tools.length === 110, "SPEC.json lists all 110 tools", `on-disk=${specOnDisk.tool_count} fresh=${specFresh.tool_count}`);
+checkOk(specOnDisk.tool_count === 111 && specFresh.tool_count === 111 && specOnDisk.tools.length === 111, "SPEC.json lists all 111 tools", `on-disk=${specOnDisk.tool_count} fresh=${specFresh.tool_count}`);
 checkOk(specText(specOnDisk) === specText(specFresh), "committed SPEC.json equals a fresh build byte for byte (regenerate with `npm run spec` when it drifts)", `hash on-disk=${specOnDisk.spec_hash?.slice(0, 12)} fresh=${specFresh.spec_hash.slice(0, 12)}`);
 checkOk(specOnDisk.spec_hash === specHash(specOnDisk.tools) && specFresh.spec_hash === specHash(specFresh.tools), "SPEC spec_hash is the sha256 of its own tools array", `hash=${specOnDisk.spec_hash.slice(0, 12)}…`);
-checkOk(specOnDisk.transports.join(",") === "stdio,http" && specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:32 edit:39 text:7 image:9 assemble:21 meta:2" && specOnDisk.families.reduce((n, f) => n + f.count, 0) === 110, "SPEC families split 32/39/7/9/21/2, sum to 110, transports stdio+http", specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" "));
+checkOk(specOnDisk.transports.join(",") === "stdio,http" && specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:32 edit:39 text:7 image:9 assemble:22 meta:2" && specOnDisk.families.reduce((n, f) => n + f.count, 0) === 111, "SPEC families split 32/39/7/9/22/2, sum to 111, transports stdio+http", specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" "));
 checkOk(specOnDisk.tools.every((t) => typeof t.name === "string" && ["inspect", "edit", "text", "image", "assemble", "meta"].includes(t.family) && ["READ", "PLAN", "WRITE", "DESTRUCTIVE"].includes(t.tier) && typeof t.summary === "string" && t.summary.length > 10 && t.summary.length <= 161 && typeof t.description === "string" && t.description.length > t.summary.length && t.inputSchema?.type === "object" && typeof t.inputSchema.properties === "object" && (t.inputSchema.required === undefined || Array.isArray(t.inputSchema.required))), "every SPEC tool entry has a known family/tier, a one-sentence summary, a longer description and an object JSON Schema with properties (required present only when the tool has required params — an all-optional schema has none)", specOnDisk.tools.filter((t) => !(t.inputSchema?.type === "object")).map((t) => t.name).join(","));
 checkOk(JSON.stringify(specOnDisk.tools.map((t) => t.name)) === JSON.stringify(TOOL_DEFS.map((t) => t.name)), "SPEC tool order follows the TOOL_DEFS registry order", `first=${specOnDisk.tools[0].name} last=${specOnDisk.tools.at(-1).name}`);
 checkOk(specOnDisk.tools.find((t) => t.name === "probe")?.inputSchema.properties.input?.type === "string" && specOnDisk.tools.find((t) => t.name === "trim")?.inputSchema.properties.stream_copy?.type === "boolean" && specOnDisk.tools.find((t) => t.name === "patch_manifest")?.tier === "DESTRUCTIVE", "SPEC schemas carry real parameter types (probe.input string, trim.stream_copy boolean) and patch_manifest stays DESTRUCTIVE", "");
@@ -4097,7 +4097,7 @@ checkOk(dedupCliJson.frame_count === 1 && dedupCliJson.dedup?.dropped === 19, "C
 // list_operations / describe_operation over MCP (lượt 147).
 const listOpsRes = await client.callTool({ name: "list_operations", arguments: {} });
 const listOpsJson = JSON.parse(listOpsRes.content[0].text);
-checkOk(listOpsJson.total_tools === 110 && listOpsJson.tools?.length === 110 && listOpsJson.families?.find((f) => f.name === "edit")?.count === 39 && listOpsJson.tools?.every((t) => typeof t.summary === "string"), "MCP list_operations lists 110 tools with families (edit 39) and summaries", `total=${listOpsJson.total_tools}`);
+checkOk(listOpsJson.total_tools === 111 && listOpsJson.tools?.length === 111 && listOpsJson.families?.find((f) => f.name === "edit")?.count === 39 && listOpsJson.tools?.every((t) => typeof t.summary === "string"), "MCP list_operations lists 111 tools with families (edit 39) and summaries", `total=${listOpsJson.total_tools}`);
 const listOpsEditRes = await client.callTool({ name: "list_operations", arguments: { family: "image" } });
 const listOpsEditJson = JSON.parse(listOpsEditRes.content[0].text);
 checkOk(listOpsEditJson.tools?.length === 9 && listOpsEditJson.tools?.every((t) => t.family === "image"), "MCP list_operations family=image returns the 9 image tools", `got ${listOpsEditJson.tools?.length}`);
@@ -10417,6 +10417,75 @@ await writeFile(gateManifestBadPath, JSON.stringify({ version: 1, input: path.jo
 const gateManifestBadText = await callExpectThrow("manifest", { manifest_path: gateManifestBadPath, dry_run: true });
 checkOk(/manifest step 1 \(gate\).*above max/.test(gateManifestBadText), "manifest dry-run refuses a bad gate definition at lint time, before any render", gateManifestBadText.slice(0, 200));
 
+// snap_beats (lượt 213, sonic-match suggest_cuts idea): snap shot
+// boundaries onto the music's beat grid — pure math first, then MCP
+// (bpm / bed / dp / refusals / energy acts), then CLI.
+const sbThrow = (fn) => { try { fn(); return ""; } catch (e) { return String(e.message); } };
+const sbGrid = snapBeatsToGrid({ bpm: 120, boundaries: [0, 4.2, 9.8, 15, 25.3, 30] });
+checkOk(sbGrid.operation === "snap_beats" && sbGrid.bpm === 120 && sbGrid.beat_period_seconds === 0.5 && sbGrid.grid_method === "grid" && sbGrid.first_beat_seconds === 0 && sbGrid.bar_length === 4 && sbGrid.min_gap_seconds === 0.25 && sbGrid.merged.length === 0 && sbGrid.acts === null && /no energy curve/.test(sbGrid.acts_reason ?? "") && JSON.stringify(sbGrid.snapped_boundaries) === JSON.stringify([
+  { requested: 0, snapped: 0, nudge: 0, bar: null, beat_in_bar: null, anchor: true },
+  { requested: 4.2, snapped: 4, nudge: -0.2, bar: 3, beat_in_bar: 1, anchor: false },
+  { requested: 9.8, snapped: 10, nudge: 0.2, bar: 6, beat_in_bar: 1, anchor: false },
+  { requested: 15, snapped: 15, nudge: 0, bar: 8, beat_in_bar: 3, anchor: false },
+  { requested: 25.3, snapped: 25.5, nudge: 0.2, bar: 13, beat_in_bar: 4, anchor: false },
+  { requested: 30, snapped: 30, nudge: 0, bar: null, beat_in_bar: null, anchor: true },
+]), "snapBeatsToGrid 120 BPM: 4.2->4.0 (bar 3 beat 1), 9.8->10.0 (bar 6 beat 1), 15->15.0 (bar 8 beat 3), 25.3->25.5 (bar 13 beat 4); ends anchor", JSON.stringify(sbGrid.snapped_boundaries));
+const sbOffset = snapBeatsToGrid({ bpm: 120, firstBeat: 0.25, boundaries: [0.3, 4.45], anchorEnds: false });
+checkOk(JSON.stringify(sbOffset.snapped_boundaries) === JSON.stringify([
+  { requested: 0.3, snapped: 0.25, nudge: -0.05, bar: 1, beat_in_bar: 1, anchor: false },
+  { requested: 4.45, snapped: 4.25, nudge: -0.2, bar: 3, beat_in_bar: 1, anchor: false },
+]), "snapBeatsToGrid with firstBeat 0.25 anchors the grid on 0.25 (0.3->0.25, 4.45->4.25)", JSON.stringify(sbOffset.snapped_boundaries));
+const sbTie = snapBeatsToGrid({ bpm: 120, boundaries: [4.25, 9], anchorEnds: false });
+checkOk(sbTie.snapped_boundaries.length === 2 && sbTie.snapped_boundaries[0].snapped === 4, "snapBeatsToGrid tie halfway between beats snaps to the earlier beat (4.25->4.0)", JSON.stringify(sbTie.snapped_boundaries));
+const sbMerge = snapBeatsToGrid({ bpm: 120, boundaries: [0, 4.0, 4.1, 10] });
+checkOk(sbMerge.snapped_boundaries.length === 3 && sbMerge.merged.length === 1 && sbMerge.merged[0].dropped_boundary === 4 && sbMerge.merged[0].kept_boundary === 4 && sbMerge.merged[0].gap === 0, "snapBeatsToGrid merges bounds landing on the same beat (4.1->4.0 dropped, gap 0)", JSON.stringify(sbMerge.merged));
+const sbEnergy = [
+  { start: 0, end: 5, rms_db: -30 }, { start: 5, end: 10, rms_db: -12 }, { start: 10, end: 15, rms_db: -25 },
+  { start: 15, end: 20, rms_db: -28 }, { start: 20, end: 25, rms_db: -20 }, { start: 25, end: 30, rms_db: -26 },
+];
+const sbActs = snapBeatsToGrid({ bpm: 120, boundaries: [0, 4.2, 9.8, 15, 25.3, 30], energy: sbEnergy });
+checkOk(JSON.stringify(sbActs.acts) === JSON.stringify([{ name: "intro", start: 0, end: 4 }, { name: "peak", start: 4, end: 10 }, { name: "outro", start: 10, end: 30 }]), "snapBeatsToGrid EDL acts: loudest span 4-10 (-12 dB bucket) is the peak, intro before, outro after", JSON.stringify(sbActs.acts));
+const sbSingle = snapBeatsToGrid({ bpm: 120, boundaries: [0, 4.2, 9.8, 15], energy: sbEnergy });
+checkOk(JSON.stringify(sbSingle.acts) === JSON.stringify([{ name: "single", start: 0, end: 15 }]), "snapBeatsToGrid film of 20s or less is one single act, not intro/peak/outro", JSON.stringify(sbSingle.acts));
+checkOk(sbGrid.acts === null && /no energy curve/.test(sbGrid.acts_reason ?? ""), "snapBeatsToGrid without an energy curve reports acts null with a reason, never a guessed split", sbGrid.acts_reason ?? "");
+checkOk(/bpm must be >= 20/.test(sbThrow(() => snapBeatsToGrid({ bpm: 10, boundaries: [0, 5] }))) && /at least 2 boundaries/.test(sbThrow(() => snapBeatsToGrid({ bpm: 120, boundaries: [5] }))) && /strictly ascending/.test(sbThrow(() => snapBeatsToGrid({ bpm: 120, boundaries: [0, 5, 4] }))) && /bar_length must be >= 1/.test(sbThrow(() => snapBeatsToGrid({ bpm: 120, boundaries: [0, 5], barLength: 0 }))) && /energy bucket 0/.test(sbThrow(() => snapBeatsToGrid({ bpm: 120, boundaries: [0, 5], energy: [{ start: 1, end: 1, rms_db: -20 }] }))), "snapBeatsToGrid refuses a bad bpm, too few boundaries, non-ascending boundaries, bar_length 0 and a bad energy bucket", [sbThrow(() => snapBeatsToGrid({ bpm: 10, boundaries: [0, 5] })), sbThrow(() => snapBeatsToGrid({ bpm: 120, boundaries: [5] }))].join(" | "));
+const sbDp = snapBeatsToGrid({ bpm: 120, boundaries: [0, 1.3, 2.6], beats: [0.5, 1, 1.5, 2, 2.5, 3], anchorEnds: false });
+checkOk(sbDp.grid_method === "dp" && sbDp.first_beat_seconds === 0.5 && JSON.stringify(sbDp.snapped_boundaries.map((b) => b.snapped)) === JSON.stringify([0.5, 1.5, 2.5]) && sbDp.snapped_boundaries[1].bar === 1 && sbDp.snapped_boundaries[1].beat_in_bar === 3 && sbDp.snapped_boundaries[2].bar === 2 && sbDp.snapped_boundaries[2].beat_in_bar === 1, "snapBeatsToGrid with measured DP beats snaps to the real onsets (1.3->1.5, 2.6->2.5) with bar numbers from the beat index", JSON.stringify(sbDp.snapped_boundaries));
+// MCP: bpm mode reproduces the pure math; bed mode measures the
+// 120 click track (first beat ~0.488) and snaps onto it; dp mode
+// follows the measured beats; an unreliable bed refuses.
+const sbMcpRes = await client.callTool({ name: "snap_beats", arguments: { bpm: 120, boundaries: [0, 4.2, 9.8, 15, 25.3, 30] } });
+const sbMcpJson = JSON.parse(sbMcpRes.content[0].text);
+checkOk(sbMcpRes.isError !== true && sbMcpJson.operation === "snap_beats" && sbMcpJson.grid_method === "grid" && JSON.stringify(sbMcpJson.snapped_boundaries.map((b) => b.snapped)) === JSON.stringify([0, 4, 10, 15, 25.5, 30]) && sbMcpJson.acts === null, "MCP snap_beats bpm mode snaps 4.2->4, 9.8->10, 25.3->25.5 and anchors the ends", JSON.stringify(sbMcpJson.snapped_boundaries.map((b) => b.snapped)));
+const sbBedRes = await client.callTool({ name: "snap_beats", arguments: { bed: path.join(root, "test/bpm-click-120.wav"), boundaries: [0, 5, 9.8, 12] } });
+const sbBedJson = JSON.parse(sbBedRes.content[0].text);
+checkOk(sbBedRes.isError !== true && near(sbBedJson.bpm, 120, 1) && near(sbBedJson.first_beat_seconds, 0.488, 0.03) && near(sbBedJson.snapped_boundaries[1].snapped, 4.988, 0.03) && sbBedJson.snapped_boundaries[1].bar === 3 && sbBedJson.snapped_boundaries[1].beat_in_bar === 2 && near(sbBedJson.snapped_boundaries[2].snapped, 9.988, 0.03) && sbBedJson.snapped_boundaries[2].bar === 5 && sbBedJson.snapped_boundaries[2].beat_in_bar === 4, "MCP snap_beats bed mode measures 120 BPM from the click track and snaps 5.0->4.988 (bar 3 beat 2), 9.8->9.988 (bar 5 beat 4)", JSON.stringify({ bpm: sbBedJson.bpm, first: sbBedJson.first_beat_seconds, snapped: sbBedJson.snapped_boundaries.map((b) => b.snapped) }));
+const sbDpRes = await client.callTool({ name: "snap_beats", arguments: { bed: path.join(root, "test/bpm-click-120.wav"), method: "dp", boundaries: [0, 5, 9.8, 12] } });
+const sbDpJson = JSON.parse(sbDpRes.content[0].text);
+checkOk(sbDpRes.isError !== true && sbDpJson.grid_method === "dp" && near(sbDpJson.snapped_boundaries[1].snapped, 4.988, 0.05) && near(sbDpJson.snapped_boundaries[2].snapped, 9.988, 0.05), "MCP snap_beats method dp snaps to the measured beats on a steady track (5.0->~4.988, 9.8->~9.988)", JSON.stringify(sbDpJson.snapped_boundaries.map((b) => b.snapped)));
+const sbToneText = await callExpectThrow("snap_beats", { bed: path.join(root, "test/mix-music.mp3"), boundaries: [0, 5, 9] });
+checkOk(/reliable beat grid/.test(sbToneText), "MCP snap_beats refuses a bed with no steady beat instead of snapping to a guessed grid", sbToneText.slice(0, 200));
+const sbBothText = await callExpectThrow("snap_beats", { bpm: 120, bed: path.join(root, "test/bpm-click-120.wav"), boundaries: [0, 5] });
+checkOk(/exactly one of bpm or bed/.test(sbBothText), "MCP snap_beats refuses bpm + bed together", sbBothText.slice(0, 200));
+const sbDpBpmText = await callExpectThrow("snap_beats", { bpm: 120, method: "dp", boundaries: [0, 5] });
+checkOk(/needs a bed file/.test(sbDpBpmText), "MCP snap_beats method dp with a bpm number refuses (no audio to follow)", sbDpBpmText.slice(0, 200));
+const sbActsRes = await client.callTool({ name: "snap_beats", arguments: { bpm: 120, boundaries: [0, 4.2, 9.8, 15, 25.3, 30], energy: sbEnergy } });
+const sbActsJson = JSON.parse(sbActsRes.content[0].text);
+checkOk(sbActsRes.isError !== true && JSON.stringify(sbActsJson.acts) === JSON.stringify([{ name: "intro", start: 0, end: 4 }, { name: "peak", start: 4, end: 10 }, { name: "outro", start: 10, end: 30 }]), "MCP snap_beats with an energy curve returns the EDL acts (peak 4-10)", JSON.stringify(sbActsJson.acts));
+// CLI: bpm mode exits 0 with the snapped list; a missing
+// --boundaries exits 2; an unreliable bed exits non-zero; --energy
+// (a JSON file of audio_levels buckets) returns the acts.
+const sbCli = await runCli(["snap_beats", "--bpm", "120", "--boundaries", "0,4.2,9.8,15,25.3,30"]);
+checkOk(sbCli.code === 0 && /"operation": "snap_beats"/.test(sbCli.out) && /"snapped": 4,/.test(sbCli.out) && /"snapped": 10,/.test(sbCli.out), "CLI snap_beats exits 0 and prints the snapped boundaries (4.2->4, 9.8->10)", sbCli.out.slice(0, 200));
+const sbCliNoB = await runCliExpectError(["snap_beats", "--bpm", "120"]);
+checkOk(typeof sbCliNoB === "string" && /--boundaries/.test(sbCliNoB), "CLI snap_beats without --boundaries exits 2 naming the option", String(sbCliNoB).slice(0, 200));
+const sbCliBed = await runCli(["snap_beats", "--bed", path.join(root, "test/mix-music.mp3"), "--boundaries", "0,5,9"]);
+checkOk(sbCliBed.code !== 0 && /reliable beat grid/.test(sbCliBed.out), "CLI snap_beats on an unreliable bed exits non-zero naming the grid", sbCliBed.out.slice(0, 200));
+const sbEnergyPath = path.join(root, "outputs/mcp-snap-beats-energy.json");
+await writeFile(sbEnergyPath, JSON.stringify(sbEnergy), "utf8");
+const sbCliEnergy = await runCli(["snap_beats", "--bpm", "120", "--boundaries", "0,4.2,9.8,15,25.3,30", "--energy", sbEnergyPath]);
+checkOk(sbCliEnergy.code === 0 && /"name": "peak"/.test(sbCliEnergy.out) && /"start": 4,/.test(sbCliEnergy.out), "CLI snap_beats --energy returns the EDL acts (peak starts at 4)", sbCliEnergy.out.slice(0, 200));
+
 
 // Batch + manifest pass-through: trim with edge_buffer runs through
 // the batch table and the manifest step table like any other arg.
@@ -11092,7 +11161,7 @@ const metaNestedJson = JSON.parse(metaNested.contents[0].text);
 checkOk(metaNestedJson.relative_path === "test/nested/deep-clip.mp4" && near(metaNestedJson.duration_seconds, 10, 0.05), "videos://{+filename}/metadata reaches a nested path (reserved expansion)", JSON.stringify(metaNestedJson).slice(0, 160));
 const infoRes = await client.readResource({ uri: "videos://workspace/info" });
 const infoJson = JSON.parse(infoRes.contents[0].text);
-checkOk(infoJson.root === root && infoJson.tools_total === 110 && infoJson.tools_available >= 48 && typeof infoJson.ffmpeg_version === "string" && infoJson.media_files === listJson.total_files, "videos://workspace/info reports root, 110 tools, ffmpeg version, media count matching the list", JSON.stringify(infoJson).slice(0, 300));
+checkOk(infoJson.root === root && infoJson.tools_total === 111 && infoJson.tools_available >= 48 && typeof infoJson.ffmpeg_version === "string" && infoJson.media_files === listJson.total_files, "videos://workspace/info reports root, 111 tools, ffmpeg version, media count matching the list", JSON.stringify(infoJson).slice(0, 300));
 const escText = await readResourceExpectError(client, "videos://../package.json/metadata");
 checkOk(/escapes the workspace root/.test(escText), "videos://../package.json/metadata is refused as a workspace escape", escText.slice(0, 200));
 const notMediaText = await readResourceExpectError(client, "videos://package.json/metadata");
@@ -14618,7 +14687,7 @@ checkOk(explainSynth("REVISION_MISMATCH", "revision mismatch").kind === "fix-arg
 // the tier table, the MCP annotations, and the measured estimate.
 const safetyRes = await client.callTool({ name: "safety", arguments: {} });
 const safetyJson = JSON.parse(safetyRes.content[0].text);
-checkOk(safetyJson.total_tools === 110 && safetyJson.counts.READ === 33 && safetyJson.counts.PLAN === 5 && safetyJson.counts.WRITE === 70 && safetyJson.counts.DESTRUCTIVE === 2, "safety counts the tiers: 33 READ / 5 PLAN / 70 WRITE / 2 DESTRUCTIVE of 110 tools", JSON.stringify(safetyJson.counts));
+checkOk(safetyJson.total_tools === 111 && safetyJson.counts.READ === 34 && safetyJson.counts.PLAN === 5 && safetyJson.counts.WRITE === 70 && safetyJson.counts.DESTRUCTIVE === 2, "safety counts the tiers: 34 READ / 5 PLAN / 70 WRITE / 2 DESTRUCTIVE of 111 tools", JSON.stringify(safetyJson.counts));
 checkOk(JSON.stringify(safetyJson.tiers.DESTRUCTIVE.tools) === JSON.stringify(["patch_manifest", "edit_session"]), "DESTRUCTIVE is a closed set of two guarded in-place writers: patch_manifest + edit_session", JSON.stringify(safetyJson.tiers.DESTRUCTIVE.tools));
 const tierOf = {};
 for (const [tier, v] of Object.entries(safetyJson.tiers)) for (const n of v.tools) tierOf[n] = tier;
@@ -14791,7 +14860,7 @@ await checkBitrate("extract_audio", "extract_audio", { input: richSrc, output: p
 await checkBitrate("convert", "convert", { input: richSrc, output: path.join(root, "outputs/mcp-bitrate-convert.mp4"), video_codec: "libx264", audio_codec: "aac" }, path.join(root, "outputs/mcp-bitrate-convert.mp4"));
 await checkBitrate("pip mix", "pip", { input: richSrc, pip: path.join(root, "test/source2.mp4"), output: path.join(root, "outputs/mcp-bitrate-pip.mp4"), audio: "mix" }, path.join(root, "outputs/mcp-bitrate-pip.mp4"));
 
-// HTTP mode (turn 53): the same 110 tools over REST + JSON-RPC on an
+// HTTP mode (turn 53): the same 111 tools over REST + JSON-RPC on an
 // ephemeral loopback port — no network, no real server process. The
 // probe call goes through the HTTP dispatch, not the stdio client,
 // so a divergence between the two transports fails here.
@@ -14851,11 +14920,11 @@ async function readSse(url, { maxMs = 120000 } = {}) {
   }
   return { status: res.status, contentType, events, timedOut };
 }
-checkOk(httpMeta.status === 200 && httpMeta.json?.name === "mediakit-for-agents" && httpMeta.json?.version === "0.1.0" && httpMeta.json?.transport === "http" && httpMeta.json?.tools === 110, "GET /mcp reports name/version/transport and 110 tools", JSON.stringify(httpMeta.json));
+checkOk(httpMeta.status === 200 && httpMeta.json?.name === "mediakit-for-agents" && httpMeta.json?.version === "0.1.0" && httpMeta.json?.transport === "http" && httpMeta.json?.tools === 111, "GET /mcp reports name/version/transport and 111 tools", JSON.stringify(httpMeta.json));
 const httpRoot = await httpCall("GET", "/");
 checkOk(httpRoot.status === 200 && httpRoot.json?.name === "mediakit-for-agents", "GET / returns the same metadata as GET /mcp", JSON.stringify(httpRoot.json));
 const httpTools = await httpCall("GET", "/mcp/tools");
-checkOk(httpTools.status === 200 && httpTools.json?.tools?.length === 110 && httpTools.json.tools.every((t) => t.inputSchema?.type === "object" && typeof t.description === "string"), "GET /mcp/tools lists 110 tools, each with a JSON inputSchema object", `count=${httpTools.json?.tools?.length}`);
+checkOk(httpTools.status === 200 && httpTools.json?.tools?.length === 111 && httpTools.json.tools.every((t) => t.inputSchema?.type === "object" && typeof t.description === "string"), "GET /mcp/tools lists 111 tools, each with a JSON inputSchema object", `count=${httpTools.json?.tools?.length}`);
 // Progressive discovery over HTTP (lượt 147): hot profile narrows
 // tools/list on the wire too — listTools() reads the env per call,
 // so flipping it here changes the same in-process server, and the
@@ -14869,7 +14938,7 @@ const httpRpcHot = await httpCall("POST", "/", { jsonrpc: "2.0", id: 7, method: 
 checkOk(httpRpcHot.status === 200 && httpRpcHot.json?.result?.tools?.length === 20, "JSON-RPC tools/list in hot profile also returns 20 tools", `count=${httpRpcHot.json?.result?.tools?.length}`);
 delete process.env.MEDIAKIT_TOOL_PROFILE;
 const httpToolsFull = await httpCall("GET", "/mcp/tools");
-checkOk(httpToolsFull.json?.tools?.length === 110, "clearing MEDIAKIT_TOOL_PROFILE restores the full 110-tool list", `count=${httpToolsFull.json?.tools?.length}`);
+checkOk(httpToolsFull.json?.tools?.length === 111, "clearing MEDIAKIT_TOOL_PROFILE restores the full 111-tool list", `count=${httpToolsFull.json?.tools?.length}`);
 const httpProbeSchema = httpTools.json?.tools?.find((t) => t.name === "probe");
 checkOk(httpProbeSchema?.inputSchema?.properties?.input?.type === "string" && (httpProbeSchema.inputSchema.required ?? []).includes("input"), "probe's HTTP inputSchema requires a string input (zod -> JSON schema conversion is faithful)", JSON.stringify(httpProbeSchema?.inputSchema).slice(0, 200));
 const httpProbe = await httpCall("POST", "/mcp/tools/probe/invoke", { arguments: { input: path.join(root, "test/source.mp4") } });
@@ -14977,7 +15046,7 @@ checkOk(httpRpcInit.status === 200 && typeof httpRpcInit.json?.result?.protocolV
 const httpRpcPing = await httpCall("POST", "/", { jsonrpc: "2.0", id: 2, method: "ping" });
 checkOk(httpRpcPing.status === 200 && JSON.stringify(httpRpcPing.json?.result) === "{}", "JSON-RPC ping returns an empty result", JSON.stringify(httpRpcPing.json));
 const httpRpcList = await httpCall("POST", "/", { jsonrpc: "2.0", id: 3, method: "tools/list" });
-checkOk(httpRpcList.status === 200 && httpRpcList.json?.result?.tools?.length === 110, "JSON-RPC tools/list returns the same 110 tools as stdio", `count=${httpRpcList.json?.result?.tools?.length}`);
+checkOk(httpRpcList.status === 200 && httpRpcList.json?.result?.tools?.length === 111, "JSON-RPC tools/list returns the same 111 tools as stdio", `count=${httpRpcList.json?.result?.tools?.length}`);
 const httpRpcCall = await httpCall("POST", "/", { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "probe", arguments: { input: path.join(root, "test/source.mp4") } } });
 const httpRpcCallBody = JSON.parse(httpRpcCall.json?.result?.content?.[0]?.text ?? "{}");
 checkOk(httpRpcCall.status === 200 && near(httpRpcCallBody.duration_seconds, 10, 0.1) && httpRpcCallBody.video?.width === 1280, "JSON-RPC tools/call probe returns the same 10s/1280 result as stdio", JSON.stringify(httpRpcCallBody).slice(0, 200));

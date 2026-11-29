@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "mediakit_version": "0.1.0",
-  "tool_count": 110,
+  "tool_count": 111,
   "transports": [
     "stdio",
     "http"
@@ -30,7 +30,7 @@
     {
       "name": "assemble",
       "description": "Director workflow: film, manifest, jobs and release.",
-      "count": 21
+      "count": 22
     },
     {
       "name": "meta",
@@ -6553,6 +6553,107 @@
       }
     },
     {
+      "name": "snap_beats",
+      "family": "assemble",
+      "tier": "READ",
+      "summary": "Snap shot boundaries onto the music's beat grid (sonic-match's suggest_cuts idea): interior cuts move to the nearest beat.",
+      "description": "Snap shot boundaries onto the music's beat grid (sonic-match's suggest_cuts idea): interior cuts move to the nearest beat. Give bpm (a known tempo, 20-300) or bed (a file to measure, like beat_grid) — exactly one — plus boundaries, the shot-boundary list in seconds (at least 2, strictly ascending). Each interior boundary snaps to the nearest beat of the grid (period 60/bpm, anchored on first_beat — the measured first beat for a bed, 0 for a bpm; a tie snaps to the earlier beat) and reports requested/snapped/nudge (3 decimals), bar (bar_length beats, default 4) and beat_in_bar. The first and last boundaries are anchors by default (anchor_ends=true): a voice-led film fixes its start (0) and its total, so only interior cuts move — set false to snap every boundary. Bounds that land closer than min_gap (default 0.25s) merge, keeping the earlier one, and the dropped bound is reported in merged. With energy (audio_levels buckets {start, end, rms_db}) it also returns the EDL acts: the loudest inter-boundary span is the peak, the rest split intro/outro around it — a film of 20s or less is a single act instead; without an energy curve acts is null with a reason, never a guessed split. method dp follows the DP tracker's real onset beats and needs a bed (a bpm number has no audio to follow); grid (default) is the one-tempo grid. A bed with no steady beat (speech, tone, drone) refuses with INVALID_ARG, like trim --snap-beat. Workflow with assemble: take the boundaries from the film plan, snap them here, then patch_manifest the new shot durations. Probe-only, writes nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bpm": {
+            "type": "number",
+            "minimum": 20,
+            "maximum": 300,
+            "description": "Known tempo in BPM (20-300); exactly one of bpm or bed"
+          },
+          "bed": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Bed file to measure the tempo from (like beat_grid); exactly one of bpm or bed — refuses when the grid is unreliable"
+          },
+          "boundaries": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 1000,
+            "description": "Shot boundaries in seconds (at least 2, strictly ascending, e.g. [0, 4.2, 9.8, 15]) — the film plan's shot starts"
+          },
+          "first_beat": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Grid anchor in seconds (default: the measured first beat for a bed, 0 for a bpm)"
+          },
+          "bar_length": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16,
+            "default": 4,
+            "description": "Beats per bar for the bar numbers (default 4)"
+          },
+          "min_gap": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2,
+            "default": 0.25,
+            "description": "Bounds landing closer than this many seconds merge, keeping the earlier one (default 0.25, sonic-match's rule)"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "grid",
+              "dp"
+            ],
+            "default": "grid",
+            "description": "grid (default, one steady tempo) or dp (DP tracker follows real onsets when the tempo drifts — needs a bed)"
+          },
+          "energy": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "number",
+                  "description": "Bucket start in seconds"
+                },
+                "end": {
+                  "type": "number",
+                  "description": "Bucket end in seconds"
+                },
+                "rms_db": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Bucket RMS in dBFS (null for digital silence)"
+                }
+              },
+              "required": [
+                "start",
+                "end",
+                "rms_db"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 3600,
+            "description": "Energy curve as audio_levels buckets {start, end, rms_db} — needed for the EDL intro/peak/outro acts"
+          },
+          "anchor_ends": {
+            "type": "boolean",
+            "default": true,
+            "description": "Keep the first and last boundaries exactly (default true — a voice-led film fixes its start and total); false snaps every boundary"
+          }
+        },
+        "required": [
+          "boundaries"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
       "name": "diagnose",
       "family": "inspect",
       "tier": "READ",
@@ -6932,7 +7033,7 @@
       "family": "meta",
       "tier": "READ",
       "summary": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the…",
-      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 110 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 111 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7627,5 +7728,5 @@
       }
     }
   ],
-  "spec_hash": "cdd23b5b563fe7bb30da121eaf9240ee480824e8759f9aa5d7a1e015db2262c9"
+  "spec_hash": "a805ef82ab7653dddcdabfd54f34193362780da53e944b98de7df57f671f273e"
 }

@@ -1037,6 +1037,22 @@ const COMMANDS = {
       ["--max-bpm", "Highest tempo to consider in BPM (default 240)"],
     ],
   },
+  snap_beats: {
+    usage: "mediakit snap_beats --bpm 120 --boundaries 0,4.2,9.8 [--bed music.mp3] [--first-beat 0] [--bar-length 4] [--min-gap 0.25] [--method grid|dp] [--energy energy.json] [--no-anchor-ends]",
+    desc: "Snap shot boundaries onto the music's beat grid (sonic-match's suggest_cuts idea): interior cuts move to the nearest beat. Give --bpm (a known tempo, 20-300) or --bed (a file to measure, like beat_grid) — exactly one — plus --boundaries, the comma-separated shot-boundary list in seconds (at least 2, strictly ascending). Each interior boundary snaps to the nearest beat (period 60/bpm, anchored on --first-beat — the measured first beat for a bed, 0 for a bpm; a tie snaps to the earlier beat) and reports requested/snapped/nudge, bar and beat_in_bar. The first and last boundaries are anchors by default: a voice-led film fixes its start (0) and its total, so only interior cuts move — --no-anchor-ends snaps every boundary. Bounds landing closer than --min-gap (default 0.25s) merge, keeping the earlier one. --energy is a JSON file of audio_levels buckets {start, end, rms_db} — with it, the EDL acts come back too (intro/peak/outro around the loudest span, or a single act for films of 20s or less); without it acts is null. --method dp follows the DP tracker's real onset beats and needs --bed. A bed with no steady beat refuses. Probe-only, writes no file.",
+    args: [],
+    options: [
+      ["--bpm", "Known tempo in BPM (20-300); exactly one of --bpm or --bed"],
+      ["--bed", "Bed file to measure the tempo from (refuses when the grid is unreliable)"],
+      ["--boundaries", "Comma-separated shot boundaries in seconds, e.g. 0,4.2,9.8,15 (required)"],
+      ["--first-beat", "Grid anchor in seconds (default: measured first beat for a bed, 0 for a bpm)"],
+      ["--bar-length", "Beats per bar for the bar numbers (default 4)"],
+      ["--min-gap", "Bounds landing closer than this many seconds merge (default 0.25)"],
+      ["--method", "grid (default, one steady tempo) or dp (DP tracker, follows real onsets — needs --bed)"],
+      ["--energy", "JSON file of audio_levels buckets {start, end, rms_db} for the EDL acts"],
+      ["--no-anchor-ends", "Snap every boundary, including the first and last"],
+    ],
+  },
   mux: {
     usage: "mediakit mux <video> <audio> -o <output> [--audio-offset <s>] [--shortest] [--dry-run]",
     desc: "Replace a video's audio track with an external audio file, stream-copying both (no re-encode). --audio-offset shifts the new audio (positive = audio later, negative = video later). --dry-run prints the ffmpeg command and writes no file.",
@@ -1436,7 +1452,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 110 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 111 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -2624,6 +2640,35 @@ async function main() {
           maxBpm: numOpt(opts, "max_bpm") ?? 240,
         });
         break;
+      case "snap_beats": {
+        if (opts.boundaries === undefined) fail("missing required option: --boundaries '0,4.2,9.8'");
+        const boundaries = String(opts.boundaries).split(",").map((s) => {
+          const v = Number(s.trim());
+          if (s.trim() === "" || !Number.isFinite(v)) fail(`bad --boundaries: ${JSON.stringify(opts.boundaries)} (comma-separated seconds, e.g. 0,4.2,9.8)`, 2);
+          return v;
+        });
+        let energy = null;
+        if (opts.energy !== undefined) {
+          try {
+            const { readFile } = await import("node:fs/promises");
+            energy = JSON.parse(await readFile(String(opts.energy), "utf8"));
+          } catch (e) {
+            fail(`bad --energy file: ${e.message}`, 2);
+          }
+        }
+        result = await core.snapBeats({
+          bpm: numOpt(opts, "bpm") ?? null,
+          bed: opts.bed ?? null,
+          boundaries,
+          firstBeat: numOpt(opts, "first_beat") ?? null,
+          barLength: numOpt(opts, "bar_length") ?? 4,
+          minGap: numOpt(opts, "min_gap") ?? 0.25,
+          method: opts.method ?? "grid",
+          energy,
+          anchorEnds: opts.anchor_ends !== false,
+        });
+        break;
+      }
       case "transitions":
         result = core.listTransitions({
           category: opts.category ?? null,

@@ -2700,6 +2700,53 @@ export const TOOL_DEFS = [
   })),
   },
 
+  // Snap shot boundaries onto the music's beat grid (js713-lab/
+  // sonic-match-mcp `suggest_cuts` idea): the music-side snap for
+  // assemble, complementing align_voice (voice pauses) and trim
+  // --snap-beat (one clip). The director hands it the film's shot
+  // boundaries from the plan plus the bed's BPM (or the bed file to
+  // measure), and gets the snapped boundaries back with the nudge,
+  // bar and beat-in-bar of each — then patch_manifest applies the
+  // new durations. The first and last boundaries are anchors by
+  // default (a voice-led film fixes its start and total); bounds
+  // that land closer than min_gap (default 0.25s) merge, keeping the
+  // earlier one. With an energy curve (audio_levels buckets) it also
+  // returns the EDL acts — intro/peak/outro around the loudest span,
+  // or a single act for films of 20s or less; without one, acts is
+  // null with a reason. A bed with no steady beat refuses, like
+  // trim --snap-beat. Probe-only, writes nothing.
+  {
+    name: "snap_beats",
+    tier: "READ",
+    description: "Snap shot boundaries onto the music's beat grid (sonic-match's suggest_cuts idea): interior cuts move to the nearest beat. Give bpm (a known tempo, 20-300) or bed (a file to measure, like beat_grid) — exactly one — plus boundaries, the shot-boundary list in seconds (at least 2, strictly ascending). Each interior boundary snaps to the nearest beat of the grid (period 60/bpm, anchored on first_beat — the measured first beat for a bed, 0 for a bpm; a tie snaps to the earlier beat) and reports requested/snapped/nudge (3 decimals), bar (bar_length beats, default 4) and beat_in_bar. The first and last boundaries are anchors by default (anchor_ends=true): a voice-led film fixes its start (0) and its total, so only interior cuts move — set false to snap every boundary. Bounds that land closer than min_gap (default 0.25s) merge, keeping the earlier one, and the dropped bound is reported in merged. With energy (audio_levels buckets {start, end, rms_db}) it also returns the EDL acts: the loudest inter-boundary span is the peak, the rest split intro/outro around it — a film of 20s or less is a single act instead; without an energy curve acts is null with a reason, never a guessed split. method dp follows the DP tracker's real onset beats and needs a bed (a bpm number has no audio to follow); grid (default) is the one-tempo grid. A bed with no steady beat (speech, tone, drone) refuses with INVALID_ARG, like trim --snap-beat. Workflow with assemble: take the boundaries from the film plan, snap them here, then patch_manifest the new shot durations. Probe-only, writes nothing.",
+    schema: {
+    bpm: z.number().min(20).max(300).optional().describe("Known tempo in BPM (20-300); exactly one of bpm or bed"),
+    bed: pathSchema.optional().describe("Bed file to measure the tempo from (like beat_grid); exactly one of bpm or bed — refuses when the grid is unreliable"),
+    boundaries: z.array(z.number()).min(2).max(1000).describe("Shot boundaries in seconds (at least 2, strictly ascending, e.g. [0, 4.2, 9.8, 15]) — the film plan's shot starts"),
+    first_beat: z.number().min(0).optional().describe("Grid anchor in seconds (default: the measured first beat for a bed, 0 for a bpm)"),
+    bar_length: z.number().int().min(1).max(16).default(4).describe("Beats per bar for the bar numbers (default 4)"),
+    min_gap: z.number().min(0).max(2).default(0.25).describe("Bounds landing closer than this many seconds merge, keeping the earlier one (default 0.25, sonic-match's rule)"),
+    method: z.enum(["grid", "dp"]).default("grid").describe("grid (default, one steady tempo) or dp (DP tracker follows real onsets when the tempo drifts — needs a bed)"),
+    energy: z.array(z.object({
+      start: z.number().describe("Bucket start in seconds"),
+      end: z.number().describe("Bucket end in seconds"),
+      rms_db: z.number().nullable().describe("Bucket RMS in dBFS (null for digital silence)"),
+    })).max(3600).optional().describe("Energy curve as audio_levels buckets {start, end, rms_db} — needed for the EDL intro/peak/outro acts"),
+    anchor_ends: z.boolean().default(true).describe("Keep the first and last boundaries exactly (default true — a voice-led film fixes its start and total); false snaps every boundary"),
+  },
+    handler: async (a) => safe(() => core.snapBeats({
+    bpm: a.bpm ?? null,
+    bed: a.bed ?? null,
+    boundaries: a.boundaries,
+    firstBeat: a.first_beat ?? null,
+    barLength: a.bar_length ?? 4,
+    minGap: a.min_gap ?? 0.25,
+    method: a.method ?? "grid",
+    energy: a.energy ?? null,
+    anchorEnds: a.anchor_ends ?? true,
+  })),
+  },
+
   // Director preflight for a film manifest (heristop/leclap's
   // `diagnose` idea, turn 64): validate is the format gate (it
   // throws on the first hard error); diagnose is the judgement
@@ -2928,7 +2975,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 110 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 111 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -3267,7 +3314,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 110 tools and tools/list dumps the full JSON schema
+// The catalog is 111 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -3330,6 +3377,7 @@ export const TOOL_FAMILY_OF = {
   preview_shot: "assemble",
   project_summary: "assemble",
   lease: "assemble", propose_edit: "assemble", edit_session: "assemble",
+  snap_beats: "assemble",
   // meta (2)
   list_operations: "meta", describe_operation: "meta",
 };
