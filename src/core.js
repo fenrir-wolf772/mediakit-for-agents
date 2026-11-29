@@ -16560,6 +16560,10 @@ export const HIGHLIGHTS_MIN_FPS = 0.5;
 // Edge snap (podcli's snap_boundaries, lượt 209): a highlight edge
 // nudges at most this far to the nearest sentence boundary.
 export const HIGHLIGHTS_EDGE_SNAP_MAX_SHIFT_SECONDS = 0.5;
+// Silence edge snap (MakeMyClip's MIN_SNAPPED_SEC, lượt 210): a
+// highlight edge snapped into a pause must leave at least this
+// much span behind, or the edge stays where it was.
+export const HIGHLIGHTS_SILENCE_SNAP_MIN_SPAN_SECONDS = 0.2;
 
 const HAMMING_NIBBLE_BITS = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
 
@@ -16709,12 +16713,13 @@ async function sampleHighlightFrames({ input, fps = HIGHLIGHTS_DEFAULT_FPS, thre
   }
 }
 
-export async function findHighlights({ input, fps = HIGHLIGHTS_DEFAULT_FPS, threshold = HIGHLIGHTS_DEFAULT_THRESHOLD, minSpanSeconds = HIGHLIGHTS_DEFAULT_MIN_SPAN_SECONDS, top = HIGHLIGHTS_DEFAULT_TOP, thumbnailCount = HIGHLIGHTS_DEFAULT_THUMBNAIL_COUNT, wordsFile = null, snapSentences = false, energyPeak = false, historyFile = null, record = false, historyOverlap = 0.5, snapEdges = false }) {
+export async function findHighlights({ input, fps = HIGHLIGHTS_DEFAULT_FPS, threshold = HIGHLIGHTS_DEFAULT_THRESHOLD, minSpanSeconds = HIGHLIGHTS_DEFAULT_MIN_SPAN_SECONDS, top = HIGHLIGHTS_DEFAULT_TOP, thumbnailCount = HIGHLIGHTS_DEFAULT_THUMBNAIL_COUNT, wordsFile = null, snapSentences = false, energyPeak = false, historyFile = null, record = false, historyOverlap = 0.5, snapEdges = false, snapEdgesSilence = false }) {
   if (typeof minSpanSeconds !== "number" || !Number.isFinite(minSpanSeconds) || minSpanSeconds < 0 || minSpanSeconds > 30) throw new MediaKitError(`highlights min_span_seconds must be 0-30, got: ${minSpanSeconds}`, "INVALID_ARG");
   if (!Number.isInteger(top) || top < 1 || top > 20) throw new MediaKitError(`highlights top must be 1-20, got: ${top}`, "INVALID_ARG");
   if (!Number.isInteger(thumbnailCount) || thumbnailCount < 0 || thumbnailCount > 10) throw new MediaKitError(`highlights thumbnail_count must be 0-10, got: ${thumbnailCount}`, "INVALID_ARG");
   if (snapSentences !== true && snapSentences !== false) throw new MediaKitError(`snap_sentences must be true or false, got: ${snapSentences}`, "INVALID_ARG");
   if (snapEdges !== true && snapEdges !== false) throw new MediaKitError(`snap_edges must be true or false, got: ${snapEdges}`, "INVALID_ARG");
+  if (snapEdgesSilence !== true && snapEdgesSilence !== false) throw new MediaKitError(`snap_edges_silence must be true or false, got: ${snapEdgesSilence}`, "INVALID_ARG");
   if (record !== false && record !== true) throw new MediaKitError(`record must be true or false, got: ${record}`, "INVALID_ARG");
   const overlapThreshold = num(historyOverlap, "history_overlap", { min: 0.05, max: 1 });
   const historyAbs = historyFile === null || historyFile === undefined ? null : path.resolve(String(historyFile));
@@ -16762,6 +16767,24 @@ export async function findHighlights({ input, fps = HIGHLIGHTS_DEFAULT_FPS, thre
     }
   }
   const sentences = words ? sentenceBoundaries(words) : null;
+  // Silence snap (lượt 210): one level measurement for the whole
+  // file, then every span edge snaps into a real pause. The 1200s
+  // cap is the same one cut_words --snap-to-pause uses: run()
+  // caps stderr at 16 MB and a longer file's 10 ms level log
+  // would not fit. No audio stream means no pauses to snap into —
+  // warn once and leave the edges alone, like energy_peak does.
+  let silenceLevels = null;
+  let silenceSnapUnavailable = null;
+  if (snapEdgesSilence) {
+    if (duration > PAUSE_MAX_DURATION_SEC) throw new MediaKitError(`highlights --snap-edges-silence refuses files over ${PAUSE_MAX_DURATION_SEC}s (the 10 ms level log would exceed the capture buffer) — trim a section first`, "INVALID_ARG");
+    const hlMeta = await probe(inPath);
+    if (!hlMeta.audio) {
+      silenceSnapUnavailable = "no audio stream, so there are no pauses to snap into";
+      hlWarnings.push(`silence snap unavailable — ${silenceSnapUnavailable}`);
+    } else {
+      silenceLevels = await measureSpeechLevels(inPath);
+    }
+  }
   const highlights = spans.map((s) => {
     const inside = frames.filter((f) => f.timestamp > s.start && f.timestamp < s.end);
     const jumps = inside.map((f) => f.jump);
@@ -16795,6 +16818,23 @@ export async function findHighlights({ input, fps = HIGHLIGHTS_DEFAULT_FPS, thre
       } else {
         const snapped = snapRangeEdgesToSentences(h, words);
         h.edge_snap = { snapped: snapped.snapped, moved_start_seconds: snapped.moved_start_seconds, moved_end_seconds: snapped.moved_end_seconds, unmoved_edges: snapped.unmoved_edges, sentences_found: snapped.sentence_count };
+        h.start = snapped.start;
+        h.end = snapped.end;
+        h.duration = +(snapped.end - snapped.start).toFixed(3);
+      }
+    }
+    // Silence snap (lượt 210, MakeMyClip's pause formula): after
+    // the sentence widening and nudge, land each edge inside a
+    // real pause — the cut should fall in silence, not on a word.
+    // Runs last because it is the finest placement; an edge with
+    // no pause in reach stays put, and a snap that would leave
+    // the span under 0.2s is refused outright.
+    if (snapEdgesSilence) {
+      if (!silenceLevels) {
+        h.silence_snap = { snapped: false, moved_start_seconds: 0, moved_end_seconds: 0, unmoved_edges: ["start", "end"], start: { mode: "kept", reason: silenceSnapUnavailable }, end: { mode: "kept", reason: silenceSnapUnavailable } };
+      } else {
+        const snapped = snapRangeEdgesToPauses(h, silenceLevels);
+        h.silence_snap = { snapped: snapped.snapped, moved_start_seconds: snapped.moved_start_seconds, moved_end_seconds: snapped.moved_end_seconds, unmoved_edges: snapped.unmoved_edges, start: snapped.start_snap, end: snapped.end_snap };
         h.start = snapped.start;
         h.end = snapped.end;
         h.duration = +(snapped.end - snapped.start).toFixed(3);
@@ -17814,6 +17854,60 @@ export function snapRangeEdgesToSentences(range, words, { maxShiftSeconds = HIGH
     moved_end_seconds: +(newEnd - end).toFixed(3),
     sentence_count: sentences.length,
     unmoved_edges: unmovedEdges,
+  };
+}
+
+// Snap a highlight span's edges into the real pauses the audio
+// levels point at (pure: levels are passed in, unit-tested
+// directly). MakeMyClip's `pauses.ts` formula, re-implemented from
+// the research note (lượt 209): the pause reaching into
+// [edge - 0.9s, edge + 0.05s] — the same window cut_words
+// --snap-to-pause uses, via the shared pauseAt() — and the edge
+// lands inside it with 0.1s of room tone on the speech side
+// (startInPause/endInPause). An edge with no pause in reach, an
+// ambiguous one (two pauses >= 0.12s in the window), or a snap
+// that would leave the span under HIGHLIGHTS_SILENCE_SNAP_MIN_SPAN_SECONDS
+// (MakeMyClip's MIN_SNAPPED_SEC = 0.2s) keeps its value, with the
+// reason in the per-edge record — a snap never eats speech and
+// never invents a timestamp. Unlike the sentence snap, this needs
+// no words file: the pause comes from measured audio alone, so it
+// also runs on spans whose words were never transcribed.
+export function snapRangeEdgesToPauses(range, levels, { minSpanSeconds = HIGHLIGHTS_SILENCE_SNAP_MIN_SPAN_SECONDS } = {}) {
+  if (!range || typeof range !== "object") throw new MediaKitError("snapRangeEdgesToPauses needs a range {start, end}", "INVALID_ARG");
+  let { start, end } = range;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !(end > start)) {
+    throw new MediaKitError("snapRangeEdgesToPauses needs a range with end > start", "INVALID_ARG");
+  }
+  const minSpan = num(minSpanSeconds, "min_span_seconds", { min: 0, max: 30 });
+  const snapOne = (edge, otherEdge, isStart) => {
+    const pause = pauseAt(levels, edge);
+    if (pause === "none") return { snap: { mode: "kept", reason: "no pause in reach" }, to: null };
+    if (pause === "ambiguous") return { snap: { mode: "kept", reason: "ambiguous — two pauses >= 0.12s in reach" }, to: null };
+    const to = isStart ? startInPause(pause) : endInPause(pause);
+    if (to === edge) return { snap: { mode: "kept", reason: "edge already sits at the pause point" }, to: null };
+    const spanLeft = isStart ? otherEdge - to : to - otherEdge;
+    if (spanLeft < minSpan - 1e-9) return { snap: { mode: "kept", reason: `snap would leave a span under ${minSpan}s` }, to: null };
+    return { snap: { mode: "pause", from: edge, to, pause_start: pause.start, pause_end: pause.end }, to };
+  };
+  let newStart = start;
+  let newEnd = end;
+  const unmovedEdges = [];
+  const startSnap = snapOne(start, end, true);
+  if (startSnap.to !== null) newStart = startSnap.to;
+  else unmovedEdges.push("start");
+  const endSnap = snapOne(end, newStart, false);
+  if (endSnap.to !== null) newEnd = endSnap.to;
+  else unmovedEdges.push("end");
+  return {
+    ...range,
+    start: +newStart.toFixed(3),
+    end: +newEnd.toFixed(3),
+    snapped: newStart !== start || newEnd !== end,
+    moved_start_seconds: +(start - newStart).toFixed(3),
+    moved_end_seconds: +(newEnd - end).toFixed(3),
+    unmoved_edges: unmovedEdges,
+    start_snap: startSnap.snap,
+    end_snap: endSnap.snap,
   };
 }
 
@@ -19350,8 +19444,8 @@ export const BATCH_OPERATIONS = {
   // on a real scene change instead of a guessed timestamp.
   highlights: {
     probeOnly: true,
-    args: ["fps", "threshold", "min_span_seconds", "top", "thumbnail_count", "words_dir", "snap_sentences", "snap_edges", "history_file", "record", "history_overlap", "energy_peak"],
-    run: (input, output, a) => findHighlights({ input, fps: a.fps ?? 2, threshold: a.threshold ?? 0.15, minSpanSeconds: a.min_span_seconds ?? 2, top: a.top ?? 5, thumbnailCount: a.thumbnail_count ?? 3, wordsFile: (a.snap_sentences || a.snap_edges) ? cutWordsFileFor(input, a.words_dir) : null, snapSentences: a.snap_sentences ?? false, snapEdges: a.snap_edges ?? false, historyFile: a.history_file ?? null, record: a.record ?? false, historyOverlap: a.history_overlap ?? 0.5, energyPeak: a.energy_peak ?? false }),
+    args: ["fps", "threshold", "min_span_seconds", "top", "thumbnail_count", "words_dir", "snap_sentences", "snap_edges", "snap_edges_silence", "history_file", "record", "history_overlap", "energy_peak"],
+    run: (input, output, a) => findHighlights({ input, fps: a.fps ?? 2, threshold: a.threshold ?? 0.15, minSpanSeconds: a.min_span_seconds ?? 2, top: a.top ?? 5, thumbnailCount: a.thumbnail_count ?? 3, wordsFile: (a.snap_sentences || a.snap_edges) ? cutWordsFileFor(input, a.words_dir) : null, snapSentences: a.snap_sentences ?? false, snapEdges: a.snap_edges ?? false, snapEdgesSilence: a.snap_edges_silence ?? false, historyFile: a.history_file ?? null, record: a.record ?? false, historyOverlap: a.history_overlap ?? 0.5, energyPeak: a.energy_peak ?? false }),
     // The history file is a sidecar like hook's: hash its bytes
     // into the cache key, so a recorded span invalidates the
     // cached published flags instead of serving stale ones. The
@@ -20054,8 +20148,8 @@ export const MANIFEST_STEPS = {
   // probeOnly must be repeated here, like search_words above.
   highlights: {
     probeOnly: true,
-    args: ["fps", "threshold", "min_span_seconds", "top", "thumbnail_count", "words_file", "snap_sentences", "snap_edges", "history_file", "record", "history_overlap", "energy_peak"],
-    run: (input, output, a) => findHighlights({ input, fps: a.fps ?? 2, threshold: a.threshold ?? 0.15, minSpanSeconds: a.min_span_seconds ?? 2, top: a.top ?? 5, thumbnailCount: a.thumbnail_count ?? 3, wordsFile: a.words_file ?? null, snapSentences: a.snap_sentences ?? false, snapEdges: a.snap_edges ?? false, historyFile: a.history_file ?? null, record: a.record ?? false, historyOverlap: a.history_overlap ?? 0.5, energyPeak: a.energy_peak ?? false }),
+    args: ["fps", "threshold", "min_span_seconds", "top", "thumbnail_count", "words_file", "snap_sentences", "snap_edges", "snap_edges_silence", "history_file", "record", "history_overlap", "energy_peak"],
+    run: (input, output, a) => findHighlights({ input, fps: a.fps ?? 2, threshold: a.threshold ?? 0.15, minSpanSeconds: a.min_span_seconds ?? 2, top: a.top ?? 5, thumbnailCount: a.thumbnail_count ?? 3, wordsFile: a.words_file ?? null, snapSentences: a.snap_sentences ?? false, snapEdges: a.snap_edges ?? false, snapEdgesSilence: a.snap_edges_silence ?? false, historyFile: a.history_file ?? null, record: a.record ?? false, historyOverlap: a.history_overlap ?? 0.5, energyPeak: a.energy_peak ?? false }),
   },
   // download is manifest-only, not a batch operation: batch maps one
   // operation over files matching a glob, and a download's input is

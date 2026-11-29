@@ -2227,6 +2227,18 @@ Sentence snap, like `hook`: pass `--words-file words.json
 boundaries — a highlight span is a cut window, and a cut window
 should hold whole sentences; each span reports the snap in
 `sentence_snap`, and the result lists the sentences found.
+Edge snap nudges each edge at most 0.5s to the nearest sentence
+boundary (`--snap-edges`, per span in `edge_snap`); silence snap
+(`--snap-edges-silence`) lands each edge inside a real pause in the
+audio instead — MakeMyClip's pause formula, the same one
+`cut_words --snap-to-pause` uses (pause reaching into [edge − 0.9s,
+edge + 0.05s], cut at its middle with 0.1s of room tone), no words
+file needed, one extra audio-level pass. A snap that would leave the
+span under 0.2s is refused, an edge with no pause in reach stays
+put, and a file with no audio warns instead of failing — each span
+reports the snap in `silence_snap`. Run the sentence snap first and
+the silence snap last: the widening picks the words, the silence
+snap picks where the blade actually falls.
 Follow-up DONE (lượt 139): the spans feed `hook` scoring through
 their boundaries — each candidate carries `visual` + `visual_beats`
 (0.1 weight), so the best audio window and the best visual beat are

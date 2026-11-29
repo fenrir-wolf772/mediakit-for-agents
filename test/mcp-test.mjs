@@ -16,7 +16,7 @@ import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -5085,6 +5085,27 @@ const hlBothRes = await client.callTool({
 });
 const hlBothJson = JSON.parse(hlBothRes.content[0].text);
 checkOk(hlBothJson.highlights[0].start === 0 && hlBothJson.highlights[0].end === 7 && hlBothJson.highlights[1].start === 2.5 && hlBothJson.highlights[1].end === 12.5 && hlBothJson.highlights[2].start === 7.5 && hlBothJson.highlights[2].end === 14.8 && hlBothJson.highlights[0].edge_snap?.snapped === false && hlBothJson.highlights[1].edge_snap?.snapped === false && hlBothJson.highlights[2].edge_snap?.snapped === true && hlBothJson.highlights[2].edge_snap?.moved_end_seconds === -0.2, "highlights --snap-sentences + --snap-edges widens then nudges: only the file-end edge moves, 15 -> 14.8", JSON.stringify(hlBothJson.highlights.map((h) => [h.start, h.end])));
+// highlights silence snap (lượt 210, MakeMyClip pauses.ts formula):
+// the 3x4s fixture has tone with 1s pauses straddling the 4s/8s
+// visual cuts — every interior edge lands at the pause middle
+// (0.1s room tone), file edges stay. The measured pause edges are
+// 3.51/4.5 and 7.5/8.52 (AAC decode shifts them 10-20ms off the
+// authored 3.5/4.5/7.5/8.5), so the snapped points are 3.98/4.03
+// and 7.985/8.035, not the synthetic 3.975/4.025.
+const hlSilenceRes = await client.callTool({
+  name: "highlights",
+  arguments: { input: path.join(root, "test/highlights-silence-source.mp4"), snap_edges_silence: true },
+});
+const hlSilenceJson = JSON.parse(hlSilenceRes.content[0].text);
+checkOk(hlSilenceJson.highlights.length === 3 && hlSilenceJson.highlights[0].start === 0 && hlSilenceJson.highlights[0].end === 3.98 && hlSilenceJson.highlights[1].start === 4.03 && hlSilenceJson.highlights[1].end === 7.985 && hlSilenceJson.highlights[2].start === 8.035 && hlSilenceJson.highlights[2].end === 12 && hlSilenceJson.highlights.every((h) => h.silence_snap?.snapped === true) && hlSilenceJson.highlights[0].silence_snap.moved_end_seconds === -0.02 && hlSilenceJson.highlights[1].silence_snap.moved_start_seconds === -0.03 && hlSilenceJson.highlights[1].silence_snap.moved_end_seconds === -0.015 && hlSilenceJson.highlights[2].silence_snap.moved_start_seconds === -0.035 && hlSilenceJson.warnings.length === 0, "highlights --snap-edges-silence lands the three spans at the pause middles [0,3.98] [4.03,7.985] [8.035,12]", JSON.stringify(hlSilenceJson.highlights.map((h) => [h.start, h.end])));
+const hlSilenceNoAudioRes = await client.callTool({
+  name: "highlights",
+  arguments: { input: path.join(root, "test/highlights-source.mp4"), snap_edges_silence: true },
+});
+const hlSilenceNoAudioJson = JSON.parse(hlSilenceNoAudioRes.content[0].text);
+checkOk(hlSilenceNoAudioJson.highlights.length === 3 && hlSilenceNoAudioJson.highlights[0].start === 0 && hlSilenceNoAudioJson.highlights[0].end === 5 && hlSilenceNoAudioJson.highlights[1].start === 5 && hlSilenceNoAudioJson.highlights[1].end === 10 && hlSilenceNoAudioJson.highlights[2].start === 10 && hlSilenceNoAudioJson.highlights[2].end === 15 && hlSilenceNoAudioJson.highlights.every((h) => h.silence_snap?.snapped === false && h.silence_snap?.start.mode === "kept") && hlSilenceNoAudioJson.warnings.some((w) => /silence snap unavailable/.test(w)), "highlights --snap-edges-silence on a video with no audio warns and leaves the spans untouched", JSON.stringify(hlSilenceNoAudioJson.warnings));
+const hlSilenceCli = await runCliJson(["highlights", path.join(root, "test/highlights-silence-source.mp4"), "--snap-edges-silence"]);
+checkOk(hlSilenceCli.highlights[0].end === 3.98 && hlSilenceCli.highlights[1].start === 4.03 && hlSilenceCli.highlights[1].end === 7.985 && hlSilenceCli.highlights[2].start === 8.035, "CLI highlights --snap-edges-silence reports the same snapped spans", JSON.stringify(hlSilenceCli.highlights.map((h) => [h.start, h.end])));
 // highlights clip history (lượt 209, podcli clip-history idea, same
 // file + overlap rule as hook): a recorded span flags its highlight
 // already_published, demotes it in top_highlights, and is never
@@ -5928,6 +5949,19 @@ const hlBatchEnergyRes = await client.callTool({
 });
 const hlBatchEnergyJson = JSON.parse(hlBatchEnergyRes.content[0].text);
 checkOk(hlBatchEnergyJson.succeeded === 1 && hlBatchEnergyJson.failed === 0 && hlBatchEnergyJson.results[0].result.energy_peak_window?.start === 15 && hlBatchEnergyJson.results[0].result.energy_peak_window?.end === 21 && hlBatchEnergyJson.results[0].result.highlights[0]?.contains_energy_peak === true, "batch highlights energy_peak reports [15,21] and flags the span that contains it", JSON.stringify(hlBatchEnergyJson.results[0].result?.energy_peak_window));
+// batch highlights silence snap (lượt 210): the flag flows through
+// the batch args into findHighlights, and the cache key covers it,
+// so the energy_peak row above does not serve this one.
+await rm(path.join(root, "outputs/mcp-batch-hl-silence-in"), { recursive: true, force: true });
+await rm(path.join(root, "outputs/mcp-batch-hl-silence-out"), { recursive: true, force: true });
+await mkdir(path.join(root, "outputs/mcp-batch-hl-silence-in"), { recursive: true });
+await copyFile(path.join(root, "test/highlights-silence-source.mp4"), path.join(root, "outputs/mcp-batch-hl-silence-in/highlights-silence-source.mp4"));
+const hlBatchSilenceRes = await client.callTool({
+  name: "batch",
+  arguments: { operation: "highlights", pattern: "*.mp4", input_dir: path.join(root, "outputs/mcp-batch-hl-silence-in"), output_dir: path.join(root, "outputs/mcp-batch-hl-silence-out"), args: { snap_edges_silence: true }, jobs: 1 },
+});
+const hlBatchSilenceJson = JSON.parse(hlBatchSilenceRes.content[0].text);
+checkOk(hlBatchSilenceJson.succeeded === 1 && hlBatchSilenceJson.failed === 0 && hlBatchSilenceJson.results[0].result.highlights[0].end === 3.98 && hlBatchSilenceJson.results[0].result.highlights[1].start === 4.03 && hlBatchSilenceJson.results[0].result.highlights[1].end === 7.985, "batch highlights snap_edges_silence snaps the spans in the row's result", JSON.stringify(hlBatchSilenceJson.results[0].result?.highlights?.map((h) => [h.start, h.end])));
 await rm(path.join(root, "outputs/mcp-manifest-hook.mp4"), { force: true });
 await rm(path.join(root, "outputs/.mediakit-manifest-cache"), { recursive: true, force: true });
 const hookManifestRes = await client.callTool({
@@ -6064,6 +6098,16 @@ const hlManifestHistJson = JSON.parse(hlManifestHistRes.content[0].text);
 checkOk(hlManifestHistJson.steps_run === 1 && hlManifestHistJson.steps[0].status === "ok" && hlManifestHistJson.steps[0].result.highlights[1].start === 5.3 && hlManifestHistJson.steps[0].result.highlights[1].end === 9.7 && hlManifestHistJson.steps[0].result.history?.recorded === true && hlManifestHistJson.steps[0].result.history?.records_total === 1, "manifest highlights step with snap_edges + history_file/record nudges the spans and records the winner", JSON.stringify(hlManifestHistJson.steps[0].result?.history));
 const hlManifestHistDoc = JSON.parse(await readFile(hlHistManifestPath, "utf8"));
 checkOk(hlManifestHistDoc.records.length === 1 && hlManifestHistDoc.records[0].start === 0 && hlManifestHistDoc.records[0].end === 5.3, "manifest highlights step recorded the nudged top span [0,5.3] into the history file", JSON.stringify(hlManifestHistDoc.records[0]));
+// manifest highlights silence snap (lượt 210): the step passes
+// snap_edges_silence through; no words file is needed.
+const hlManifestSilencePath = path.join(root, "outputs", "manifest-hl-silence.json");
+await writeFile(hlManifestSilencePath, JSON.stringify({ version: 1, input: path.join(root, "test/highlights-silence-source.mp4"), output: path.join(root, "outputs/mcp-manifest-hl-silence.mp4"), steps: [{ tool: "highlights", args: { snap_edges_silence: true } }] }), "utf8");
+const hlManifestSilenceRes = await client.callTool({
+  name: "manifest",
+  arguments: { manifest_path: hlManifestSilencePath },
+});
+const hlManifestSilenceJson = JSON.parse(hlManifestSilenceRes.content[0].text);
+checkOk(hlManifestSilenceJson.steps_run === 1 && hlManifestSilenceJson.steps[0].status === "ok" && hlManifestSilenceJson.steps[0].result.highlights[0].end === 3.98 && hlManifestSilenceJson.steps[0].result.highlights[1].start === 4.03 && hlManifestSilenceJson.steps[0].result.highlights[2].start === 8.035, "manifest highlights step with snap_edges_silence snaps the spans in the step result", JSON.stringify(hlManifestSilenceJson.steps[0].result?.highlights?.map((h) => [h.start, h.end])));
 
 // hook clip history in batch + manifest: the same history file is
 // shared across files, the cache key hashes its bytes (so a recorded
@@ -10128,6 +10172,24 @@ const tightWords = [{ start: 0.2, end: 1, word: "a" }, { start: 1.05, end: 1.15,
 const tightLevels = levelsFromSpans([[0, 1, -20], [1, 1.2, -120], [1.2, 3, -20]], 3);
 const tightRes = snapKeepSegmentsToPauses(tightWords, [{ start: 0.14, end: 1.05, duration: 0.91 }, { start: 1.15, end: 2.32, duration: 1.17 }], [[0], [2]], tightLevels, { minKeep: 0.2 });
 checkOk(tightRes.keep[0].end === 1.1 && tightRes.snap[0].end.mode === "pause" && tightRes.keep[1].start === 1.15 && tightRes.snap[1].start.mode === "kept", "snap on a 0.2s gap: the end edge takes the pause (1.1) but the start edge refuses to cross it", JSON.stringify(tightRes.keep));
+// snapRangeEdgesToPauses (lượt 210, MakeMyClip pauses.ts formula for
+// highlights --snap-edges-silence): synthetic levels, tone -20 dB
+// with two 1s pauses straddling the 4s/8s visual cuts. No words are
+// involved — the pause comes from measured audio alone.
+const silenceSnapLevels = levelsFromSpans([[0, 3.5, -20], [3.5, 4.5, -120], [4.5, 7.5, -20], [7.5, 8.5, -120], [8.5, 12, -20]], 12);
+const srsp1 = snapRangeEdgesToPauses({ start: 0, end: 4 }, silenceSnapLevels);
+checkOk(srsp1.start === 0 && srsp1.end === 3.975 && srsp1.snapped === true && srsp1.moved_start_seconds === 0 && srsp1.moved_end_seconds === -0.025 && JSON.stringify(srsp1.unmoved_edges) === JSON.stringify(["start"]) && srsp1.start_snap.mode === "kept" && srsp1.end_snap.mode === "pause" && srsp1.end_snap.to === 3.975 && srsp1.end_snap.pause_start === 3.5 && srsp1.end_snap.pause_end === 4.5, "snapRangeEdgesToPauses [0,4] keeps the file-start edge and lands the end edge at the pause middle 3.975 (0.1s room tone)", JSON.stringify(srsp1));
+const srsp2 = snapRangeEdgesToPauses({ start: 4, end: 8 }, silenceSnapLevels);
+checkOk(srsp2.start === 4.025 && srsp2.end === 7.975 && srsp2.snapped === true && srsp2.moved_start_seconds === -0.025 && srsp2.moved_end_seconds === -0.025 && srsp2.unmoved_edges.length === 0 && srsp2.start_snap.mode === "pause" && srsp2.end_snap.mode === "pause", "snapRangeEdgesToPauses [4,8] lands both edges at the pause middles [4.025,7.975]", JSON.stringify(srsp2));
+const srsp3 = snapRangeEdgesToPauses({ start: 8, end: 12 }, silenceSnapLevels);
+checkOk(srsp3.start === 8.025 && srsp3.end === 12 && srsp3.snapped === true && srsp3.moved_start_seconds === -0.025 && srsp3.moved_end_seconds === 0 && JSON.stringify(srsp3.unmoved_edges) === JSON.stringify(["end"]), "snapRangeEdgesToPauses [8,12] lands the start edge at 8.025 and keeps the file-end edge", JSON.stringify(srsp3));
+const srspAmb = snapRangeEdgesToPauses({ start: 0, end: 2.02 }, ambLevels);
+checkOk(srspAmb.start === 0 && srspAmb.end === 2.02 && srspAmb.snapped === false && srspAmb.end_snap.mode === "kept" && /ambiguous/.test(srspAmb.end_snap.reason ?? ""), "snapRangeEdgesToPauses keeps an edge with two pauses in reach (ambiguous, never guesses)", JSON.stringify(srspAmb));
+const srspMin = snapRangeEdgesToPauses({ start: 4, end: 4.15 }, silenceSnapLevels);
+checkOk(srspMin.start === 4 && srspMin.end === 4.15 && srspMin.snapped === false && /under 0.2s/.test(srspMin.start_snap.reason ?? "") && /under 0.2s/.test(srspMin.end_snap.reason ?? ""), "snapRangeEdgesToPauses refuses both edges of a 0.15s span (a snap would leave it under 0.2s)", JSON.stringify(srspMin));
+const srspShortLevels = levelsFromSpans([[0, 5, -20], [5, 5.1, -120], [5.1, 9, -20]], 9);
+const srspThere = snapRangeEdgesToPauses({ start: 4, end: 5.05 }, srspShortLevels);
+checkOk(srspThere.start === 4 && srspThere.end === 5.05 && srspThere.snapped === false && srspThere.end_snap.mode === "kept" && /already sits/.test(srspThere.end_snap.reason ?? ""), "snapRangeEdgesToPauses keeps an edge already sitting at a short pause's middle (5.05)", JSON.stringify(srspThere));
 // segmentWordIndices (for planners that build keep from removed
 // intervals, like smart_cut): a word counts on any overlap — the
 // stretched word's 0.05s kept fragment counts, a filler ending
