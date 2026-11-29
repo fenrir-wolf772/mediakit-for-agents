@@ -1074,7 +1074,7 @@ const COMMANDS = {
   },
   batch: {
     usage: "mediakit batch <operation> --pattern <glob> --input-dir <dir> -o <output-dir> [--args-json '{\"target_lufs\": -14}'] [--jobs 1] [--suffix -loudness] [--no-cache] [--stop-on-error] [--timeout 1800] [--max-files 200] [--dry-run]",
-    desc: "Apply one operation (loudness|resize|reframe|compress|convert|extract-audio|reverse|rotate|boomerang|make-loopable|freeze|grade|fit|trim|silence|chroma-key|cut-words|remove-retakes|smart-cut|clean-voice|slideshow|hook|audio-levels|search-words|highlights) to every file matching a glob under a folder, with the same args for all. Outputs are <stem>-<operation>.<ext> under the output dir, mirroring the input tree; a batch-manifest.json records every file's result, and batch-manifest.jsonl streams one JSON line per finished row. Exit code: 0 = every row done/cached/skipped, 1 = any row failed, 2 = input error (unknown operation, bad pattern/args, no matches). Unchanged files are skipped via a content-hash cache; --dry-run lists the planned outputs and writes nothing. cut-words, remove-retakes, smart-cut, search-words, hook and highlights find each clip's words file as <words-dir>/<stem>.words.json (default: the input's own folder) — a clip with no words file fails its own row only; hook/highlights only read the words file when snap_sentences or snap_edges is on. clean-voice writes .wav always (48 kHz mono float), whatever the input was, and a take whose plan needs clearvoice/sr fails its own row (pass --args-json '{\"steps\": \"declip,dehum\"}' to clean anyway). slideshow is a set operation: the whole matched set of images (2-32) becomes ONE slideshow video (--args-json '{\"output_name\": \"reel.mp4\"}'), and the per-file cache does not apply. hook, audio-levels, search-words and highlights are probe-only: they write no file (output null in each row) — the measurement comes back in the row's result, and the cache stores that result.",
+    desc: "Apply one operation (loudness|resize|reframe|compress|convert|extract-audio|reverse|rotate|boomerang|make-loopable|freeze|grade|fit|trim|silence|chroma-key|cut-words|remove-retakes|smart-cut|clean-voice|slideshow|hook|audio-levels|search-words|highlights|gate) to every file matching a glob under a folder, with the same args for all. Outputs are <stem>-<operation>.<ext> under the output dir, mirroring the input tree; a batch-manifest.json records every file's result, and batch-manifest.jsonl streams one JSON line per finished row. Exit code: 0 = every row done/cached/skipped, 1 = any row failed, 2 = input error (unknown operation, bad pattern/args, no matches). Unchanged files are skipped via a content-hash cache; --dry-run lists the planned outputs and writes nothing. cut-words, remove-retakes, smart-cut, search-words, hook and highlights find each clip's words file as <words-dir>/<stem>.words.json (default: the input's own folder) — a clip with no words file fails its own row only; hook/highlights only read the words file when snap_sentences or snap_edges is on. clean-voice writes .wav always (48 kHz mono float), whatever the input was, and a take whose plan needs clearvoice/sr fails its own row (pass --args-json '{\"steps\": \"declip,dehum\"}' to clean anyway). slideshow is a set operation: the whole matched set of images (2-32) becomes ONE slideshow video (--args-json '{\"output_name\": \"reel.mp4\"}'), and the per-file cache does not apply. hook, audio-levels, search-words, highlights and gate are probe-only: they write no file (output null in each row) — the measurement comes back in the row's result, and the cache stores that result. A gate row whose assertions fail comes back status error with code GATE_FAILED instead of ok.",
     args: [{ name: "operation", required: true }],
     options: [
       ["--pattern", "Glob under --input-dir: **/*.mp4 (any depth), sub/*.mp4 (one folder), or bare *.mp4 (basename at any depth) (required)"],
@@ -1182,6 +1182,14 @@ const COMMANDS = {
     options: [
       ["--film", "Path to the assemble film manifest JSON — enables the cuts/captions/safe_zone/pacing axes"],
       ["--target-lufs", "Loudness target in LUFS for the loudness axis (default -14)"],
+    ],
+  },
+  gate: {
+    usage: "mediakit gate <file> --assertions-json '[{\"check\":\"duration\",\"min\":5,\"max\":60},{\"check\":\"loudness\",\"min\":-15,\"max\":-13}]'",
+    desc: "VidDSL gate-op (fail-fast director-script gate): assert measured facts about a file — duration (seconds), loudness (integrated LUFS), has_video / has_audio, width / height (display px), fps, video_codec / audio_codec (equals, case-insensitive) — each with min/max or equals, up to 32 assertions in one call. Returns passed plus one row per assertion {check, passed, measured, expected, reason}; a measurement that cannot be made (no audio for a loudness assertion, no video for width) fails that assertion with a reason, never unknown. As a manifest step or batch row a failed gate throws GATE_FAILED and the pipeline stops there. Probe-only, writes nothing. The CLI exits 0 on pass, 1 on fail.",
+    args: [{ name: "input", required: true }],
+    options: [
+      ["--assertions-json", "JSON array of assertion objects, e.g. [{\"check\":\"duration\",\"min\":5,\"max\":60}]"],
     ],
   },
   "clean-temp": {
@@ -1428,7 +1436,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 109 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 110 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -2692,7 +2700,7 @@ async function main() {
         break;
       }
       case "batch": {
-        if (!positional[0]) fail("missing operation: loudness|resize|reframe|compress|convert|extract-audio|reverse|rotate|boomerang|make-loopable|freeze|grade|fit|trim|silence|chroma-key|cut-words|remove-retakes|smart-cut|clean-voice|slideshow|hook|audio-levels|search-words|highlights", 2);
+        if (!positional[0]) fail("missing operation: loudness|resize|reframe|compress|convert|extract-audio|reverse|rotate|boomerang|make-loopable|freeze|grade|fit|trim|silence|chroma-key|cut-words|remove-retakes|smart-cut|clean-voice|slideshow|hook|audio-levels|search-words|highlights|gate", 2);
         if (!opts.pattern) fail("missing required option: --pattern <glob>", 2);
         if (!opts.input_dir) fail("missing required option: --input-dir <dir>", 2);
         const opName = positional[0].replace(/-/g, "_");
@@ -2827,6 +2835,21 @@ async function main() {
           input: positional[0],
           film: opts.film ?? null,
           targetLufs: numOpt(opts, "target_lufs") ?? -14,
+        });
+        break;
+      }
+      case "gate": {
+        if (!positional[0]) fail("missing file: mediakit gate <file> --assertions-json '[...]'");
+        if (opts.assertions_json === undefined) fail("missing required option: --assertions-json '<json array>'");
+        let gateAssertions;
+        try {
+          gateAssertions = JSON.parse(String(opts.assertions_json));
+        } catch (e) {
+          fail(`bad --assertions-json: ${e.message}`, 2);
+        }
+        result = await core.checkGate({
+          input: positional[0],
+          assertions: gateAssertions,
         });
         break;
       }
@@ -3144,6 +3167,9 @@ async function main() {
   // can stop a delivery on it; pass/unknown exit 0 (unknown is not a
   // failure — it means an axis could not be measured).
   if (cmd === "critic" && result && result.verdict === "fail") process.exitCode = 1;
+  // Same convention for gate: a failed gate exits 1, so a script can
+  // stop a pipeline on it; a pass exits 0.
+  if (cmd === "gate" && result && result.passed === false) process.exitCode = 1;
   // Same convention for assemble validate: a film that is not
   // exportable exits 1, so a script can stop before preview/render;
   // an exportable film exits 0.

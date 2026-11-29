@@ -171,6 +171,22 @@ buttons and caption bar on phones).
 7. Record the style id used, so a later re-render or a publishing kit
    for this video names the same style.
 
+### Step 6b — Gate the pipeline, don't just check the output
+
+`check`, `review` and `critic` report on a finished file; a `gate`
+enforces a fact mid-pipeline and stops the run when it fails. In a
+`manifest`, a gate step asserts measured facts about the chain file
+at that point — `duration`, `loudness`, `has_video` / `has_audio`,
+`width` / `height`, `fps`, `video_codec` / `audio_codec` — and a
+failed gate throws `GATE_FAILED`, so the steps after it never
+render. Put a gate FIRST to refuse a bad input before any render
+(`{"tool":"gate","args":{"assertions":[{"check":"duration","min":5,"max":60}]}}`)
+and LAST to refuse a bad output before it ships. A gate is also a
+standalone call (`mediakit gate in.mp4 --assertions-json '[...]'`,
+exit 0 pass / 1 fail) and a batch operation (one row per file, a
+failed row is `GATE_FAILED`). A measurement that cannot be made
+fails the assertion with a reason — never unknown.
+
 ### Step 7 — Publishing kit (offer once, after approval)
 Only after the user confirms the final video is satisfactory, offer
 once to build a publishing kit with `publish_kit` — see

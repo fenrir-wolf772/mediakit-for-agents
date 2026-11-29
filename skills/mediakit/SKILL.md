@@ -1848,7 +1848,7 @@ exactly the unguarded pattern brookcs3/m3u8-mcp-server's
 verify) — MediaKit's `download` exists so the agent never has to.
 
 ### 52. Test a tool over HTTP before wiring up an MCP client — same tools, curl instead of stdio
-`mediakit mcp --http [--port 3000]` serves the same 109 tools over
+`mediakit mcp --http [--port 3000]` serves the same 110 tools over
 HTTP on `127.0.0.1`: `GET /mcp` (metadata), `GET /mcp/tools`
 (every tool + JSON input schema), `POST /mcp/tools/{name}/invoke`
 (`{"arguments": {...}}`), and `POST /` for JSON-RPC 2.0
@@ -2292,7 +2292,7 @@ one tier — `mediakit safety` lists them, and the MCP `tools/list`
 carries the same tiers as standard annotations
 (`readOnlyHint` / `destructiveHint` / `idempotentHint` /
 `openWorldHint`), so a client can gate on them instead of trusting
-prose. READ (32 tools) only probes and writes nothing; PLAN (5)
+prose. READ (33 tools) only probes and writes nothing; PLAN (5)
 answers a question by transient work and leaves no artifact —
 `determinism` renders to a hidden work dir that is removed,
 `verify_cuts` renders a draft to temp (plus caller-requested
@@ -2462,7 +2462,7 @@ read `sheet.jpg` and the strips with a human eye before shipping.
 
 ### 58i. Browse the catalog before you dump it — progressive discovery
 
-109 tools is too many schemas to pay for in every turn. Don't start
+110 tools is too many schemas to pay for in every turn. Don't start
 from `tools/list` — start from `list_operations`: one compact line
 per tool (name, family, tier, one-sentence summary), optionally
 narrowed with `family` (`inspect`, `edit`, `text`, `image`,
@@ -2672,6 +2672,29 @@ The window is at most 60s and defaults to the shot's duration;
 `--dry-run` lists the planned candidates without rendering
 anything. Preview the shot, pick the winner, then patch the film
 with the winning template — never guess from the template name.
+
+### 58r. Fail fast before the expensive steps — `gate`
+
+`check` reports a verdict; a gate ENFORCES one. A gate is a list
+of assertions about a file at one point in a pipeline — `duration`
+(seconds), `loudness` (integrated LUFS), `has_video` /
+`has_audio`, `width` / `height` (display px), `fps`,
+`video_codec` / `audio_codec` (`equals`, case-insensitive) — each
+with `min`/`max` or `equals`, up to 32 per call
+(`mediakit gate in.mp4 --assertions-json
+'[{"check":"duration","min":5,"max":60},{"check":"loudness","min":-15,"max":-13}]'`).
+The result is `passed` plus one row per assertion `{check, passed,
+measured, expected, reason}`. A measurement that cannot be made
+(no audio for a loudness assertion, no video for width) FAILS that
+assertion with a reason — a gate is decisive, never unknown, the
+same law as `critic`. One probe serves every assertion and the
+loudness decode runs only when a loudness assertion is present. As
+a manifest step or batch row a failed gate throws `GATE_FAILED`
+and the pipeline stops there — so put a gate FIRST in a manifest
+to refuse a bad input before any render, and LAST to refuse a bad
+output before it ships. A bad gate definition (unknown check,
+`min` above `max`, a codec check without `equals`) fails the
+manifest lint before step 1 renders, in dry-run too.
 
 ## Workflow: vertical captioned clip from a landscape source
 

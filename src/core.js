@@ -14135,6 +14135,9 @@ const TOOL_REQUIREMENTS = {
   // flicker (fps/scale/format rawvideo) + cuts (verify_cuts' draft +
   // detector) — the union of their capabilities, no new one.
   critic: { filters: ["tblend", "blend", "fps", "split", "trim", "setpts", "geq", "signalstats", "scale", "loudnorm", "format"], encoders: ["libx264"] },
+  // gate probes (ffprobe, no filter) and measures loudness with
+  // loudnorm — only when a loudness assertion is present.
+  gate: { filters: ["loudnorm"] },
   // release_checkpoint runs verify (assemble's filters) + check
   // (loudnorm, astats) + verify_cuts (draft + detector) + a
   // contact sheet (thumbnail: tile + drawtext labels) — the union
@@ -19409,6 +19412,18 @@ export const BATCH_OPERATIONS = {
     args: ["bucket_seconds", "top_n", "min_gap_seconds"],
     run: (input, output, a) => audioLevels({ input, bucketSeconds: a.bucket_seconds ?? 1, topN: a.top_n ?? 5, minGapSeconds: a.min_gap_seconds ?? 2 }),
   },
+  // gate in batch/manifest is probe-only like hook: it writes no
+  // file, so the chain passes through unchanged — but unlike the
+  // other probe-only ops a FAILED gate throws GATE_FAILED, so the
+  // batch row errors (or the manifest aborts before the next step)
+  // instead of recording a pass/fail and carrying on. Put a gate
+  // step first in a manifest to refuse a bad input before any
+  // render, and last to refuse a bad output before it ships.
+  gate: {
+    probeOnly: true,
+    args: ["assertions"],
+    run: (input, output, a) => runGateStep(input, a.assertions),
+  },
   // search_words in batch/manifest is probe-only like hook: it
   // reads a transcript, not the media — the words file comes from
   // the same convention as cut_words (<words_dir>/<stem>.words.json
@@ -19697,8 +19712,13 @@ export async function batch({ operation, pattern, inputDir, outputDir, args = {}
   for (const k of Object.keys(args)) {
     if (!spec.args.includes(k)) throw new MediaKitError(`batch ${operation} does not take argument "${k}" (supported: ${spec.args.join(", ") || "none"})`, "INVALID_ARG");
     const v = args[k];
+    if (operation === "gate" && k === "assertions") continue; // array of {check, min?, max?, equals?}, validated below
     if (v !== null && typeof v === "object") throw new MediaKitError(`batch argument "${k}" must be a string, number or boolean`, "INVALID_ARG");
   }
+  // Gate is the one batch op whose arg is a list, not a scalar: validate
+  // it once, up front, so a bad assertions list fails the batch before
+  // any row runs instead of failing every row with the same error.
+  if (operation === "gate") validateGateAssertions(args.assertions);
   if (typeof pattern !== "string" || !pattern.trim()) throw new MediaKitError("batch pattern is required (glob like **/*.mp4)", "INVALID_ARG");
   const inDir = await requireInput(inputDir, "input directory");
   if (!(await stat(inDir)).isDirectory()) throw new MediaKitError(`not a directory: ${inputDir}`, "INVALID_ARG");
@@ -20254,6 +20274,21 @@ function validateBrollManifestArgs(step, args, label) {
   }
 }
 
+// A gate step's assertions are an array of {check, min?, max?,
+// equals?} objects — the generic scalar loop below would reject
+// them, so they are validated here by the same pure validator the
+// tool itself uses. This runs at lint time, so a bad gate fails the
+// plan before step 1 renders (and before the dry-run plan is
+// printed, since the lint runs first in both modes).
+function validateGateManifestArgs(step, args, label) {
+  try {
+    validateGateAssertions(args.assertions);
+  } catch (e) {
+    if (e instanceof MediaKitError) throw new MediaKitError(`${label} (gate) ${e.message}`, e.code);
+    throw e;
+  }
+}
+
 function validateFastForwardManifestArgs(step, args, label) {
   if (!Array.isArray(args.segments) || args.segments.length < 1 || args.segments.length > FASTFORWARD_MAX_SEGMENTS) {
     throw new MediaKitError(`${label} (fastforward) segments must be an array of 1-${FASTFORWARD_MAX_SEGMENTS} {start, end, speed} objects, got: ${Array.isArray(args.segments) ? `${args.segments.length} entries` : typeof args.segments}`, "INVALID_ARG");
@@ -20361,6 +20396,7 @@ export async function manifest({ manifestPath, output = null, cache = true, dryR
     if (step.tool === "slideshow") validateSlideshowManifestArgs(step, args, label);
     if (step.tool === "broll") validateBrollManifestArgs(step, args, label);
     if (step.tool === "fastforward") validateFastForwardManifestArgs(step, args, label);
+    if (step.tool === "gate") validateGateManifestArgs(step, args, label);
     // download fetches from a URL — same rule as slideshow, and the
     // URL is checked at lint time, not after step 1 starts.
     if (step.tool === "download" && i > 0) {
@@ -20377,6 +20413,7 @@ export async function manifest({ manifestPath, output = null, cache = true, dryR
       if (step.tool === "slideshow" && (k === "images" || k === "durations")) continue; // arrays, validated above
       if (step.tool === "broll" && k === "clips") continue; // array of {file, at, ...}, validated above
       if (step.tool === "fastforward" && k === "segments") continue; // array of {start, end, speed}, validated above
+      if (step.tool === "gate" && k === "assertions") continue; // array of {check, min?, max?, equals?}, validated above
       if (v !== null && typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean") {
         throw new MediaKitError(`${label} (${step.tool}): argument "${k}" must be a string, number or boolean`, "INVALID_ARG");
       }
@@ -28381,6 +28418,210 @@ export async function criticFilm({ input, film = null, targetLufs = -14 }) {
         ? `${result.fix_route.length} failing axe(s): ${result.fix_route.map((f) => `${f.axis} -> ${f.tool}`).join(", ")} (overall ${result.overall_score}).`
         : `No failing axis, but ${result.axes.filter((a) => a.status === "unknown").length} axe(s) unmeasured (overall ${result.overall_score}).`,
   };
+}
+
+// ---------------------------------------------------------------- gate
+// VidDSL gate-op (dhirajlochib/VidMcp's VidDSL `gate`, lượt 210 — the
+// fail-fast op of a "director script"): a manifest step (or a batch
+// row, or a standalone call) that asserts measured facts about the
+// file at that point in the chain and ABORTS the run when any
+// assertion fails, before the expensive steps after it render.
+// `check` reports a verdict; a gate ENFORCES one — a failing gate is
+// a GATE_FAILED error, not a report row. The standalone tool returns
+// the result instead of throwing (like critic returns verdict fail),
+// so an agent can read which assertion failed; batch and manifest
+// call runGateStep, which throws, so the pipeline stops there. One
+// probe serves every assertion; the loudness decode runs only when a
+// loudness assertion is present. A measurement that cannot be made
+// (no audio for a loudness assertion, no video for width) FAILS the
+// assertion with a reason — a gate is decisive, never unknown
+// (cueframe's law, same as critic's unknown-never-pass). Width and
+// height are the DISPLAY dims (rotation applied), like every other
+// geometry check in this file.
+export const GATE_CHECKS = ["duration", "loudness", "has_video", "has_audio", "width", "height", "fps", "video_codec", "audio_codec"];
+export const GATE_MAX_ASSERTIONS = 32;
+
+const GATE_RANGE_CHECKS = new Set(["duration", "loudness", "width", "height", "fps"]);
+const GATE_PRESENCE_CHECKS = new Set(["has_video", "has_audio"]);
+const GATE_CODEC_CHECKS = new Set(["video_codec", "audio_codec"]);
+
+// Validate + normalize an assertions array. Pure — unit-tested
+// without spawning ffmpeg, and called by the manifest lint so a bad
+// gate definition fails the plan before step 1 renders. Returns a
+// fresh array of {check, min?, max?, equals?} copies.
+export function validateGateAssertions(assertions) {
+  if (!Array.isArray(assertions) || assertions.length < 1) {
+    throw new MediaKitError("gate needs assertions — a non-empty array of {check, min?, max?, equals?} objects", "INVALID_ARG");
+  }
+  if (assertions.length > GATE_MAX_ASSERTIONS) {
+    throw new MediaKitError(`gate takes at most ${GATE_MAX_ASSERTIONS} assertions, got: ${assertions.length}`, "INVALID_ARG");
+  }
+  return assertions.map((a, i) => {
+    const label = `assertions[${i}]`;
+    if (!a || typeof a !== "object" || Array.isArray(a)) {
+      throw new MediaKitError(`${label} must be an object {check, min?, max?, equals?}`, "INVALID_ARG");
+    }
+    if (typeof a.check !== "string" || !GATE_CHECKS.includes(a.check)) {
+      throw new MediaKitError(`${label}.check must be one of ${GATE_CHECKS.join(", ")}, got: ${a.check}`, "INVALID_ARG");
+    }
+    if (GATE_RANGE_CHECKS.has(a.check)) {
+      const allowed = ["check", "min", "max"];
+      for (const k of Object.keys(a)) {
+        if (!allowed.includes(k)) throw new MediaKitError(`${label} (${a.check}) does not take "${k}" (only check, min, max)`, "INVALID_ARG");
+      }
+      if (a.min === undefined && a.max === undefined) {
+        throw new MediaKitError(`${label} (${a.check}) needs at least one of min / max`, "INVALID_ARG");
+      }
+      const out = { check: a.check };
+      if (a.min !== undefined) {
+        const bounds = a.check === "loudness" ? { min: -70, max: 0 } : a.check === "width" || a.check === "height" ? { min: 1, integer: true } : { min: 0 };
+        out.min = num(a.min, `${label}.min`, bounds);
+      }
+      if (a.max !== undefined) {
+        const bounds = a.check === "loudness" ? { min: -70, max: 0 } : a.check === "width" || a.check === "height" ? { min: 1, integer: true } : { min: 0 };
+        out.max = num(a.max, `${label}.max`, bounds);
+      }
+      if (out.min !== undefined && out.max !== undefined && out.min > out.max) {
+        throw new MediaKitError(`${label} (${a.check}) min ${out.min} is above max ${out.max}`, "INVALID_ARG");
+      }
+      return out;
+    }
+    if (GATE_PRESENCE_CHECKS.has(a.check)) {
+      for (const k of Object.keys(a)) {
+        if (k !== "check") throw new MediaKitError(`${label} (${a.check}) does not take "${k}" (only check)`, "INVALID_ARG");
+      }
+      return { check: a.check };
+    }
+    // Codec checks: an equality assertion.
+    for (const k of Object.keys(a)) {
+      if (!["check", "equals"].includes(k)) throw new MediaKitError(`${label} (${a.check}) does not take "${k}" (only check, equals)`, "INVALID_ARG");
+    }
+    if (typeof a.equals !== "string" || !a.equals.trim()) {
+      throw new MediaKitError(`${label} (${a.check}) needs equals — a codec name like "h264"`, "INVALID_ARG");
+    }
+    return { check: a.check, equals: a.equals.trim() };
+  });
+}
+
+// One assertion against already-measured values. Pure — the
+// thresholds are unit-testable without a render. `measured`:
+//   { duration_seconds, lufs, has_video, has_audio, width, height,
+//     fps, video_codec, audio_codec } — any of them null when the
+//   file has no such stream (or the measurement failed).
+// A null measurement FAILS, with a reason — never unknown.
+export function evaluateGateAssertion(assertion, measured) {
+  const m = measured ?? {};
+  const fail = (reason) => ({ check: assertion.check, passed: false, measured: measuredValue(assertion.check, m), expected: expectedString(assertion), reason });
+  const pass = () => ({ check: assertion.check, passed: true, measured: measuredValue(assertion.check, m), expected: expectedString(assertion) });
+  switch (assertion.check) {
+    case "duration": {
+      if (m.duration_seconds === null || m.duration_seconds === undefined) return fail("duration could not be measured");
+      if (assertion.min !== undefined && m.duration_seconds < assertion.min) return fail(`duration ${m.duration_seconds}s is below min ${assertion.min}s`);
+      if (assertion.max !== undefined && m.duration_seconds > assertion.max) return fail(`duration ${m.duration_seconds}s is above max ${assertion.max}s`);
+      return pass();
+    }
+    case "loudness": {
+      if (m.lufs === null || m.lufs === undefined) return fail(m.has_audio === false ? "no audio stream to measure loudness" : "loudness could not be measured");
+      if (assertion.min !== undefined && m.lufs < assertion.min) return fail(`loudness ${m.lufs} LUFS is below min ${assertion.min} LUFS`);
+      if (assertion.max !== undefined && m.lufs > assertion.max) return fail(`loudness ${m.lufs} LUFS is above max ${assertion.max} LUFS`);
+      return pass();
+    }
+    case "has_video":
+      return m.has_video ? pass() : fail("no video stream");
+    case "has_audio":
+      return m.has_audio ? pass() : fail("no audio stream");
+    case "width":
+    case "height":
+    case "fps": {
+      const v = m[assertion.check];
+      if (v === null || v === undefined) return fail("no video stream");
+      if (assertion.min !== undefined && v < assertion.min) return fail(`${assertion.check} ${v} is below min ${assertion.min}`);
+      if (assertion.max !== undefined && v > assertion.max) return fail(`${assertion.check} ${v} is above max ${assertion.max}`);
+      return pass();
+    }
+    case "video_codec":
+    case "audio_codec": {
+      const v = m[assertion.check];
+      if (v === null || v === undefined) return fail(assertion.check === "video_codec" ? "no video stream" : "no audio stream");
+      if (String(v).toLowerCase() !== String(assertion.equals).toLowerCase()) return fail(`${assertion.check} is ${v}, expected ${assertion.equals}`);
+      return pass();
+    }
+    default:
+      throw new MediaKitError(`unknown gate check "${assertion.check}"`, "INVALID_ARG");
+  }
+}
+
+function measuredValue(check, m) {
+  switch (check) {
+    case "duration": return m.duration_seconds ?? null;
+    case "loudness": return m.lufs ?? null;
+    case "has_video": return !!m.has_video;
+    case "has_audio": return !!m.has_audio;
+    case "width": return m.width ?? null;
+    case "height": return m.height ?? null;
+    case "fps": return m.fps ?? null;
+    case "video_codec": return m.video_codec ?? null;
+    case "audio_codec": return m.audio_codec ?? null;
+    default: return null;
+  }
+}
+
+function expectedString(a) {
+  if (GATE_RANGE_CHECKS.has(a.check)) {
+    const unit = a.check === "duration" ? "s" : a.check === "loudness" ? " LUFS" : a.check === "fps" ? " fps" : " px";
+    const lo = a.min !== undefined ? `${a.min}${unit}` : "any";
+    const hi = a.max !== undefined ? `${a.max}${unit}` : "any";
+    return `${a.check} ${lo}–${hi}`;
+  }
+  if (GATE_PRESENCE_CHECKS.has(a.check)) return a.check;
+  return `${a.check} = ${a.equals}`;
+}
+
+// Standalone gate: probe once, measure loudness only when asserted.
+// Returns the result — it does NOT throw on a failed assertion, so
+// the caller (agent, CLI) can read which assertion failed.
+export async function checkGate({ input, assertions }) {
+  const list = validateGateAssertions(assertions);
+  const fileAbs = await requireInput(input, "media file");
+  const meta = await probe(fileAbs);
+  const needLoudness = list.some((a) => a.check === "loudness");
+  const lufs = needLoudness ? (meta.audio ? await measureLoudness(fileAbs) : null) : null;
+  const dims = displayDims(meta);
+  const measured = {
+    duration_seconds: meta.duration_seconds,
+    lufs,
+    has_video: !!meta.video,
+    has_audio: !!meta.audio,
+    width: dims ? dims.width : null,
+    height: dims ? dims.height : null,
+    fps: meta.video ? meta.video.fps : null,
+    video_codec: meta.video ? meta.video.codec : null,
+    audio_codec: meta.audio ? meta.audio.codec : null,
+  };
+  const results = list.map((a) => evaluateGateAssertion(a, measured));
+  const failed = results.filter((r) => !r.passed);
+  return {
+    operation: "gate",
+    input: fileAbs,
+    passed: failed.length === 0,
+    failed_count: failed.length,
+    assertions: results,
+    summary: failed.length === 0
+      ? `All ${results.length} gate assertion(s) pass.`
+      : `${failed.length} gate assertion(s) failed: ${failed.map((r) => `${r.check} (measured ${r.measured === null ? "null" : r.measured}, expected ${r.expected}${r.reason ? ` — ${r.reason}` : ""})`).join("; ")}.`,
+  };
+}
+
+// The batch/manifest form: same measurement, but a failed gate
+// throws GATE_FAILED so the pipeline stops at this step instead of
+// rendering the steps after it.
+export async function runGateStep(input, assertions) {
+  const r = await checkGate({ input, assertions });
+  if (!r.passed) {
+    const failed = r.assertions.filter((a) => !a.passed);
+    throw new MediaKitError(`gate failed: ${failed.map((a) => `${a.check} (measured ${a.measured === null ? "null" : a.measured}, expected ${a.expected}${a.reason ? ` — ${a.reason}` : ""})`).join("; ")}`, "GATE_FAILED");
+  }
+  return r;
 }
 
 // ---------------------------------------------------------------- review

@@ -2007,9 +2007,9 @@ export const TOOL_DEFS = [
   {
     name: "batch",
     tier: "WRITE",
-    description: "Apply ONE operation to many files matching a glob under a folder, in one call: loudness, resize, reframe, compress, convert, normalize, extract_audio, reverse, rotate, boomerang, make_loopable, freeze, grade, fit, trim, silence, chroma_key, cut_words, remove_retakes, smart_cut, clean_voice, slideshow, hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights or sharpness — the same args for every file. Outputs are named <stem>-<operation>.<ext> under the output directory, mirroring the input tree. Returns one row per file (input order) with status ok/error/cached/skipped plus counts, so a failure in one file never hides the rest. Unchanged files are skipped via a content-hash cache (.mediakit-batch-cache.json in the output dir, verified against the output's size + sha256); jobs runs up to 8 files at once under one shared timeout_seconds budget; dry_run lists the planned outputs and writes nothing. cut_words, remove_retakes, smart_cut and search_words find each clip's words file by convention (<words_dir>/<stem>.words.json, default the input's own folder) — a clip with no words file fails its own row only. clean_voice writes .wav always (48 kHz mono float), whatever the input was, and a take whose plan needs clearvoice/sr fails its own row (pass steps without them to clean anyway). slideshow is the exception: a SET operation — the whole matched set of images (2-32) becomes ONE slideshow video (output_name, default slideshow.mp4) instead of one output per file, and the per-file cache does not apply. hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights and sharpness are the probe-only exceptions: they write no file (output is null, output_suffix is null) — the measurement comes back in each row's result, and the cache stores that result instead of a file. Exit codes follow harken's scheme: the summary carries exit_code — 0 when every row is done/cached/skipped, 1 when any row failed — and the CLI exits with that code (2 for input errors: unknown operation, bad pattern/args, no matches), printing 'batch complete: X done, Y cached, Z skipped, W failed (of N)' to stderr. batch-manifest.jsonl streams one JSON line per finished row (completion order, index = the row's position in input order) as rows complete, so a batch killed mid-run still leaves a partial record; it is fresh-truncated each run so it always matches that run's batch-manifest.json.",
+    description: "Apply ONE operation to many files matching a glob under a folder, in one call: loudness, resize, reframe, compress, convert, normalize, extract_audio, reverse, rotate, boomerang, make_loopable, freeze, grade, fit, trim, silence, chroma_key, cut_words, remove_retakes, smart_cut, clean_voice, slideshow, hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness or gate — the same args for every file. Outputs are named <stem>-<operation>.<ext> under the output directory, mirroring the input tree. Returns one row per file (input order) with status ok/error/cached/skipped plus counts, so a failure in one file never hides the rest. Unchanged files are skipped via a content-hash cache (.mediakit-batch-cache.json in the output dir, verified against the output's size + sha256); jobs runs up to 8 files at once under one shared timeout_seconds budget; dry_run lists the planned outputs and writes nothing. cut_words, remove_retakes, smart_cut and search_words find each clip's words file by convention (<words_dir>/<stem>.words.json, default the input's own folder) — a clip with no words file fails its own row only. clean_voice writes .wav always (48 kHz mono float), whatever the input was, and a take whose plan needs clearvoice/sr fails its own row (pass steps without them to clean anyway). slideshow is the exception: a SET operation — the whole matched set of images (2-32) becomes ONE slideshow video (output_name, default slideshow.mp4) instead of one output per file, and the per-file cache does not apply. hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness and gate are the probe-only exceptions: they write no file (output is null, output_suffix is null) — the measurement comes back in each row's result, and the cache stores that result instead of a file. gate is the odd one: a row whose assertions fail comes back status error with code GATE_FAILED instead of ok, so a batch of gates is a pass/fail report per file. Exit codes follow harken's scheme: the summary carries exit_code — 0 when every row is done/cached/skipped, 1 when any row failed — and the CLI exits with that code (2 for input errors: unknown operation, bad pattern/args, no matches), printing 'batch complete: X done, Y cached, Z skipped, W failed (of N)' to stderr. batch-manifest.jsonl streams one JSON line per finished row (completion order, index = the row's position in input order) as rows complete, so a batch killed mid-run still leaves a partial record; it is fresh-truncated each run so it always matches that run's batch-manifest.json.",
     schema: {
-    operation: z.enum(["loudness", "resize", "reframe", "compress", "convert", "normalize", "extract_audio", "reverse", "rotate", "boomerang", "make_loopable", "freeze", "grade", "fit", "trim", "silence", "chroma_key", "cut_words", "remove_retakes", "smart_cut", "clean_voice", "slideshow", "hook", "bpm", "beat_grid", "tempo_drift", "audio_levels", "search_words", "measure_pace", "highlights", "sharpness"]).describe("The operation to apply to every matched file"),
+    operation: z.enum(["loudness", "resize", "reframe", "compress", "convert", "normalize", "extract_audio", "reverse", "rotate", "boomerang", "make_loopable", "freeze", "grade", "fit", "trim", "silence", "chroma_key", "cut_words", "remove_retakes", "smart_cut", "clean_voice", "slideshow", "hook", "bpm", "beat_grid", "tempo_drift", "audio_levels", "search_words", "measure_pace", "highlights", "sharpness", "gate"]).describe("The operation to apply to every matched file"),
     pattern: z.string().min(1).describe("Glob matched against paths under input_dir: **/*.mp4 for every mp4 at any depth, sub/*.mp4 for one folder, or a bare *.mp4 (matches the basename at any depth)"),
     input_dir: pathSchema.describe("Folder to search under (recursive; hidden dirs, .git, node_modules and .next are skipped)"),
     output_dir: pathSchema.describe("Directory to write outputs + batch-manifest.json + batch-manifest.jsonl into (created if needed; files under it are never treated as inputs)"),
@@ -2042,7 +2042,7 @@ export const TOOL_DEFS = [
   {
     name: "manifest",
     tier: "WRITE",
-    description: "Run a whole edit pipeline from ONE declarative JSON manifest file: {version: 1, input, output, steps: [{tool, args}], qa?} — paths in the manifest are relative to the manifest file. Steps run in order, each feeding the next (slideshow as step 1 only — it builds a video from images in args, so the manifest input should be the first slide image; download as step 1 only — it fetches from a URL in args, and when it is step 1 the manifest input may be omitted entirely; then trim, resize, reframe, compress, convert, normalize, extract_audio, reverse, rotate, boomerang, make_loopable, freeze, grade, fit, silence, denoise, interpolate, burn_captions, overlay, chroma_key, cut_words, remove_retakes, smart_cut; hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights and sharpness are the probe-only steps — they analyze the chain file at that point and pass it through unchanged, so their results record WHY the next trim cuts where it does); the whole plan is validated before anything renders, so a typo fails in seconds. Each step is cached by content hash (input bytes + tool + args + sidecar-file bytes, verified against the cached output's size + sha256; a probe-only step stores only its result, there is no file to verify) — re-running an unchanged manifest re-encodes nothing, and editing step 3 only re-runs from step 3. Set qa to a platform (or 'any') to run qa_report on the final file. dry_run prints the plan and writes nothing — the approve-before-render gate: it also requires every sidecar file the steps name (captions, overlay, words_file, background image, audio file, slideshow images, broll clips) to exist and read, and runs the license gate for download steps, so a missing file or a denied license fails the plan instead of mid-run at that step. A step failure aborts the run and keeps the intermediates for inspection.",
+    description: "Run a whole edit pipeline from ONE declarative JSON manifest file: {version: 1, input, output, steps: [{tool, args}], qa?} — paths in the manifest are relative to the manifest file. Steps run in order, each feeding the next (slideshow as step 1 only — it builds a video from images in args, so the manifest input should be the first slide image; download as step 1 only — it fetches from a URL in args, and when it is step 1 the manifest input may be omitted entirely; then trim, resize, reframe, compress, convert, normalize, extract_audio, reverse, rotate, boomerang, make_loopable, freeze, grade, fit, silence, denoise, interpolate, burn_captions, overlay, chroma_key, cut_words, remove_retakes, smart_cut; hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness and gate are the probe-only steps — they analyze the chain file at that point and pass it through unchanged, so their results record WHY the next trim cuts where it does; a gate step is the exception that aborts: a failed gate throws GATE_FAILED and the run stops there, so put a gate first to refuse a bad input before any render and last to refuse a bad output before it ships); the whole plan is validated before anything renders, so a typo fails in seconds. Each step is cached by content hash (input bytes + tool + args + sidecar-file bytes, verified against the cached output's size + sha256; a probe-only step stores only its result, there is no file to verify) — re-running an unchanged manifest re-encodes nothing, and editing step 3 only re-runs from step 3. Set qa to a platform (or 'any') to run qa_report on the final file. dry_run prints the plan and writes nothing — the approve-before-render gate: it also requires every sidecar file the steps name (captions, overlay, words_file, background image, audio file, slideshow images, broll clips) to exist and read, and runs the license gate for download steps, so a missing file or a denied license fails the plan instead of mid-run at that step. A step failure aborts the run and keeps the intermediates for inspection.",
     schema: {
     manifest_path: pathSchema.describe("Path to the manifest JSON file"),
     output: pathSchema.optional().describe("Output file path (overrides the manifest's output; the extension is adjusted to the step chain's final format when needed)"),
@@ -2668,6 +2668,38 @@ export const TOOL_DEFS = [
   })),
   },
 
+  // VidDSL gate-op (dhirajlochib/VidMcp's VidDSL `gate`, lượt 210 —
+  // the fail-fast op of a "director script"): assert measured facts
+  // about a file and report pass/fail per assertion. `check` reports
+  // a verdict; a gate ENFORCES one — as a manifest step or batch row
+  // a failed gate throws GATE_FAILED and the pipeline stops there,
+  // before the expensive steps after it render. The standalone tool
+  // returns the result instead of throwing, so the caller can read
+  // which assertion failed. One probe serves every assertion; the
+  // loudness decode runs only when a loudness assertion is present.
+  // A measurement that cannot be made (no audio for loudness, no
+  // video for width) FAILS the assertion with a reason — a gate is
+  // decisive, never unknown. Width/height are the display dims
+  // (rotation applied). Codec matches are case-insensitive.
+  {
+    name: "gate",
+    tier: "READ",
+    description: "VidDSL gate-op (fail-fast director-script gate): assert measured facts about a file — duration (seconds), loudness (integrated LUFS), has_video / has_audio, width / height (display dims, px), fps, video_codec / audio_codec (equals, case-insensitive) — each with min/max or equals, up to 32 assertions in one call. Returns passed plus one row per assertion {check, passed, measured, expected, reason}; a measurement that cannot be made (no audio for a loudness assertion, no video for width) fails that assertion with a reason, never unknown. One probe serves every assertion and the loudness decode runs only when a loudness assertion is present. As a manifest step or batch row a failed gate throws GATE_FAILED and the pipeline stops there, so put a gate first to refuse a bad input before any render and last to refuse a bad output before it ships. Probe-only, writes nothing. The CLI exits 0 on pass, 1 on fail.",
+    schema: {
+    input: pathSchema.describe("Path to the media file to gate"),
+    assertions: z.array(z.object({
+      check: z.enum(["duration", "loudness", "has_video", "has_audio", "width", "height", "fps", "video_codec", "audio_codec"]).describe("What to assert: duration in seconds, loudness in integrated LUFS, has_video / has_audio presence, width / height in display px, fps, video_codec / audio_codec name"),
+      min: z.number().optional().describe("Lower bound for a range check (duration/loudness/width/height/fps); at least one of min/max is required"),
+      max: z.number().optional().describe("Upper bound for a range check (duration/loudness/width/height/fps); at least one of min/max is required"),
+      equals: z.string().optional().describe("Expected codec name for a codec check (video_codec/audio_codec), case-insensitive, e.g. h264"),
+    })).min(1).max(32).describe("1-32 assertions; a range check takes min and/or max, a presence check takes only check, a codec check takes equals"),
+  },
+    handler: async (a) => safe(() => core.checkGate({
+    input: a.input,
+    assertions: a.assertions,
+  })),
+  },
+
   // Director preflight for a film manifest (heristop/leclap's
   // `diagnose` idea, turn 64): validate is the format gate (it
   // throws on the first hard error); diagnose is the judgement
@@ -2896,7 +2928,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 109 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 110 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -3235,7 +3267,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 109 tools and tools/list dumps the full JSON schema
+// The catalog is 110 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -3260,14 +3292,14 @@ export const TOOL_FAMILY_DESCRIPTIONS = {
 };
 
 export const TOOL_FAMILY_OF = {
-  // inspect (31)
+  // inspect (32)
   probe: "inspect", check: "inspect", cropdetect: "inspect", scenes: "inspect",
   keyframes: "inspect", audio_levels: "inspect", motion: "inspect", bpm: "inspect",
   beat_grid: "inspect", tempo_drift: "inspect", hook: "inspect", highlights: "inspect",
   sharpness: "inspect",
   chapters: "inspect", measure_pace: "inspect", search_words: "inspect", find: "inspect",
   determinism: "inspect", verify: "inspect", verify_cuts: "inspect", diagnose: "inspect",
-  review: "inspect", critic: "inspect",
+  review: "inspect", critic: "inspect", gate: "inspect",
   transitions: "inspect", estimate_conversion: "inspect", doctor: "inspect",
   qa_report: "inspect", audit: "inspect", safety: "inspect", receipt: "inspect",
   clean_temp: "inspect",
