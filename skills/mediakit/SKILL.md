@@ -1848,7 +1848,7 @@ exactly the unguarded pattern brookcs3/m3u8-mcp-server's
 verify) — MediaKit's `download` exists so the agent never has to.
 
 ### 52. Test a tool over HTTP before wiring up an MCP client — same tools, curl instead of stdio
-`mediakit mcp --http [--port 3000]` serves the same 107 tools over
+`mediakit mcp --http [--port 3000]` serves the same 108 tools over
 HTTP on `127.0.0.1`: `GET /mcp` (metadata), `GET /mcp/tools`
 (every tool + JSON input schema), `POST /mcp/tools/{name}/invoke`
 (`{"arguments": {...}}`), and `POST /` for JSON-RPC 2.0
@@ -2288,7 +2288,7 @@ review strips when `strips: true`), `estimate_conversion`
 sample-encodes to temp, `job` only reads/cancels job state,
 `propose_edit` validates options with the patch_manifest helpers
 and writes nothing; WRITE
-(69) produces a file the caller asked for and never overwrites its
+(70) produces a file the caller asked for and never overwrites its
 own input; DESTRUCTIVE (2 — `patch_manifest`, guarded by
 `expected_revision` plus a `.bak` backup, and the `edit_session`
 commit, guarded by a base sha256 + revision stale check plus a
@@ -2450,7 +2450,7 @@ read `sheet.jpg` and the strips with a human eye before shipping.
 
 ### 58i. Browse the catalog before you dump it — progressive discovery
 
-107 tools is too many schemas to pay for in every turn. Don't start
+108 tools is too many schemas to pay for in every turn. Don't start
 from `tools/list` — start from `list_operations`: one compact line
 per tool (name, family, tier, one-sentence summary), optionally
 narrowed with `family` (`inspect`, `edit`, `text`, `image`,
@@ -2626,6 +2626,40 @@ overwrite an existing winner film or checkpoint unless `--force` —
 the winner is the approved cut, and silently overwriting it would
 destroy the approval. Compose, then checkpoint-gate, then render:
 never render a film the gate has not passed.
+
+### 58q. Does this shot actually move? — `preview_shot`
+
+A template name is a promise, not a measurement: a `bounce` shot
+can render dead still when its params are wrong, and the full
+preview only shows it after the whole film renders. `preview_shot`
+renders ONE shot at preview quality (default 540px wide, crf 28,
+preset ultrafast — assemble's preview recipe) and measures the
+motion on the rendered pixels with the motion tool's own measure:
+`mediakit preview-shot film.json --shot s1` (id or 0-based index).
+The score is the measured `motion_energy` — the same number
+`motion` reports, so a preview and a `motion` run on the same file
+agree. The shot as-is is candidate 0; each `--variant` is a fix to
+try in order (canvas_scene shots only, max 8): a bare template id
+(`--variant bounce`) or a JSON object (`--variant
+'{"template":"rings","params":{"count":6}}'`, or `{"params":{...}}`
+to keep the template and change params only). The loop stops after
+2 consecutive candidates fail to beat the best score by more than
+0.005 — that epsilon is calibrated, not guessed: the same bounce
+geometry in 4 colors measures 0.01341–0.01732 (spread 0.00391),
+while the smallest real template step measured is +0.006
+(slide-in → spring-in at 2s), so a color-only re-render counts as
+no improvement and a real template change counts as one. The winner
+is the best measured candidate; the base shot stays the winner when
+no fix helps, and the untried variants are listed, not hidden. A
+motion-category template that renders fully static is flagged
+`motion_mismatch` — its measured verdict is outside the verdicts
+that template promises (calibrated per template on 2s and 4s
+renders: title-card static/mostly-static, bounce moving, slide-in
+and spring-in moving/mostly-static, rings moving/mostly-static).
+The window is at most 60s and defaults to the shot's duration;
+`--dry-run` lists the planned candidates without rendering
+anything. Preview the shot, pick the winner, then patch the film
+with the winning template — never guess from the template name.
 
 ## Workflow: vertical captioned clip from a landscape source
 

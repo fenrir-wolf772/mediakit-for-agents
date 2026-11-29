@@ -14069,6 +14069,14 @@ const TOOL_REQUIREMENTS = {
   // against a brief and writes the winner + checkpoint, no ffmpeg
   // capability needed.
   compose: {},
+  // preview_shot renders one shot at preview quality (assemble's
+  // preview recipe: scale/crop/fps/trim/setpts/format/drawtext +
+  // libx264) and measures its motion (the motion tool's
+  // tblend/blend/split/geq/signalstats chain) — the union of both.
+  preview_shot: {
+    filters: ["zoompan", "scale", "crop", "fps", "trim", "setpts", "format", "drawtext", "tblend", "blend", "split", "geq", "signalstats"],
+    encoders: ["libx264"],
+  },
   mix: { filters: ["sidechaincompress", "amix", "aresample", "volume", "loudnorm", "adelay"], encoders: ["aac", "libmp3lame"] },
   overlay: { filters: ["overlay", "format", "scale", "colorchannelmixer"], encoders: ["libx264"] },
   scenes: { filters: ["select", "signalstats"] },
@@ -23411,6 +23419,379 @@ export function resolveSceneTemplateParams(template, rawParams, label) {
     }
   }
   return merged;
+}
+
+// ---- preview_shot: per-shot motion preview + the 2-round stop rule ----
+// cueframe-ai/cueframe-mcp's preview_clip idea (lượt 203): a preview
+// renders only a window of at most 60s at preview quality, and its
+// score_composition loop fixes the lowest-scoring criterion and
+// re-scores, stopping after 2 passes with no improvement. MediaKit's
+// slice of that loop, per shot: render ONE shot — or one candidate
+// template/param fix for it — at preview quality (the caller's width,
+// default 540, crf 28, preset ultrafast, the same recipe assemble
+// uses for --mode preview) and then MEASURE the motion on the
+// rendered pixels with the same measureMotion the motion tool uses,
+// instead of trusting the template name. The score is the measured
+// motion_energy (mean changed-fraction between neighbouring frames).
+// Candidates are tried in caller order; the loop stops after 2
+// consecutive candidates fail to beat the best score by more than
+// epsilon — the winner is the best measured candidate, and the base
+// shot stays the winner when no fix helps. A motion-category template
+// that renders fully static is flagged motion_mismatch: the template
+// promises movement it does not deliver (calibrated per template —
+// see VERIFY.md lượt 206).
+export const PREVIEW_SHOT_MAX_WINDOW_SECONDS = 60;
+export const PREVIEW_SHOT_MAX_VARIANTS = 8;
+export const PREVIEW_SHOT_DEFAULT_WIDTH = 540;
+export const PREVIEW_SHOT_STOP_PATIENCE = 2;
+// Calibrated (VERIFY.md lượt 206): the same bounce geometry in 4
+// colors measures 0.01341-0.01732 (spread 0.00391 — luma contrast
+// moves the binarized diff), while the smallest real template step
+// measured is +0.006 (slide-in -> spring-in at 2s). Epsilon 0.005
+// sits between the two: a color-only re-render counts as no
+// improvement, a real template change counts as one.
+export const PREVIEW_SHOT_MOTION_EPSILON = 0.005;
+export const PREVIEW_SHOT_STOP_REASON = "no_improvement_2_rounds";
+
+// Motion expectation per scene template: the verdicts measureMotion
+// returns on a 2s AND a 4s window at 540px wide (calibrated on real
+// preview renders, VERIFY.md lượt 206). The check only flags gross
+// mismatches — a motion template that renders fully static, or a
+// title template that reads moving for the whole window — so a
+// template whose entrance settles (slide-in, spring-in) is never
+// flagged for being mostly-static, and a title card is never flagged
+// for its brief entrance.
+export const PREVIEW_SHOT_MOTION_EXPECTATIONS = {
+  "title-card": ["static", "mostly-static"],
+  bounce: ["moving"],
+  "slide-in": ["moving", "mostly-static"],
+  "spring-in": ["moving", "mostly-static"],
+  rings: ["moving", "mostly-static"],
+};
+
+// Pure: does this template's measured verdict match what the
+// template promises? Returns nulls for a shot with no template
+// (a custom scene or a video/image/color shot makes no motion
+// promise) and for a template the table does not know.
+export function checkMotionExpectation(templateId, verdict) {
+  if (typeof templateId !== "string" || !templateId) return { expected: null, matched: null, mismatch: null };
+  const expected = PREVIEW_SHOT_MOTION_EXPECTATIONS[templateId];
+  if (!expected) return { expected: null, matched: null, mismatch: null };
+  const matched = expected.includes(verdict);
+  return { expected, matched, mismatch: !matched };
+}
+
+// Pure: the 2-round stop rule. Scores are measured in caller order;
+// the first score sets the best. A later score only counts as an
+// improvement when it beats the best by MORE than epsilon — a tie or
+// a wobble inside epsilon is a stall. Returns stop:true the moment
+// `patience` consecutive stalls accumulate, with the index the loop
+// stopped after (that candidate WAS measured) and the best so far.
+export function stopAfterNoImprovement(scores, { patience = PREVIEW_SHOT_STOP_PATIENCE, epsilon = PREVIEW_SHOT_MOTION_EPSILON } = {}) {
+  const list = Array.isArray(scores) ? scores : [];
+  const p = num(patience, "patience", { min: 1, max: 10, integer: true });
+  const e = num(epsilon, "epsilon", { min: 0, max: 1 });
+  if (!list.length) return { stop: false, stopped_after_index: null, best_index: -1, best_score: null, stalls: 0, patience: p, epsilon: e };
+  let best = list[0];
+  let bestIndex = 0;
+  let stalls = 0;
+  for (let i = 1; i < list.length; i++) {
+    const s = list[i];
+    if (typeof s !== "number" || !Number.isFinite(s)) {
+      throw new MediaKitError(`stopAfterNoImprovement needs finite scores, got ${JSON.stringify(s)} at index ${i}`, "INVALID_ARG");
+    }
+    if (s > best + e) {
+      best = s;
+      bestIndex = i;
+      stalls = 0;
+    } else {
+      stalls++;
+      if (stalls >= p) {
+        return { stop: true, stopped_after_index: i, best_index: bestIndex, best_score: best, stalls, patience: p, epsilon: e };
+      }
+    }
+  }
+  return { stop: false, stopped_after_index: null, best_index: bestIndex, best_score: best, stalls, patience: p, epsilon: e };
+}
+
+// Pure: resolve a shot selector (id string, or 0-based index number)
+// against a validated plan's shots. A string that matches an id
+// wins; otherwise a string that parses as an integer is tried as an
+// index — so --shot 0 means the first shot unless a shot is
+// literally id "0".
+export function resolvePreviewShot(shots, selector) {
+  if (!Array.isArray(shots) || !shots.length) {
+    throw new MediaKitError("preview_shot needs a film with at least one shot", "INVALID_ARG");
+  }
+  if (typeof selector === "string" && selector.trim()) {
+    const byId = shots.find((s) => s.id === selector.trim());
+    if (byId) return byId;
+    if (/^-?\d+$/.test(selector.trim())) {
+      const idx = parseInt(selector.trim(), 10);
+      if (idx >= 0 && idx < shots.length) return shots[idx];
+    }
+    throw new MediaKitError(`preview_shot: no shot ${JSON.stringify(selector)} in this film (ids: ${shots.map((s) => s.id).join(", ")})`, "INVALID_ARG");
+  }
+  if (typeof selector === "number" && Number.isInteger(selector)) {
+    if (selector >= 0 && selector < shots.length) return shots[selector];
+    throw new MediaKitError(`preview_shot: shot index ${selector} is out of range (this film has ${shots.length} shots, 0-${shots.length - 1})`, "INVALID_ARG");
+  }
+  throw new MediaKitError("preview_shot needs shot as a shot id (string) or a 0-based index (number)", "INVALID_ARG");
+}
+
+// Build the 1-shot film doc a candidate renders from: the original
+// shot, clipped to the window, with the variant applied. Film-level
+// parts that describe the WHOLE film are stripped — hook (names a
+// shot id that is no longer there), chapters (times past the window),
+// music/sfx (timed to the film, not the shot), captions (burned at
+// film render, not shot render) — so the clone validates on its own.
+// The voice is the master clock (validateAssembleManifest requires
+// shots to cover lead + voice + tail exactly), so the clone gets a
+// fresh 440 Hz tone of exactly the window length (the same placeholder
+// brief to_film / init_project use) with lead/tail 0 — the shot
+// preview is video-only, the tone only satisfies the clock. The
+// variant is applied on the RAW shot: a template replaces the scene
+// (the template resolves to its own scene module) and its params
+// replace the shot's; params-only merges onto the shot's params. The
+// clone is re-validated by validateAssembleManifest, so a bad template
+// id or param fails here with the validator's own message instead of
+// drawing garbage mid-render.
+function buildPreviewShotDoc(doc, rawShotIndex, windowSeconds, variant, tonePath) {
+  const clone = JSON.parse(JSON.stringify(doc));
+  const raw = clone.shots[rawShotIndex];
+  raw.duration = windowSeconds;
+  delete raw.transition;
+  if (variant) {
+    if (variant.template !== undefined && variant.template !== null) {
+      raw.template = variant.template;
+      delete raw.scene;
+      if (variant.params !== undefined && variant.params !== null) raw.params = variant.params;
+      else delete raw.params;
+    } else if (variant.params !== undefined && variant.params !== null) {
+      raw.params = { ...(raw.params ?? {}), ...variant.params };
+    }
+  }
+  delete clone.hook;
+  delete clone.chapters;
+  delete clone.music;
+  delete clone.sfx;
+  delete clone.captions;
+  clone.voice = { path: tonePath, lead: 0, tail: 0 };
+  clone.shots = [raw];
+  return clone;
+}
+
+function validatePreviewShotVariants(variants, shotKind) {
+  if (variants === undefined || variants === null) return [];
+  if (!Array.isArray(variants)) {
+    throw new MediaKitError("preview_shot variants must be an array of {template?, params?}", "INVALID_ARG");
+  }
+  if (variants.length > PREVIEW_SHOT_MAX_VARIANTS) {
+    throw new MediaKitError(`preview_shot takes at most ${PREVIEW_SHOT_MAX_VARIANTS} variants, got ${variants.length}`, "INVALID_ARG");
+  }
+  if (variants.length && shotKind !== "canvas_scene") {
+    throw new MediaKitError(`preview_shot variants only apply to canvas_scene shots — this shot is ${shotKind}`, "INVALID_ARG");
+  }
+  return variants.map((v, i) => {
+    const label = `variants[${i}]`;
+    if (!v || typeof v !== "object" || Array.isArray(v)) {
+      throw new MediaKitError(`${label} must be an object {template?, params?}`, "INVALID_ARG");
+    }
+    for (const k of Object.keys(v)) {
+      if (!["template", "params"].includes(k)) {
+        throw new MediaKitError(`${label} has unknown key ${JSON.stringify(k)} (allowed: template, params)`, "INVALID_ARG");
+      }
+    }
+    if (v.template !== undefined && v.template !== null && typeof v.template !== "string") {
+      throw new MediaKitError(`${label} template must be a template id string`, "INVALID_ARG");
+    }
+    if (v.params !== undefined && v.params !== null && (typeof v.params !== "object" || Array.isArray(v.params))) {
+      throw new MediaKitError(`${label} params must be a plain JSON object`, "INVALID_ARG");
+    }
+    if ((v.template === undefined || v.template === null) && (v.params === undefined || v.params === null)) {
+      throw new MediaKitError(`${label} needs template and/or params`, "INVALID_ARG");
+    }
+    return { template: v.template ?? null, params: v.params ?? null };
+  });
+}
+
+export async function previewShot({ film, shot, windowSeconds = null, variants = null, width = null, outputDir = null, dryRun = false } = {}) {
+  const filmAbs = await requireInput(film, "film");
+  let raw;
+  try {
+    raw = await readFile(filmAbs, "utf8");
+  } catch (e) {
+    throw new MediaKitError(`cannot read film ${film}: ${e.message}`, "INVALID_INPUT");
+  }
+  let doc;
+  try {
+    doc = JSON.parse(raw);
+  } catch (e) {
+    throw new MediaKitError(`preview_shot film is not valid JSON: ${e.message}`, "INVALID_ARG");
+  }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc) || !Array.isArray(doc.shots)) {
+    throw new MediaKitError("preview_shot film must be a film.json document with a shots array", "INVALID_ARG");
+  }
+  const plan = await validateAssembleManifest(doc, filmAbs);
+  const selected = resolvePreviewShot(plan.shots, shot);
+  const rawShotIndex = plan.shots.indexOf(selected);
+  const variantList = validatePreviewShotVariants(variants, selected.kind);
+  // Fail fast on an unknown template id or a bad param before any
+  // render starts — pure registry validation, no pixels involved.
+  // A params-only variant on a custom scene has no registry to check
+  // against (the scene reads M.params freely), so it is checked only
+  // by the clone validation at render time.
+  let baseTemplate = null;
+  if (selected.template) baseTemplate = await resolveSceneTemplate(selected.template);
+  for (const v of variantList) {
+    if (v.template) {
+      const t = await resolveSceneTemplate(v.template);
+      resolveSceneTemplateParams(t, v.params ?? {}, `preview_shot variant template "${v.template}"`);
+    } else if (v.params && baseTemplate) {
+      resolveSceneTemplateParams(baseTemplate, { ...(selected.params ?? {}), ...v.params }, `preview_shot variant params for template "${baseTemplate.id}"`);
+    }
+  }
+  const requestedWindow = windowSeconds === null || windowSeconds === undefined
+    ? selected.duration
+    : parseTime(windowSeconds, "window_seconds");
+  if (!Number.isFinite(requestedWindow) || requestedWindow < 0.5) {
+    throw new MediaKitError(`preview_shot window_seconds must be at least 0.5s, got ${requestedWindow}`, "INVALID_ARG");
+  }
+  if (requestedWindow > PREVIEW_SHOT_MAX_WINDOW_SECONDS) {
+    throw new MediaKitError(`preview_shot window_seconds is at most ${PREVIEW_SHOT_MAX_WINDOW_SECONDS}s (cueframe's preview_clip cap), got ${requestedWindow}`, "INVALID_ARG");
+  }
+  const window = Math.min(requestedWindow, selected.duration);
+  const windowFrames = Math.round(window * plan.fps);
+  const outW = width === null || width === undefined ? PREVIEW_SHOT_DEFAULT_WIDTH : num(width, "width", { min: 80, max: 3840, integer: true });
+  const outH = assembleEvenDown(Math.max(2, Math.round((outW * plan.height) / plan.width)));
+  const outDir = outputDir === null || outputDir === undefined
+    ? path.join(path.dirname(filmAbs), `${path.basename(filmAbs, path.extname(filmAbs))}.preview-shots`)
+    : outputDir;
+  const candidates = [
+    { label: "as-is", variant_index: 0, template: selected.template ?? null, params: selected.params ?? null, variant: null },
+    ...variantList.map((v, i) => ({
+      label: `variant-${i + 1}`,
+      variant_index: i + 1,
+      template: v.template ?? selected.template ?? null,
+      params: v.params ?? selected.params ?? null,
+      variant: v,
+    })),
+  ];
+  const base = {
+    operation: "preview_shot",
+    film: filmAbs,
+    shot: {
+      id: selected.id, kind: selected.kind,
+      ...(selected.template ? { template: selected.template } : {}),
+      duration_seconds: selected.duration, frames: selected.frames,
+    },
+    requested_window_seconds: requestedWindow,
+    window_seconds: window,
+    window_frames: windowFrames,
+    window_clamped: requestedWindow > selected.duration,
+    preview: { width: outW, height: outH, fps: plan.fps, crf: 28, preset: "ultrafast" },
+    output_dir: path.resolve(outDir),
+    stop_rule: { patience: PREVIEW_SHOT_STOP_PATIENCE, epsilon: PREVIEW_SHOT_MOTION_EPSILON, reason: PREVIEW_SHOT_STOP_REASON },
+    dry_run: dryRun === true,
+  };
+  if (dryRun === true) {
+    return {
+      ...base,
+      candidates: candidates.map((c) => ({
+        label: c.label, variant_index: c.variant_index, template: c.template, params: c.params,
+        preview: path.join(path.resolve(outDir), `${selected.id}-v${c.variant_index}.mp4`),
+        motion: null, score: null, motion_expected: null, motion_mismatch: null,
+      })),
+      tried: 0,
+      untried: candidates.map((c) => c.label),
+      winner: null,
+      stopped_early: false,
+      stop_reason: null,
+    };
+  }
+  const dir = await prepareOutputDir(outDir);
+  const tmpDir = path.join(dir, `.mediakit-preview-shot-tmp-${process.pid}`);
+  await mkdir(tmpDir, { recursive: true });
+  const opts = { width: outW, height: outH, fps: plan.fps, crf: 28, preset: "ultrafast", tmpDir };
+  // The still detector's floor is 2s by default — on a window
+  // shorter than that a static shot would still read "moving", so
+  // the floor scales down with the window (never below 0.5s). The
+  // score (motion_energy) does not depend on this floor.
+  const minStill = window >= 4 ? 2 : Math.max(0.5, window / 2);
+  const tried = [];
+  const scores = [];
+  let stoppedEarly = false;
+  let stopReason = null;
+  let untried = [];
+  // One placeholder voice for the whole call: the clone's master
+  // clock must cover the window exactly, frame for frame, so the
+  // tone is measured back and the call fails honestly if the tone
+  // does not land on the window's frame count.
+  const tonePath = path.join(tmpDir, "preview-shot-voice.wav");
+  try {
+    await run(FFMPEG, ["-y", "-f", "lavfi", "-i", `sine=frequency=440:duration=${window}`,
+      "-af", "volume=0.5", "-c:a", "pcm_s16le", "-ar", "48000", tonePath]);
+    const toneMeta = await probe(tonePath);
+    if (!toneMeta.audio || Math.round((toneMeta.duration_seconds ?? 0) * plan.fps) !== windowFrames) {
+      throw new MediaKitError(`preview_shot placeholder voice measured ${toneMeta.duration_seconds}s (${Math.round((toneMeta.duration_seconds ?? 0) * plan.fps)} frames), expected ${window}s (${windowFrames} frames) — cannot build the 1-shot clone`, "MEASURE_FAILED");
+    }
+    for (const [i, c] of candidates.entries()) {
+      const candidateDoc = buildPreviewShotDoc(doc, rawShotIndex, window, c.variant, tonePath);
+      const candidatePlan = await validateAssembleManifest(candidateDoc, filmAbs);
+      const built = planAssembleVideo(candidatePlan.shots, candidatePlan.fps).shots[0];
+      const previewPath = path.join(dir, `${selected.id}-v${c.variant_index}.mp4`);
+      await buildAssembleShot(candidatePlan, built, opts, previewPath);
+      const motion = await measureMotion({ input: previewPath, minStillSeconds: minStill });
+      const expectation = checkMotionExpectation(built.template ?? c.template, motion.verdict);
+      const entry = {
+        label: c.label,
+        variant_index: c.variant_index,
+        template: built.template ?? null,
+        params: built.params ?? null,
+        preview: previewPath,
+        duration_seconds: built.buildSeconds,
+        frames: built.buildFrames,
+        motion: {
+          motion_energy: motion.motion_energy,
+          moving_fraction: motion.moving_fraction,
+          verdict: motion.verdict,
+          still_intervals: motion.still_intervals,
+          peak_window: motion.peak_window,
+          min_still_seconds: minStill,
+        },
+        score: motion.motion_energy,
+        motion_expected: expectation.expected,
+        motion_mismatch: expectation.mismatch,
+      };
+      tried.push(entry);
+      scores.push(entry.score);
+      const st = stopAfterNoImprovement(scores, { patience: PREVIEW_SHOT_STOP_PATIENCE, epsilon: PREVIEW_SHOT_MOTION_EPSILON });
+      if (st.stop) {
+        stoppedEarly = true;
+        stopReason = PREVIEW_SHOT_STOP_REASON;
+        untried = candidates.slice(i + 1).map((u) => u.label);
+        break;
+      }
+    }
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+  if (!tried.length) {
+    throw new MediaKitError("preview_shot rendered no candidate", "ERROR");
+  }
+  let winner = tried[0];
+  for (const t of tried) {
+    if (t.score > winner.score + PREVIEW_SHOT_MOTION_EPSILON) winner = t;
+  }
+  return {
+    ...base,
+    candidates: tried,
+    tried: tried.length,
+    untried,
+    winner: { label: winner.label, variant_index: winner.variant_index, template: winner.template, score: winner.score, preview: winner.preview },
+    stopped_early: stoppedEarly,
+    stop_reason: stopReason,
+  };
 }
 
 function assembleEvenDown(n) { return n % 2 ? n - 1 : n; }

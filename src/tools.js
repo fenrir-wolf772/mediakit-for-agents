@@ -2841,7 +2841,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 107 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 108 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -3022,6 +3022,59 @@ export const TOOL_DEFS = [
     })),
   },
 
+  // preview_shot (cueframe-ai/cueframe-mcp's preview_clip +
+  // score_composition idea, lát cắt 3 — brief was lát cắt 1, compose
+  // lát cắt 2): render ONE shot at preview quality and MEASURE the
+  // motion on the rendered pixels, instead of trusting the template
+  // name. The score is the measured motion_energy (mean
+  // changed-fraction between neighbouring frames, the motion tool's
+  // own measure). Candidates are the shot as-is plus up to 8
+  // template/param fixes, tried in caller order; the loop stops after
+  // 2 consecutive candidates fail to beat the best score by more
+  // than 0.005 — that epsilon is calibrated, not guessed: the same
+  // bounce geometry in 4 colors measures 0.01341-0.01732 (spread
+  // 0.00391, luma contrast moves the binarized diff), while the
+  // smallest real template step measured is +0.006 (slide-in ->
+  // spring-in at 2s), so a color-only re-render counts as no
+  // improvement and a real template change counts as one. The winner
+  // is the best measured candidate; the base shot stays the winner
+  // when no fix helps. A motion-category template that renders fully
+  // static is flagged motion_mismatch (its measured verdict is
+  // outside the verdicts that template promises — calibrated per
+  // template on 2s and 4s renders). The preview window is at most
+  // 60s (cueframe's preview_clip cap); the still detector's floor
+  // scales down with windows shorter than 4s so a static short shot
+  // still reads static. Variants only apply to canvas_scene shots.
+  // The 1-shot clone gets a fresh 440 Hz tone voice of exactly the
+  // window length, because the voice is the master clock and the
+  // shots must cover it exactly.
+  {
+    name: "preview_shot",
+    tier: "WRITE",
+    description: "Per-shot motion preview + the 2-round stop rule (cueframe's preview_clip + score_composition idea): render ONE shot of a film at preview quality (default 540px wide, crf 28, preset ultrafast — assemble's preview recipe) and measure the motion on the rendered pixels with the motion tool's own measure, instead of trusting the template name. The score is the measured motion_energy. The shot as-is is candidate 0; up to 8 variants ({template?, params?}, canvas_scene shots only) are tried in caller order as fixes, and the loop stops after 2 consecutive candidates fail to beat the best score by more than 0.005 (calibrated epsilon: same-geometry color-only re-renders move the score by at most 0.00391, the smallest real template step measured is +0.006). The winner is the best measured candidate; the base shot stays the winner when no fix helps. A motion-category template that renders fully static is flagged motion_mismatch. The preview window is at most 60s and defaults to the shot's duration. Set dry_run=true to list the planned candidates without rendering anything.",
+    schema: {
+    film: pathSchema.describe("Path to the assemble film.json manifest"),
+    shot: z.union([z.string().min(1), z.number().int().min(0)]).describe("Shot id (string) or 0-based index (number) — a string matching an id wins, otherwise an integer string is tried as an index"),
+    window_seconds: z.number().positive().optional().describe("Preview window in seconds (default: the shot's duration; min 0.5, max 60)"),
+    variants: z.array(z.object({
+      template: z.string().min(1).optional().describe("Replacement scene template id (e.g. bounce, rings) — replaces the shot's scene"),
+      params: z.object({}).passthrough().optional().describe("Template params to set (with template) or merge (without template)"),
+    }).passthrough()).max(8).optional().describe("Candidate fixes to try in order (canvas_scene shots only, max 8)"),
+    width: z.number().int().min(80).max(3840).optional().describe("Preview width in px (default 540; height follows the film aspect)"),
+    output_dir: pathSchema.optional().describe("Directory for the preview MP4s (default: <film-stem>.preview-shots next to the film)"),
+    dry_run: z.boolean().default(false).describe("List the planned candidates without rendering anything (default false)"),
+  },
+    handler: async (a) => safe(() => core.previewShot({
+      film: a.film,
+      shot: a.shot,
+      windowSeconds: a.window_seconds ?? null,
+      variants: a.variants ?? null,
+      width: a.width ?? null,
+      outputDir: a.output_dir ?? null,
+      dryRun: a.dry_run === true,
+    })),
+  },
+
   {
     name: "project_summary",
     tier: "READ",
@@ -3127,7 +3180,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 107 tools and tools/list dumps the full JSON schema
+// The catalog is 108 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -3178,7 +3231,7 @@ export const TOOL_FAMILY_OF = {
   // image (9)
   thumbnail: "image", frames: "image", extract_frames: "image", preview_compare: "image", image_to_video: "image",
   slideshow: "image", export_gif: "image", svg_animate: "image", demo_frames: "image",
-  // assemble (20)
+  // assemble (21)
   assemble: "assemble", manifest: "assemble", patch_manifest: "assemble",
   init_project: "assemble", export_timeline: "assemble", job: "assemble",
   release_checkpoint: "assemble", package: "assemble", publish_kit: "assemble",
@@ -3187,6 +3240,7 @@ export const TOOL_FAMILY_OF = {
   validate_shot_spec: "assemble",
   brief: "assemble",
   compose: "assemble",
+  preview_shot: "assemble",
   project_summary: "assemble",
   lease: "assemble", propose_edit: "assemble", edit_session: "assemble",
   // meta (2)

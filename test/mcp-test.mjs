@@ -16,7 +16,7 @@ import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -215,19 +215,19 @@ await client.connect(transport);
 const tools = await client.listTools();
 const names = tools.tools.map((t) => t.name);
 console.log("tools/list:", names.join(", "));
-const expected = ["probe", "trim", "crop", "resize", "extract_audio", "extract_frame", "thumbnail", "loudness", "concat", "burn_captions", "convert", "normalize", "reframe", "check", "silence", "doctor", "cropdetect", "package", "mix", "frames", "overlay", "scenes", "keyframes", "fit", "pip", "magnify", "broll", "titlecard", "intro", "social", "convert_captions", "generate_srt", "find", "svg_animate", "compress", "receipt", "mux", "export_gif", "transcribe", "grade", "reverse", "rotate", "make_loopable", "freeze", "fastforward", "boomerang", "batch", "interpolate", "denoise", "stabilize", "sharpness", "segment", "publish_kit", "qa_report", "manifest", "determinism", "chroma_key", "zoom_pan", "image_to_video", "cut_words", "assemble", "slideshow", "remove_retakes", "job", "download", "audit", "motion", "verify", "verify_cuts", "review", "diagnose", "chapters", "hook", "apply_hook", "bpm", "beat_grid", "tempo_drift", "transitions", "init_project", "patch_manifest", "export_timeline", "extract_frames", "audio_levels", "search_words", "smart_cut", "clean_voice", "measure_pace", "highlights", "align_voice", "safety", "estimate_conversion", "release_checkpoint", "list_operations", "describe_operation", "list_templates", "validate_template_package", "chunk_captions", "validate_shot_spec", "lease", "project_summary", "preview_compare", "propose_edit", "edit_session", "demo_frames", "clean_temp", "brief", "compose"];
+const expected = ["probe", "trim", "crop", "resize", "extract_audio", "extract_frame", "thumbnail", "loudness", "concat", "burn_captions", "convert", "normalize", "reframe", "check", "silence", "doctor", "cropdetect", "package", "mix", "frames", "overlay", "scenes", "keyframes", "fit", "pip", "magnify", "broll", "titlecard", "intro", "social", "convert_captions", "generate_srt", "find", "svg_animate", "compress", "receipt", "mux", "export_gif", "transcribe", "grade", "reverse", "rotate", "make_loopable", "freeze", "fastforward", "boomerang", "batch", "interpolate", "denoise", "stabilize", "sharpness", "segment", "publish_kit", "qa_report", "manifest", "determinism", "chroma_key", "zoom_pan", "image_to_video", "cut_words", "assemble", "slideshow", "remove_retakes", "job", "download", "audit", "motion", "verify", "verify_cuts", "review", "diagnose", "chapters", "hook", "apply_hook", "bpm", "beat_grid", "tempo_drift", "transitions", "init_project", "patch_manifest", "export_timeline", "extract_frames", "audio_levels", "search_words", "smart_cut", "clean_voice", "measure_pace", "highlights", "align_voice", "safety", "estimate_conversion", "release_checkpoint", "list_operations", "describe_operation", "list_templates", "validate_template_package", "chunk_captions", "validate_shot_spec", "lease", "project_summary", "preview_compare", "propose_edit", "edit_session", "demo_frames", "clean_temp", "brief", "compose", "preview_shot"];
 const missing = expected.filter((n) => !names.includes(n));
-console.log(missing.length ? `MISSING: ${missing.join(", ")}` : "all 107 tools present");
-checkOk(missing.length === 0, "tools/list has all 107 tools", `missing: ${missing.join(", ")}`);
+console.log(missing.length ? `MISSING: ${missing.join(", ")}` : "all 108 tools present");
+checkOk(missing.length === 0, "tools/list has all 108 tools", `missing: ${missing.join(", ")}`);
 
 // Progressive discovery (lượt 147, idea: KyaniteLabs/kinocut):
 // the compact catalog first, full schema only on demand.
 const discAll = listOperations({});
 console.log("list_operations:", discAll.tools.length, "tools | families", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
-checkOk(discAll.total_tools === 107 && discAll.tools.length === 107 && discAll.profile === "full" && discAll.visible_tools === 107, "list_operations (pure) lists all 107 tools in full profile", JSON.stringify({ total: discAll.total_tools, visible: discAll.visible_tools, profile: discAll.profile }));
-checkOk(discAll.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:30 edit:39 text:7 image:9 assemble:20 meta:2", "list_operations families split 30/39/7/9/20/2", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
+checkOk(discAll.total_tools === 108 && discAll.tools.length === 108 && discAll.profile === "full" && discAll.visible_tools === 108, "list_operations (pure) lists all 108 tools in full profile", JSON.stringify({ total: discAll.total_tools, visible: discAll.visible_tools, profile: discAll.profile }));
+checkOk(discAll.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:30 edit:39 text:7 image:9 assemble:21 meta:2", "list_operations families split 30/39/7/9/21/2", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
 checkOk(discAll.tools.every((t) => typeof t.name === "string" && ["inspect", "edit", "text", "image", "assemble", "meta"].includes(t.family) && ["READ", "PLAN", "WRITE", "DESTRUCTIVE"].includes(t.tier) && typeof t.summary === "string" && t.summary.length > 10 && t.summary.length <= 161 && (t.summary.endsWith(".") || t.summary.endsWith("…"))), "every list_operations entry has a known family, a tier and a one-sentence summary (<=160 chars, ends . or …)", discAll.tools.filter((t) => !(t.summary.endsWith(".") || t.summary.endsWith("…"))).map((t) => t.name).join(","));
-checkOk(Object.keys(TOOL_FAMILY_OF).length === 107 && TOOL_DEFS.every((t) => TOOL_FAMILY_OF[t.name] !== undefined) && new Set(Object.values(TOOL_FAMILY_OF)).size === 6, "TOOL_FAMILY_OF covers every TOOL_DEFS entry exactly once, in 6 families", `map=${Object.keys(TOOL_FAMILY_OF).length} defs=${TOOL_DEFS.length}`);
+checkOk(Object.keys(TOOL_FAMILY_OF).length === 108 && TOOL_DEFS.every((t) => TOOL_FAMILY_OF[t.name] !== undefined) && new Set(Object.values(TOOL_FAMILY_OF)).size === 6, "TOOL_FAMILY_OF covers every TOOL_DEFS entry exactly once, in 6 families", `map=${Object.keys(TOOL_FAMILY_OF).length} defs=${TOOL_DEFS.length}`);
 const discEdit = listOperations({ family: "edit" });
 checkOk(discEdit.tools.length === 39 && discEdit.tools.every((t) => t.family === "edit"), "list_operations family=edit narrows to the 39 edit tools", `got ${discEdit.tools.length}`);
 let discBadFamily = null;
@@ -260,12 +260,12 @@ for (const [badArgs, why] of [[{ category: "nope" }, "unknown category"], [{ tim
   try { await listSceneTemplates(badArgs); } catch (e) { threw = e; }
   checkOk(threw?.code === "INVALID_ARG" && typeof threw?.message === "string" && threw.message.length > 0, `listSceneTemplates rejects ${why} with INVALID_ARG`, threw?.message ?? "no throw");
 }
-checkOk(toolProfile() === "full" && visibleTools().length === 107 && HOT_TOOLS.length === 18 && HOT_TOOLS.every((n) => TOOL_DEFS.some((t) => t.name === n)), "default profile is full (107 visible) and the 18 hot tools all exist", `profile=${toolProfile()} hot=${HOT_TOOLS.length}`);
+checkOk(toolProfile() === "full" && visibleTools().length === 108 && HOT_TOOLS.length === 18 && HOT_TOOLS.every((n) => TOOL_DEFS.some((t) => t.name === n)), "default profile is full (108 visible) and the 18 hot tools all exist", `profile=${toolProfile()} hot=${HOT_TOOLS.length}`);
 process.env.MEDIAKIT_TOOL_PROFILE = "hot";
 checkOk(toolProfile() === "hot" && visibleTools().length === 20 && visibleTools().some((t) => t.name === "list_operations") && visibleTools().some((t) => t.name === "describe_operation") && !visibleTools().some((t) => t.name === "chroma_key"), "hot profile narrows tools/list to 20 (18 hot + 2 discovery), chroma_key hidden", `visible=${visibleTools().length}`);
-checkOk(listOperations({}).tools.length === 107 && listOperations({}).visible_tools === 20, "list_operations still reports the FULL 107-tool catalog in hot profile (visible_tools 20)", JSON.stringify({ tools: listOperations({}).tools.length, visible: listOperations({}).visible_tools }));
+checkOk(listOperations({}).tools.length === 108 && listOperations({}).visible_tools === 20, "list_operations still reports the FULL 108-tool catalog in hot profile (visible_tools 20)", JSON.stringify({ tools: listOperations({}).tools.length, visible: listOperations({}).visible_tools }));
 process.env.MEDIAKIT_TOOL_PROFILE = "bogus";
-checkOk(toolProfile() === "full" && visibleTools().length === 107, "an unknown MEDIAKIT_TOOL_PROFILE value falls back to full (107 visible)", `profile=${toolProfile()}`);
+checkOk(toolProfile() === "full" && visibleTools().length === 108, "an unknown MEDIAKIT_TOOL_PROFILE value falls back to full (108 visible)", `profile=${toolProfile()}`);
 delete process.env.MEDIAKIT_TOOL_PROFILE;
 // Machine-readable contract (lượt 149): SPEC.json is generated from
 // the same TOOL_DEFS registry — the committed file must equal a
@@ -278,10 +278,10 @@ const specFresh = await buildSpec();
 checkOk(specOnDisk.spec_version === SPEC_VERSION && specFresh.spec_version === SPEC_VERSION, "SPEC.json carries spec_version 1", `on-disk=${specOnDisk.spec_version} fresh=${specFresh.spec_version}`);
 const pkgJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 checkOk(specOnDisk.mediakit_version === pkgJson.version && specFresh.mediakit_version === pkgJson.version, "SPEC.json mediakit_version matches package.json", `spec=${specOnDisk.mediakit_version} pkg=${pkgJson.version}`);
-checkOk(specOnDisk.tool_count === 107 && specFresh.tool_count === 107 && specOnDisk.tools.length === 107, "SPEC.json lists all 107 tools", `on-disk=${specOnDisk.tool_count} fresh=${specFresh.tool_count}`);
+checkOk(specOnDisk.tool_count === 108 && specFresh.tool_count === 108 && specOnDisk.tools.length === 108, "SPEC.json lists all 108 tools", `on-disk=${specOnDisk.tool_count} fresh=${specFresh.tool_count}`);
 checkOk(specText(specOnDisk) === specText(specFresh), "committed SPEC.json equals a fresh build byte for byte (regenerate with `npm run spec` when it drifts)", `hash on-disk=${specOnDisk.spec_hash?.slice(0, 12)} fresh=${specFresh.spec_hash.slice(0, 12)}`);
 checkOk(specOnDisk.spec_hash === specHash(specOnDisk.tools) && specFresh.spec_hash === specHash(specFresh.tools), "SPEC spec_hash is the sha256 of its own tools array", `hash=${specOnDisk.spec_hash.slice(0, 12)}…`);
-checkOk(specOnDisk.transports.join(",") === "stdio,http" && specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:30 edit:39 text:7 image:9 assemble:20 meta:2" && specOnDisk.families.reduce((n, f) => n + f.count, 0) === 107, "SPEC families split 30/39/7/9/20/2, sum to 107, transports stdio+http", specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" "));
+checkOk(specOnDisk.transports.join(",") === "stdio,http" && specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:30 edit:39 text:7 image:9 assemble:21 meta:2" && specOnDisk.families.reduce((n, f) => n + f.count, 0) === 108, "SPEC families split 30/39/7/9/21/2, sum to 108, transports stdio+http", specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" "));
 checkOk(specOnDisk.tools.every((t) => typeof t.name === "string" && ["inspect", "edit", "text", "image", "assemble", "meta"].includes(t.family) && ["READ", "PLAN", "WRITE", "DESTRUCTIVE"].includes(t.tier) && typeof t.summary === "string" && t.summary.length > 10 && t.summary.length <= 161 && typeof t.description === "string" && t.description.length > t.summary.length && t.inputSchema?.type === "object" && typeof t.inputSchema.properties === "object" && (t.inputSchema.required === undefined || Array.isArray(t.inputSchema.required))), "every SPEC tool entry has a known family/tier, a one-sentence summary, a longer description and an object JSON Schema with properties (required present only when the tool has required params — an all-optional schema has none)", specOnDisk.tools.filter((t) => !(t.inputSchema?.type === "object")).map((t) => t.name).join(","));
 checkOk(JSON.stringify(specOnDisk.tools.map((t) => t.name)) === JSON.stringify(TOOL_DEFS.map((t) => t.name)), "SPEC tool order follows the TOOL_DEFS registry order", `first=${specOnDisk.tools[0].name} last=${specOnDisk.tools.at(-1).name}`);
 checkOk(specOnDisk.tools.find((t) => t.name === "probe")?.inputSchema.properties.input?.type === "string" && specOnDisk.tools.find((t) => t.name === "trim")?.inputSchema.properties.stream_copy?.type === "boolean" && specOnDisk.tools.find((t) => t.name === "patch_manifest")?.tier === "DESTRUCTIVE", "SPEC schemas carry real parameter types (probe.input string, trim.stream_copy boolean) and patch_manifest stays DESTRUCTIVE", "");
@@ -4065,7 +4065,7 @@ checkOk(dedupCliJson.frame_count === 1 && dedupCliJson.dedup?.dropped === 19, "C
 // list_operations / describe_operation over MCP (lượt 147).
 const listOpsRes = await client.callTool({ name: "list_operations", arguments: {} });
 const listOpsJson = JSON.parse(listOpsRes.content[0].text);
-checkOk(listOpsJson.total_tools === 107 && listOpsJson.tools?.length === 107 && listOpsJson.families?.find((f) => f.name === "edit")?.count === 39 && listOpsJson.tools?.every((t) => typeof t.summary === "string"), "MCP list_operations lists 107 tools with families (edit 39) and summaries", `total=${listOpsJson.total_tools}`);
+checkOk(listOpsJson.total_tools === 108 && listOpsJson.tools?.length === 108 && listOpsJson.families?.find((f) => f.name === "edit")?.count === 39 && listOpsJson.tools?.every((t) => typeof t.summary === "string"), "MCP list_operations lists 108 tools with families (edit 39) and summaries", `total=${listOpsJson.total_tools}`);
 const listOpsEditRes = await client.callTool({ name: "list_operations", arguments: { family: "image" } });
 const listOpsEditJson = JSON.parse(listOpsEditRes.content[0].text);
 checkOk(listOpsEditJson.tools?.length === 9 && listOpsEditJson.tools?.every((t) => t.family === "image"), "MCP list_operations family=image returns the 9 image tools", `got ${listOpsEditJson.tools?.length}`);
@@ -4461,6 +4461,95 @@ checkOk(composeCliJson.winner === "good" && composeCliJson.winner_verdict === "p
 const composeCliGate = await execFileAsync("node", [path.join(root, "bin/mediakit.js"), "compose", composeBriefPath, "--action", "check-checkpoint", "--checkpoint", path.join(composeRoot, "checkpoint-cli.json"), "--film", path.join(composeRoot, "winner-cli.json")]);
 const composeCliGateJson = JSON.parse(composeCliGate.stdout);
 checkOk(composeCliGateJson.gate === "pass" && composeCliGateJson.film_matches_winner === true, "CLI compose --action check-checkpoint accepts the kebab action name and passes the winner", JSON.stringify({ gate: composeCliGateJson.gate }));
+
+// preview_shot (lượt 206, idea: cueframe-ai/cueframe-mcp's
+// preview_clip + score_composition): render ONE shot at preview
+// quality and MEASURE its motion, then try template/param fixes in
+// order and stop after 2 rounds with no improvement over the best
+// score by more than the calibrated epsilon 0.005. Fixtures live
+// under outputs/preview-shot (gitignored).
+// Pure: the 2-round stop rule.
+const psStopImproving = stopAfterNoImprovement([1, 2, 3]);
+checkOk(psStopImproving.stop === false && psStopImproving.best_score === 3 && psStopImproving.best_index === 2 && psStopImproving.stalls === 0, "stopAfterNoImprovement on improving scores never stops (best 3 at index 2, 0 stalls)", JSON.stringify(psStopImproving));
+const psStopFlat = stopAfterNoImprovement([1, 1, 1]);
+checkOk(psStopFlat.stop === true && psStopFlat.stopped_after_index === 2 && psStopFlat.best_score === 1 && psStopFlat.stalls === 2, "stopAfterNoImprovement on flat scores stops after 2 stalls (index 2)", JSON.stringify(psStopFlat));
+const psStopReset = stopAfterNoImprovement([1, 0.5, 2, 2, 2]);
+checkOk(psStopReset.stop === true && psStopReset.stopped_after_index === 4 && psStopReset.best_score === 2 && psStopReset.best_index === 2, "stopAfterNoImprovement resets the stall count on an improvement, then stops after 2 more stalls (index 4)", JSON.stringify(psStopReset));
+const psStopEpsStall = stopAfterNoImprovement([0.01, 0.014], { epsilon: 0.005 });
+checkOk(psStopEpsStall.stop === false && psStopEpsStall.stalls === 1 && psStopEpsStall.best_score === 0.01, "stopAfterNoImprovement treats +0.004 as a stall (inside the 0.005 epsilon)", JSON.stringify(psStopEpsStall));
+const psStopEpsWin = stopAfterNoImprovement([0.01, 0.016], { epsilon: 0.005 });
+checkOk(psStopEpsWin.stop === false && psStopEpsWin.stalls === 0 && psStopEpsWin.best_score === 0.016, "stopAfterNoImprovement treats +0.006 as an improvement (outside the 0.005 epsilon)", JSON.stringify(psStopEpsWin));
+const psStopP3 = stopAfterNoImprovement([1, 1, 1, 1], { patience: 3 });
+checkOk(psStopP3.stop === true && psStopP3.stopped_after_index === 3 && psStopP3.stalls === 3, "stopAfterNoImprovement with patience 3 stops after 3 stalls (index 3)", JSON.stringify(psStopP3));
+const psStopEmpty = stopAfterNoImprovement([]);
+checkOk(psStopEmpty.stop === false && psStopEmpty.best_score === null && psStopEmpty.best_index === -1, "stopAfterNoImprovement on no scores reports no stop and no best", JSON.stringify(psStopEmpty));
+let psStopBad = null; try { stopAfterNoImprovement([1, NaN]); } catch (e) { psStopBad = e; }
+checkOk(psStopBad?.code === "INVALID_ARG" && /finite scores/.test(psStopBad.message), "stopAfterNoImprovement refuses a non-finite score", psStopBad?.message ?? "no error");
+// Pure: shot resolution + motion expectation.
+const psFakeShots = [{ id: "s1" }, { id: "s2" }, { id: "0" }];
+checkOk(resolvePreviewShot(psFakeShots, "s2").id === "s2" && resolvePreviewShot(psFakeShots, 0).id === "s1" && resolvePreviewShot(psFakeShots, "1").id === "s2" && resolvePreviewShot(psFakeShots, "0").id === "0", "resolvePreviewShot: id wins, index works, integer string works, literal id \"0\" beats index 0", JSON.stringify([resolvePreviewShot(psFakeShots, "s2").id, resolvePreviewShot(psFakeShots, 0).id]));
+let psShotBad = null; try { resolvePreviewShot(psFakeShots, "nope"); } catch (e) { psShotBad = e; }
+checkOk(psShotBad?.code === "INVALID_ARG" && /no shot "nope"/.test(psShotBad.message) && /s1, s2, 0/.test(psShotBad.message), "resolvePreviewShot names the missing id and lists the film's ids", psShotBad?.message ?? "no error");
+let psShotRange = null; try { resolvePreviewShot(psFakeShots, 5); } catch (e) { psShotRange = e; }
+checkOk(psShotRange?.code === "INVALID_ARG" && /out of range/.test(psShotRange.message), "resolvePreviewShot refuses an out-of-range index", psShotRange?.message ?? "no error");
+checkOk(checkMotionExpectation("bounce", "moving").matched === true && checkMotionExpectation("bounce", "static").mismatch === true && checkMotionExpectation("title-card", "static").matched === true && checkMotionExpectation("title-card", "moving").mismatch === true, "checkMotionExpectation: bounce must move, title-card must not read moving", JSON.stringify(checkMotionExpectation("bounce", "static")));
+checkOk(checkMotionExpectation(null, "moving").expected === null && checkMotionExpectation("nope", "moving").expected === null, "checkMotionExpectation returns nulls for a shot with no template and for an unknown template", JSON.stringify(checkMotionExpectation(null, "moving")));
+// MCP: hermetic 2-shot template film (voice canvas-voice.mp3 3s +
+// lead/tail 0.5 = 4s = 2 shots x 2s).
+const psRoot = path.join(root, "outputs/preview-shot");
+await rm(psRoot, { recursive: true, force: true });
+await mkdir(psRoot, { recursive: true });
+const psFilm = { version: 1, title: "Preview shot demo", width: 1080, height: 1920, fps: 30, style: "clean-bold", preset: "vertical",
+  voice: { path: path.join(root, "test/canvas-voice.mp3"), lead: 0.5, tail: 0.5 },
+  shots: [
+    { id: "s1", kind: "canvas_scene", template: "title-card", duration: 2, params: { text: "PREVIEW" } },
+    { id: "s2", kind: "canvas_scene", template: "bounce", duration: 2 },
+  ] };
+const psFilmPath = path.join(psRoot, "film.json");
+await writeFile(psFilmPath, JSON.stringify(psFilm, null, 2));
+const psBase = await client.callTool({ name: "preview_shot", arguments: { film: psFilmPath, shot: "s1", output_dir: path.join(psRoot, "base") } });
+const psBaseJson = JSON.parse(psBase.content[0].text);
+const psBasePrev = psBaseJson.candidates?.[0]?.preview;
+const psBaseProbe = psBasePrev ? await probe(psBasePrev) : null;
+const psBaseFrames = psBasePrev ? await countFrames(psBasePrev) : null;
+checkOk(psBase.isError !== true && psBaseJson.tried === 1 && psBaseJson.candidates.length === 1 && psBaseJson.winner?.label === "as-is" && psBaseJson.stopped_early === false && psBaseJson.candidates[0].motion.motion_energy > 0.0005 && psBaseJson.candidates[0].motion.motion_energy < 0.01 && ["static", "mostly-static"].includes(psBaseJson.candidates[0].motion.verdict) && psBaseJson.candidates[0].motion_mismatch === false && psBaseProbe?.video?.width === 540 && psBaseProbe?.video?.height === 960 && psBaseFrames === 60, "MCP preview_shot base only: title-card 2s renders 540x960/60 frames, motion_energy in (0.0005, 0.01), verdict static/mostly-static, no mismatch, winner as-is", JSON.stringify({ energy: psBaseJson.candidates?.[0]?.motion?.motion_energy, verdict: psBaseJson.candidates?.[0]?.motion?.verdict, frames: psBaseFrames }));
+// Improvement: bounce beats the title-card base by more than epsilon.
+const psImprove = await client.callTool({ name: "preview_shot", arguments: { film: psFilmPath, shot: "s1", variants: [{ template: "bounce" }], output_dir: path.join(psRoot, "improve") } });
+const psImproveJson = JSON.parse(psImprove.content[0].text);
+checkOk(psImprove.isError !== true && psImproveJson.tried === 2 && psImproveJson.winner?.label === "variant-1" && psImproveJson.winner?.template === "bounce" && (psImproveJson.winner.score - psImproveJson.candidates[0].score) > 0.005 && psImproveJson.stopped_early === false, "MCP preview_shot with a bounce variant: winner variant-1, beats the base by more than the 0.005 epsilon, no early stop", JSON.stringify({ base: psImproveJson.candidates?.[0]?.score, winner: psImproveJson.winner?.score }));
+// Early stop: four no-op variants (same template + params as the base)
+// stall twice in a row, so the loop stops and lists the untried two.
+const psNoop = { template: "title-card", params: { text: "PREVIEW" } };
+const psStall = await client.callTool({ name: "preview_shot", arguments: { film: psFilmPath, shot: "s1", variants: [psNoop, psNoop, psNoop, psNoop], output_dir: path.join(psRoot, "stall") } });
+const psStallJson = JSON.parse(psStall.content[0].text);
+checkOk(psStall.isError !== true && psStallJson.tried === 3 && JSON.stringify(psStallJson.untried) === JSON.stringify(["variant-3", "variant-4"]) && psStallJson.stopped_early === true && psStallJson.stop_reason === "no_improvement_2_rounds" && psStallJson.winner?.label === "as-is", "MCP preview_shot with 4 no-op variants: tried 3, stopped after 2 stalls, variant-3/4 untried, winner stays as-is", JSON.stringify({ tried: psStallJson.tried, untried: psStallJson.untried }));
+// Dry-run: lists the plan, writes nothing.
+const psDryDir = path.join(psRoot, "dry");
+const psDry = await client.callTool({ name: "preview_shot", arguments: { film: psFilmPath, shot: "s1", variants: [{ template: "bounce" }, { template: "rings" }], output_dir: psDryDir, dry_run: true } });
+const psDryJson = JSON.parse(psDry.content[0].text);
+checkOk(psDry.isError !== true && psDryJson.dry_run === true && psDryJson.tried === 0 && psDryJson.candidates.length === 3 && psDryJson.candidates.every((c) => c.motion === null && c.score === null) && psDryJson.winner === null && !existsSync(psDryDir), "MCP preview_shot dry-run lists 3 candidates with null motion and writes no directory", JSON.stringify({ tried: psDryJson.tried, n: psDryJson.candidates?.length }));
+// Refusals.
+const psErrShot = await callExpectThrow("preview_shot", { film: psFilmPath, shot: "nope", output_dir: path.join(psRoot, "err-shot") });
+// NOTE: the refusal comes back as raw JSON text, so the quotes around
+// the shot id are escaped (\"nope\") — match without literal quotes.
+checkOk(/no shot/.test(psErrShot) && psErrShot.includes("nope"), "preview_shot refuses an unknown shot id", psErrShot.slice(0, 200));
+const psErrKind = await callExpectThrow("preview_shot", { film: path.join(root, "test/assemble-film.json"), shot: "s2", variants: [{ template: "bounce" }], output_dir: path.join(psRoot, "err-kind") });
+checkOk(/only apply to canvas_scene/.test(psErrKind), "preview_shot refuses variants on a video shot", psErrKind.slice(0, 200));
+const psErrTpl = await callExpectThrow("preview_shot", { film: psFilmPath, shot: "s1", variants: [{ template: "nope" }], output_dir: path.join(psRoot, "err-tpl") });
+checkOk(/must be one of/.test(psErrTpl), "preview_shot refuses an unknown template id", psErrTpl.slice(0, 200));
+const psErrWin = await callExpectThrow("preview_shot", { film: psFilmPath, shot: "s1", window_seconds: 61, output_dir: path.join(psRoot, "err-win") });
+checkOk(/at most 60/.test(psErrWin), "preview_shot refuses a window over 60s", psErrWin.slice(0, 200));
+const psErrWinMin = await callExpectThrow("preview_shot", { film: psFilmPath, shot: "s1", window_seconds: 0.2, output_dir: path.join(psRoot, "err-win-min") });
+checkOk(/at least 0.5/.test(psErrWinMin), "preview_shot refuses a window under 0.5s", psErrWinMin.slice(0, 200));
+const psErrMany = await callExpectThrow("preview_shot", { film: psFilmPath, shot: "s1", variants: Array.from({ length: 9 }, () => ({ template: "bounce" })), output_dir: path.join(psRoot, "err-many") });
+// NOTE: the MCP schema declares maxItems 8, so the SDK refuses 9
+// variants before the code runs ("at most 8 element(s)"); the
+// code-level "at most 8 variants" check still guards the CLI path.
+checkOk(/at most 8 element/.test(psErrMany), "preview_shot refuses more than 8 variants", psErrMany.slice(0, 200));
+// CLI: bare template id + JSON variant in one call; rings wins.
+const pshotCli = await execFileAsync("node", [path.join(root, "bin/mediakit.js"), "preview-shot", psFilmPath, "--shot", "s1", "--variant", "bounce", "--variant", '{"template":"rings","params":{"count":6}}', "-o", path.join(psRoot, "cli")]);
+const pshotCliJson = JSON.parse(pshotCli.stdout);
+checkOk(pshotCliJson.winner?.label === "variant-2" && pshotCliJson.winner?.template === "rings" && pshotCliJson.tried === 3 && pshotCliJson.stopped_early === false, "CLI preview-shot with a bare template id + a JSON variant: rings wins over bounce and the base", JSON.stringify({ winner: pshotCliJson.winner?.label, tried: pshotCliJson.tried }));
 
 // project_summary (lượt 173, idea: frankShan001/CutVoke's
 // project_summary): one compact page about a film for planning —
@@ -10661,7 +10750,7 @@ const metaNestedJson = JSON.parse(metaNested.contents[0].text);
 checkOk(metaNestedJson.relative_path === "test/nested/deep-clip.mp4" && near(metaNestedJson.duration_seconds, 10, 0.05), "videos://{+filename}/metadata reaches a nested path (reserved expansion)", JSON.stringify(metaNestedJson).slice(0, 160));
 const infoRes = await client.readResource({ uri: "videos://workspace/info" });
 const infoJson = JSON.parse(infoRes.contents[0].text);
-checkOk(infoJson.root === root && infoJson.tools_total === 107 && infoJson.tools_available >= 48 && typeof infoJson.ffmpeg_version === "string" && infoJson.media_files === listJson.total_files, "videos://workspace/info reports root, 107 tools, ffmpeg version, media count matching the list", JSON.stringify(infoJson).slice(0, 300));
+checkOk(infoJson.root === root && infoJson.tools_total === 108 && infoJson.tools_available >= 48 && typeof infoJson.ffmpeg_version === "string" && infoJson.media_files === listJson.total_files, "videos://workspace/info reports root, 108 tools, ffmpeg version, media count matching the list", JSON.stringify(infoJson).slice(0, 300));
 const escText = await readResourceExpectError(client, "videos://../package.json/metadata");
 checkOk(/escapes the workspace root/.test(escText), "videos://../package.json/metadata is refused as a workspace escape", escText.slice(0, 200));
 const notMediaText = await readResourceExpectError(client, "videos://package.json/metadata");
@@ -14165,7 +14254,7 @@ checkOk(explainSynth("REVISION_MISMATCH", "revision mismatch").kind === "fix-arg
 // the tier table, the MCP annotations, and the measured estimate.
 const safetyRes = await client.callTool({ name: "safety", arguments: {} });
 const safetyJson = JSON.parse(safetyRes.content[0].text);
-checkOk(safetyJson.total_tools === 107 && safetyJson.counts.READ === 31 && safetyJson.counts.PLAN === 5 && safetyJson.counts.WRITE === 69 && safetyJson.counts.DESTRUCTIVE === 2, "safety counts the tiers: 31 READ / 5 PLAN / 69 WRITE / 2 DESTRUCTIVE of 107 tools", JSON.stringify(safetyJson.counts));
+checkOk(safetyJson.total_tools === 108 && safetyJson.counts.READ === 31 && safetyJson.counts.PLAN === 5 && safetyJson.counts.WRITE === 70 && safetyJson.counts.DESTRUCTIVE === 2, "safety counts the tiers: 31 READ / 5 PLAN / 70 WRITE / 2 DESTRUCTIVE of 108 tools", JSON.stringify(safetyJson.counts));
 checkOk(JSON.stringify(safetyJson.tiers.DESTRUCTIVE.tools) === JSON.stringify(["patch_manifest", "edit_session"]), "DESTRUCTIVE is a closed set of two guarded in-place writers: patch_manifest + edit_session", JSON.stringify(safetyJson.tiers.DESTRUCTIVE.tools));
 const tierOf = {};
 for (const [tier, v] of Object.entries(safetyJson.tiers)) for (const n of v.tools) tierOf[n] = tier;
@@ -14338,7 +14427,7 @@ await checkBitrate("extract_audio", "extract_audio", { input: richSrc, output: p
 await checkBitrate("convert", "convert", { input: richSrc, output: path.join(root, "outputs/mcp-bitrate-convert.mp4"), video_codec: "libx264", audio_codec: "aac" }, path.join(root, "outputs/mcp-bitrate-convert.mp4"));
 await checkBitrate("pip mix", "pip", { input: richSrc, pip: path.join(root, "test/source2.mp4"), output: path.join(root, "outputs/mcp-bitrate-pip.mp4"), audio: "mix" }, path.join(root, "outputs/mcp-bitrate-pip.mp4"));
 
-// HTTP mode (turn 53): the same 107 tools over REST + JSON-RPC on an
+// HTTP mode (turn 53): the same 108 tools over REST + JSON-RPC on an
 // ephemeral loopback port — no network, no real server process. The
 // probe call goes through the HTTP dispatch, not the stdio client,
 // so a divergence between the two transports fails here.
@@ -14398,11 +14487,11 @@ async function readSse(url, { maxMs = 120000 } = {}) {
   }
   return { status: res.status, contentType, events, timedOut };
 }
-checkOk(httpMeta.status === 200 && httpMeta.json?.name === "mediakit-for-agents" && httpMeta.json?.version === "0.1.0" && httpMeta.json?.transport === "http" && httpMeta.json?.tools === 107, "GET /mcp reports name/version/transport and 107 tools", JSON.stringify(httpMeta.json));
+checkOk(httpMeta.status === 200 && httpMeta.json?.name === "mediakit-for-agents" && httpMeta.json?.version === "0.1.0" && httpMeta.json?.transport === "http" && httpMeta.json?.tools === 108, "GET /mcp reports name/version/transport and 108 tools", JSON.stringify(httpMeta.json));
 const httpRoot = await httpCall("GET", "/");
 checkOk(httpRoot.status === 200 && httpRoot.json?.name === "mediakit-for-agents", "GET / returns the same metadata as GET /mcp", JSON.stringify(httpRoot.json));
 const httpTools = await httpCall("GET", "/mcp/tools");
-checkOk(httpTools.status === 200 && httpTools.json?.tools?.length === 107 && httpTools.json.tools.every((t) => t.inputSchema?.type === "object" && typeof t.description === "string"), "GET /mcp/tools lists 107 tools, each with a JSON inputSchema object", `count=${httpTools.json?.tools?.length}`);
+checkOk(httpTools.status === 200 && httpTools.json?.tools?.length === 108 && httpTools.json.tools.every((t) => t.inputSchema?.type === "object" && typeof t.description === "string"), "GET /mcp/tools lists 108 tools, each with a JSON inputSchema object", `count=${httpTools.json?.tools?.length}`);
 // Progressive discovery over HTTP (lượt 147): hot profile narrows
 // tools/list on the wire too — listTools() reads the env per call,
 // so flipping it here changes the same in-process server, and the
@@ -14416,7 +14505,7 @@ const httpRpcHot = await httpCall("POST", "/", { jsonrpc: "2.0", id: 7, method: 
 checkOk(httpRpcHot.status === 200 && httpRpcHot.json?.result?.tools?.length === 20, "JSON-RPC tools/list in hot profile also returns 20 tools", `count=${httpRpcHot.json?.result?.tools?.length}`);
 delete process.env.MEDIAKIT_TOOL_PROFILE;
 const httpToolsFull = await httpCall("GET", "/mcp/tools");
-checkOk(httpToolsFull.json?.tools?.length === 107, "clearing MEDIAKIT_TOOL_PROFILE restores the full 107-tool list", `count=${httpToolsFull.json?.tools?.length}`);
+checkOk(httpToolsFull.json?.tools?.length === 108, "clearing MEDIAKIT_TOOL_PROFILE restores the full 108-tool list", `count=${httpToolsFull.json?.tools?.length}`);
 const httpProbeSchema = httpTools.json?.tools?.find((t) => t.name === "probe");
 checkOk(httpProbeSchema?.inputSchema?.properties?.input?.type === "string" && (httpProbeSchema.inputSchema.required ?? []).includes("input"), "probe's HTTP inputSchema requires a string input (zod -> JSON schema conversion is faithful)", JSON.stringify(httpProbeSchema?.inputSchema).slice(0, 200));
 const httpProbe = await httpCall("POST", "/mcp/tools/probe/invoke", { arguments: { input: path.join(root, "test/source.mp4") } });
@@ -14524,7 +14613,7 @@ checkOk(httpRpcInit.status === 200 && typeof httpRpcInit.json?.result?.protocolV
 const httpRpcPing = await httpCall("POST", "/", { jsonrpc: "2.0", id: 2, method: "ping" });
 checkOk(httpRpcPing.status === 200 && JSON.stringify(httpRpcPing.json?.result) === "{}", "JSON-RPC ping returns an empty result", JSON.stringify(httpRpcPing.json));
 const httpRpcList = await httpCall("POST", "/", { jsonrpc: "2.0", id: 3, method: "tools/list" });
-checkOk(httpRpcList.status === 200 && httpRpcList.json?.result?.tools?.length === 107, "JSON-RPC tools/list returns the same 107 tools as stdio", `count=${httpRpcList.json?.result?.tools?.length}`);
+checkOk(httpRpcList.status === 200 && httpRpcList.json?.result?.tools?.length === 108, "JSON-RPC tools/list returns the same 108 tools as stdio", `count=${httpRpcList.json?.result?.tools?.length}`);
 const httpRpcCall = await httpCall("POST", "/", { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "probe", arguments: { input: path.join(root, "test/source.mp4") } } });
 const httpRpcCallBody = JSON.parse(httpRpcCall.json?.result?.content?.[0]?.text ?? "{}");
 checkOk(httpRpcCall.status === 200 && near(httpRpcCallBody.duration_seconds, 10, 0.1) && httpRpcCallBody.video?.width === 1280, "JSON-RPC tools/call probe returns the same 10s/1280 result as stdio", JSON.stringify(httpRpcCallBody).slice(0, 200));

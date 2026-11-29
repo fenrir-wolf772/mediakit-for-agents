@@ -1247,6 +1247,19 @@ const COMMANDS = {
       ["--force", "Overwrite an existing winner film / checkpoint (compose only)"],
     ],
   },
+  "preview-shot": {
+    usage: "mediakit preview-shot <film.json> --shot <id|index> [--window-seconds <s>] [--variant <template|json> ...] [--width 540] [-o <dir>] [--dry-run]",
+    desc: "Per-shot motion preview + the 2-round stop rule (cueframe's preview_clip + score_composition idea): render ONE shot of a film at preview quality (default 540px wide, crf 28, preset ultrafast — assemble's preview recipe) and measure the motion on the rendered pixels, instead of trusting the template name. The score is the measured motion_energy. The shot as-is is candidate 0; each --variant is a fix to try in order (canvas_scene shots only, max 8): a bare template id (bounce) or a JSON object ({\"template\":\"bounce\",\"params\":{\"color\":\"#FF0000\"}} or {\"params\":{...}}). The loop stops after 2 consecutive candidates fail to beat the best score by more than 0.005 (calibrated epsilon: same-geometry color-only re-renders move the score by at most 0.00391, the smallest real template step measured is +0.006). The winner is the best measured candidate; the base shot stays the winner when no fix helps. A motion-category template that renders fully static is flagged motion_mismatch. The preview window is at most 60s and defaults to the shot's duration. --dry-run lists the planned candidates without rendering anything.",
+    args: [{ name: "film", required: true }],
+    options: [
+      ["--shot", "Shot id (e.g. s1) or 0-based index (e.g. 0) — required"],
+      ["--window-seconds", "Preview window in seconds (default: the shot's duration; min 0.5, max 60)"],
+      ["--variant", "Candidate fix to try, repeatable (max 8): a bare template id or a JSON object {template?, params?}"],
+      ["--width", "Preview width in px (default 540; height follows the film aspect)"],
+      ["-o, --output", "Directory for the preview MP4s (default: <film-stem>.preview-shots next to the film)"],
+      ["--dry-run", "List the planned candidates without rendering anything"],
+    ],
+  },
   "align-voice": {
     usage: "mediakit align-voice <film.json> [--lines <lines.json>] [--threshold-db -40] [--min-silence 0.25] [--snap-window-ms 600] [--apply -o <aligned-film.json>] [--expected-key <hex>]",
     desc: "Align an assemble film's shot durations to its voice: split the voice across the shots that speak, in proportion to each shot's dialogue characters, then snap each interior boundary to the middle of the nearest pause within --snap-window-ms (default 600) so a cut never clips a word. Dialogue comes from each shot's `dialogue` field, overridden per shot by --lines [{shot, dialogue}]; shots with no dialogue keep their durations. Plan mode (default) writes nothing and reports the dialogue_key, per-shot durations/deltas/snap info, and violations. --apply writes the aligned film (never over the input) and embeds the dialogue it aligned from; it refuses when there are violations or when --expected-key differs from the computed key.",
@@ -1401,7 +1414,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 107 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 108 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -2849,6 +2862,36 @@ async function main() {
           output: opts.output ?? null,
           checkpoint: opts.checkpoint ?? null,
           force: opts.force === true,
+        });
+        break;
+      }
+      case "preview-shot": {
+        if (!positional[0]) fail("missing film file: mediakit preview-shot <film.json> --shot <id|index>");
+        if (opts.shot === undefined) fail("missing required option: --shot <id|index> (the shot id or 0-based index to preview)");
+        const variantList = [];
+        for (const raw of (Array.isArray(opts.variant) ? opts.variant : (opts.variant === undefined ? [] : [opts.variant]))) {
+          const text = String(raw).trim();
+          if (!text) fail("--variant must not be empty (a template id like bounce, or a JSON object {template?, params?})");
+          if (text.startsWith("{")) {
+            let parsed;
+            try {
+              parsed = JSON.parse(text);
+            } catch (e) {
+              fail(`--variant JSON does not parse: ${e.message}`);
+            }
+            variantList.push(parsed);
+          } else {
+            variantList.push({ template: text });
+          }
+        }
+        result = await core.previewShot({
+          film: positional[0],
+          shot: opts.shot,
+          windowSeconds: numOpt(opts, "window_seconds") ?? null,
+          variants: variantList.length ? variantList : null,
+          width: numOpt(opts, "width") ?? null,
+          outputDir: opts.output ?? null,
+          dryRun: opts.dry_run === true,
         });
         break;
       }
