@@ -66,7 +66,7 @@
       "family": "edit",
       "tier": "WRITE",
       "summary": "Cut a clip out of a media file.",
-      "description": "Cut a clip out of a media file. Give start (seconds) plus duration OR end. Re-encodes by default for frame-accurate cuts; set stream_copy=true for fast lossless cuts (keyframe boundaries only). With stream_copy, set snap_to_keyframe=true to move start down / end up to the nearest keyframes so the cut lands exactly (see the keyframes tool first), or smart_cut=true to keep the exact start instead: only the head up to the next keyframe is re-encoded (source bitrate x1.2), the rest is stream-copied — exact start, near-lossless speed. Set snap_to_beat=true to move start down / end up to the nearest beats of the music instead (see the beat_grid tool first): the grid is measured from the audio, and the cut refuses when the grid is unreliable (speech, tone, drone — no steady beat to snap to). snap_to_beat works on re-encode cuts too, and refuses snap_to_keyframe and smart_cut. Set edge_buffer (0-1s, default 0) to widen the requested window by that much on both sides, clamped to the file edges — Outtake's 0.1s clip-edge buffer, so the cut never lands exactly on a word or action onset; the result reports requested_start/requested_end plus edge_buffer_applied (how much each side actually grew — less at the file edges). It composes with snap_to_keyframe/snap_to_beat (the buffer widens first, then the snap moves the buffered window) and refuses smart_cut (which lands the start exactly). Every video trim verifies the cut by default: check_frames compares 3 frames of the output (head/middle/tail) against the source at the requested times and reports cut_verified plus mean_abs_diff per frame (threshold max(5, normal_step)); a snap that moved the cut shows up as mismatched frames, but a buffer-only trim checks against the buffered start, so it verifies. Set check_frames=false to skip the verification. Set dry_run=true to print the exact ffmpeg command(s) that would run and write no file.",
+      "description": "Cut a clip out of a media file. Give start (seconds) plus duration OR end. Re-encodes by default for frame-accurate cuts; set stream_copy=true for fast lossless cuts (keyframe boundaries only), or mode=\"auto\" to try the stream copy first, verify it (duration within auto_tolerance, default 0.1s, plus the 3-frame check), and re-encode only when the copy misses — fast when the cut lands on a keyframe, exact when it does not; the result reports method_used (copy/encode), copy_attempt (duration_error_ms, cut_verified, previous_keyframe, start_moved_seconds, and fallback_reason when it fell back) and duration_error_ms. mode=\"copy\" is the same as stream_copy=true. With stream_copy, set snap_to_keyframe=true to move start down / end up to the nearest keyframes so the cut lands exactly (see the keyframes tool first), or smart_cut=true to keep the exact start instead: only the head up to the next keyframe is re-encoded (source bitrate x1.2), the rest is stream-copied — exact start, near-lossless speed. mode=\"auto\" refuses snap_to_keyframe, snap_to_beat and smart_cut (it verifies the exact cut, so a snap would only force the fallback). Set snap_to_beat=true to move start down / end up to the nearest beats of the music instead (see the beat_grid tool first): the grid is measured from the audio, and the cut refuses when the grid is unreliable (speech, tone, drone — no steady beat to snap to). snap_to_beat works on re-encode cuts too, and refuses snap_to_keyframe and smart_cut. Set edge_buffer (0-1s, default 0) to widen the requested window by that much on both sides, clamped to the file edges — Outtake's 0.1s clip-edge buffer, so the cut never lands exactly on a word or action onset; the result reports requested_start/requested_end plus edge_buffer_applied (how much each side actually grew — less at the file edges). It composes with snap_to_keyframe/snap_to_beat (the buffer widens first, then the snap moves the buffered window) and refuses smart_cut (which lands the start exactly). Every video trim verifies the cut by default: check_frames compares 3 frames of the output (head/middle/tail) against the source at the requested times and reports cut_verified plus mean_abs_diff per frame (threshold max(5, normal_step)); a snap that moved the cut shows up as mismatched frames, but a buffer-only trim checks against the buffered start, so it verifies. Set check_frames=false to skip the verification. Set dry_run=true to print the exact ffmpeg command(s) that would run and write no file.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -99,7 +99,23 @@
           "stream_copy": {
             "type": "boolean",
             "default": false,
-            "description": "Copy streams without re-encoding (fast, keyframe-accurate only)"
+            "description": "Copy streams without re-encoding (fast, keyframe-accurate only) — the same as mode=\"copy\""
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "encode",
+              "copy",
+              "auto"
+            ],
+            "description": "How to cut: encode (default, frame-accurate re-encode), copy (fast stream copy, keyframe-only — same as stream_copy=true), auto (try the stream copy first, verify it, and re-encode only when the copy misses; refuses snap_to_keyframe, snap_to_beat and smart_cut). Wins over stream_copy when both are given"
+          },
+          "auto_tolerance": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 1,
+            "default": 0.1,
+            "description": "Auto mode only: how far the stream-copy duration may miss the requested duration, in seconds (default 0.1), before falling back to a re-encode"
           },
           "snap_to_keyframe": {
             "type": "boolean",
@@ -7803,5 +7819,5 @@
       }
     }
   ],
-  "spec_hash": "daac724c7065d7da93bf7668d0976d0aa88056c76649bd49a7590f54f4919013"
+  "spec_hash": "c8d65972bb9f501fc603f226883a33b156088d91e6de3b203c44546e41899c92"
 }

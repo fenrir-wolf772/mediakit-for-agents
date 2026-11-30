@@ -1599,7 +1599,21 @@ async function smartCutTrim({ inPath, outPath, s, dur, dryRun = false, checkFram
   }, { inPath, outPath, requestedStart: s, checkFrames, outMeta: out });
 }
 
-export async function trim({ input, output, start = 0, duration = null, end = null, streamCopy = false, snapToKeyframe = false, smartCut = false, snapToBeat = false, snapBeatMethod = "grid", edgeBuffer = 0, dryRun = false, checkFrames = true }) {
+export async function trim({ input, output, start = 0, duration = null, end = null, streamCopy = false, snapToKeyframe = false, smartCut = false, snapToBeat = false, snapBeatMethod = "grid", edgeBuffer = 0, dryRun = false, checkFrames = true, mode = undefined, autoTolerance = 0.1 }) {
+  const TRIM_MODES = ["encode", "copy", "auto"];
+  // mode (idea: kajisho5/ffmpeg-skill cut.py hybrid + video-editor-mcp
+  // trim auto, lượt 214): "encode" re-encodes (the old default),
+  // "copy" is the old stream_copy=true, "auto" tries the stream copy
+  // first, verifies it (duration + the 3-frame check), and re-encodes
+  // only when the copy misses — fast when the cut lands on a
+  // keyframe, exact when it does not. mode wins over stream_copy when
+  // both are given; stream_copy=true alone still means "copy".
+  const effMode = mode ?? (streamCopy ? "copy" : "encode");
+  if (!TRIM_MODES.includes(effMode)) throw new MediaKitError(`mode must be one of ${TRIM_MODES.join(", ")}, got: ${mode}`, "INVALID_ARG");
+  if (streamCopy && mode !== undefined && mode !== null && mode !== "copy") throw new MediaKitError(`stream_copy=true conflicts with mode "${mode}" (stream_copy means mode "copy") — pass one or the other`, "INVALID_ARG");
+  if (effMode === "auto" && snapToKeyframe) throw new MediaKitError("mode \"auto\" and snap_to_keyframe cannot be combined (auto verifies the exact cut; snapping already moves it onto keyframes — use mode \"copy\" with snap_to_keyframe instead)", "INVALID_ARG");
+  if (effMode === "auto" && smartCut) throw new MediaKitError("mode \"auto\" and smart_cut cannot be combined (smart_cut already lands the start exactly by re-encoding the head)", "INVALID_ARG");
+  if (effMode === "auto" && snapToBeat) throw new MediaKitError("mode \"auto\" and snap_to_beat cannot be combined (auto verifies the exact cut; snapping already moves it onto beats — use mode \"encode\" with snap_to_beat instead)", "INVALID_ARG");
   const inPath = await requireInput(input);
   const outPath = await prepareOutput(output, [inPath]);
   let s = parseTime(start, "start");
@@ -1657,7 +1671,7 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
   // each other; and without stream_copy there is nothing to be
   // smart about (a plain re-encode trim is already frame-accurate).
   if (smartCut) {
-    if (!streamCopy) throw new MediaKitError("smart_cut needs stream_copy (it is a stream-copy cut with an exact start)", "INVALID_ARG");
+    if (effMode !== "copy") throw new MediaKitError("smart_cut needs stream_copy (it is a stream-copy cut with an exact start)", "INVALID_ARG");
     if (snapToKeyframe) throw new MediaKitError("smart_cut and snap_to_keyframe cannot be combined (smart_cut already lands the start exactly)", "INVALID_ARG");
     return smartCutTrim({ inPath, outPath, s, dur, dryRun, checkFrames });
   }
@@ -1670,7 +1684,7 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
   let sActual = s, durActual = dur, snapped = false, kfStart = null, kfEnd = null;
   let beatStart = null, beatEnd = null, beatBpm = null, beatConfidence = null, beatMethod = null;
   if (snapToKeyframe) {
-    if (!streamCopy) throw new MediaKitError("snap_to_keyframe needs stream_copy (re-encode cuts are already frame-accurate)", "INVALID_ARG");
+    if (effMode !== "copy") throw new MediaKitError("snap_to_keyframe needs stream_copy (re-encode cuts are already frame-accurate)", "INVALID_ARG");
     const kf = await listKeyframes({ input: inPath });
     const kfs = kf.keyframe_timestamps;
     if (!kfs.length) throw new MediaKitError("snap_to_keyframe found no keyframes in the input", "PROBE_FAILED");
@@ -1710,15 +1724,87 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
     beatMethod = grid.grid_method;
   }
 
+  // Auto mode: try the stream copy first, verify it, re-encode only
+  // when it misses. The copy attempt writes straight to outPath (the
+  // fallback re-encode overwrites it with -y, so no temp file and no
+  // leftover). The copy is kept only when BOTH hold: the measured
+  // duration is within auto_tolerance of the request (the end can
+  // slip by a frame on a copy), and the 3-frame check verifies
+  // (the start slips to the previous keyframe, so a moving picture
+  // mismatches at the head — static content is the known blind spot
+  // of the frame check, same as the plain trim check). With
+  // check_frames=false the decision is duration-only.
+  if (effMode === "auto") {
+    const tolMs = num(autoTolerance, "auto_tolerance", { min: 0.01, max: 1 }) * 1000;
+    const copyArgs = ["-y", "-ss", String(sActual), "-i", inPath, "-t", String(durActual), "-c", "copy", outPath];
+    const encodeArgs = ["-y", "-i", inPath, "-ss", String(sActual), "-t", String(durActual), outPath];
+    const baseAuto = {
+      operation: "trim", input: inPath, output: outPath,
+      start: sActual, duration_seconds: durActual, stream_copy: false, mode: "auto",
+      ...(eb > 0 ? {
+        requested_start: reqS, requested_end: +reqE.toFixed(3),
+        edge_buffer: eb, edge_buffer_applied: edgeApplied,
+      } : {}),
+    };
+    if (dryRun) {
+      return {
+        ...baseAuto, dry_run: true, method_used: null,
+        commands: [formatCommand(copyArgs), formatCommand(encodeArgs)],
+        note: "Dry run: no file written. Auto mode tries the stream copy first (first command) and re-encodes only if the copy misses the requested window — the second command runs only then.",
+      };
+    }
+    await run(FFMPEG, copyArgs);
+    const copyInfo = await fileInfo(outPath);
+    const copyMeta = await probe(outPath);
+    const copyDurErrMs = Number.isFinite(copyMeta.duration_seconds) ? Math.round((copyMeta.duration_seconds - durActual) * 1000) : null;
+    let prevKf = null;
+    if (copyMeta.video) {
+      try {
+        const kf = await listKeyframes({ input: inPath });
+        prevKf = [...kf.keyframe_timestamps].reverse().find((t) => t <= sActual + 1e-6) ?? 0;
+      } catch { prevKf = null; }
+    }
+    const copyCheck = checkFrames
+      ? await checkTrimFrames({ inPath, outPath, requestedStart: s, durationActual: copyMeta.duration_seconds, outMeta: copyMeta })
+      : null;
+    const durOk = copyDurErrMs !== null && Math.abs(copyDurErrMs) <= tolMs;
+    const framesOk = !copyMeta.video || !checkFrames || copyCheck?.cut_verified === true;
+    const copyAttempt = {
+      duration_error_ms: copyDurErrMs, duration_ok: durOk,
+      cut_verified: copyCheck?.cut_verified ?? null,
+      ...(prevKf !== null ? { previous_keyframe: prevKf, start_moved_seconds: +(sActual - prevKf).toFixed(3) } : {}),
+    };
+    if (durOk && framesOk) {
+      return {
+        ...baseAuto, stream_copy: true, method_used: "copy",
+        copy_attempt: copyAttempt, duration_error_ms: copyDurErrMs,
+        ...copyInfo, duration_actual: copyMeta.duration_seconds,
+        ...(copyCheck ?? {}),
+      };
+    }
+    const reason = !durOk
+      ? `stream-copy duration missed the requested ${durActual}s by ${copyDurErrMs === null ? "an unmeasured amount" : `${copyDurErrMs}ms`} (tolerance ${tolMs}ms)`
+      : "stream-copy frames did not verify against the requested cut (the start slipped to the previous keyframe)";
+    await run(FFMPEG, encodeArgs);
+    const info = await fileInfo(outPath);
+    const meta = await probe(outPath);
+    return withCheckFrames({
+      ...baseAuto, stream_copy: false, method_used: "encode",
+      copy_attempt: { ...copyAttempt, fallback_reason: reason },
+      duration_error_ms: Number.isFinite(meta.duration_seconds) ? Math.round((meta.duration_seconds - durActual) * 1000) : null,
+      ...info, duration_actual: meta.duration_seconds,
+    }, { inPath, outPath, requestedStart: s, checkFrames, outMeta: meta });
+  }
+
   // -ss after -i = accurate seek (re-encode path); with stream copy we
   // put -ss before -i for fast keyframe seek.
-  const args = streamCopy
+  const args = effMode === "copy"
     ? ["-y", "-ss", String(sActual), "-i", inPath, "-t", String(durActual), "-c", "copy", outPath]
     : ["-y", "-i", inPath, "-ss", String(sActual), "-t", String(durActual), outPath];
   if (dryRun) {
     return {
       operation: "trim", dry_run: true, input: inPath, output: outPath,
-      start: sActual, duration_seconds: durActual, stream_copy: streamCopy,
+      start: sActual, duration_seconds: durActual, stream_copy: effMode === "copy", mode: effMode,
       ...(snapToKeyframe ? {
         requested_start: reqS, requested_end: +reqE.toFixed(3),
         snapped, keyframe_start: kfStart, keyframe_end: kfEnd,
@@ -1744,7 +1830,7 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
   // buffer-only trim checks against the buffered start and verifies.
   return withCheckFrames({
     operation: "trim", input: inPath, output: outPath,
-    start: sActual, duration_seconds: durActual, stream_copy: streamCopy,
+    start: sActual, duration_seconds: durActual, stream_copy: effMode === "copy", mode: effMode,
     ...(snapToKeyframe ? {
       requested_start: reqS, requested_end: +reqE.toFixed(3),
       snapped, keyframe_start: kfStart, keyframe_end: kfEnd,
@@ -19486,8 +19572,8 @@ export const BATCH_OPERATIONS = {
     run: (input, output, a) => fitDuration({ input, output, duration: a.duration, method: a.method ?? "speed", maxFps: a.max_fps ?? null }),
   },
   trim: {
-    args: ["start", "end", "duration", "stream_copy", "snap_to_keyframe", "snap_to_beat", "snap_beat_method", "smart_cut", "edge_buffer", "check_frames"],
-    run: (input, output, a) => trim({ input, output, start: a.start ?? 0, duration: a.duration ?? null, end: a.end ?? null, streamCopy: a.stream_copy ?? false, snapToKeyframe: a.snap_to_keyframe ?? false, snapToBeat: a.snap_to_beat ?? false, snapBeatMethod: a.snap_beat_method ?? "grid", smartCut: a.smart_cut ?? false, edgeBuffer: a.edge_buffer ?? 0, checkFrames: a.check_frames ?? true }),
+    args: ["start", "end", "duration", "stream_copy", "mode", "auto_tolerance", "snap_to_keyframe", "snap_to_beat", "snap_beat_method", "smart_cut", "edge_buffer", "check_frames"],
+    run: (input, output, a) => trim({ input, output, start: a.start ?? 0, duration: a.duration ?? null, end: a.end ?? null, streamCopy: a.stream_copy ?? false, mode: a.mode ?? undefined, autoTolerance: a.auto_tolerance ?? 0.1, snapToKeyframe: a.snap_to_keyframe ?? false, snapToBeat: a.snap_to_beat ?? false, snapBeatMethod: a.snap_beat_method ?? "grid", smartCut: a.smart_cut ?? false, edgeBuffer: a.edge_buffer ?? 0, checkFrames: a.check_frames ?? true }),
   },
   silence: {
     args: ["profile", "threshold_db", "min_duration", "margin", "min_keep", "min_cut"],

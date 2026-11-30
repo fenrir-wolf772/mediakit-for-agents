@@ -594,6 +594,102 @@ const trimEbBigText = trimEbBigRes.content[0].text;
 // result is a plain-text MCP validation error, not JSON — parse it
 // as text (the same trap as the mux offset-9999 assert, lượt 16).
 checkOk(trimEbBigRes.isError === true && /edge_buffer/.test(trimEbBigText), "trim --edge-buffer 2 (over the 1s cap) refuses", trimEbBigText.slice(0, 200));
+// trim --mode auto (video-editor-mcp trim auto + ffmpeg-skill
+// hybrid, lượt 215): the source has keyframes at [0, 8.333], so a
+// cut at 0 lands on a keyframe and the copy is kept, while a cut at
+// 1s misses by 167ms on the copy and falls back to a re-encode.
+// Keep-copy: start 0, duration 2 — the copy lands 67ms long
+// (inside the 0.1s tolerance) and the frames verify.
+const trimAutoKeepRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-auto-keep.mp4"),
+    start: 0,
+    duration: 2,
+    mode: "auto",
+  },
+});
+const trimAutoKeepJson = JSON.parse(trimAutoKeepRes.content[0].text);
+checkOk(trimAutoKeepRes.isError !== true && trimAutoKeepJson.mode === "auto" && trimAutoKeepJson.method_used === "copy" && trimAutoKeepJson.stream_copy === true && trimAutoKeepJson.cut_verified === true && near(trimAutoKeepJson.duration_actual, 2.067, 0.05) && near(trimAutoKeepJson.duration_error_ms, 67, 15) && trimAutoKeepJson.copy_attempt?.previous_keyframe === 0 && trimAutoKeepJson.copy_attempt?.start_moved_seconds === 0, "trim mode auto keeps the stream copy when the cut lands on a keyframe (0-2s: copy, 67ms error, frames verify)", JSON.stringify({ method: trimAutoKeepJson.method_used, err: trimAutoKeepJson.duration_error_ms, verified: trimAutoKeepJson.cut_verified }));
+// Fallback: start 1, duration 1 — the copy runs 167ms long (past
+// the 0.1s tolerance), so auto re-encodes; the fallback is reported
+// with the copy's measured miss, and the encode lands exactly.
+const trimAutoFbRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-auto-fallback.mp4"),
+    start: 1,
+    duration: 1,
+    mode: "auto",
+  },
+});
+const trimAutoFbJson = JSON.parse(trimAutoFbRes.content[0].text);
+checkOk(trimAutoFbRes.isError !== true && trimAutoFbJson.mode === "auto" && trimAutoFbJson.method_used === "encode" && trimAutoFbJson.stream_copy === false && trimAutoFbJson.cut_verified === true && near(trimAutoFbJson.duration_actual, 1, 0.05) && near(trimAutoFbJson.duration_error_ms, 0, 35) && trimAutoFbJson.copy_attempt?.duration_error_ms > 100 && trimAutoFbJson.copy_attempt?.duration_ok === false && trimAutoFbJson.copy_attempt?.previous_keyframe === 0 && trimAutoFbJson.copy_attempt?.start_moved_seconds === 1 && /duration missed/.test(trimAutoFbJson.copy_attempt?.fallback_reason ?? ""), "trim mode auto falls back to a re-encode when the copy misses by 167ms (1-2s: encode, 1.0s exact, fallback reason reported)", JSON.stringify({ method: trimAutoFbJson.method_used, copyErr: trimAutoFbJson.copy_attempt?.duration_error_ms, reason: trimAutoFbJson.copy_attempt?.fallback_reason }));
+// auto_tolerance tightens the bar: the same 0-2s copy (67ms long)
+// misses a 10ms tolerance, so it falls back too.
+const trimAutoTolRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-auto-tol.mp4"),
+    start: 0,
+    duration: 2,
+    mode: "auto",
+    auto_tolerance: 0.01,
+  },
+});
+const trimAutoTolJson = JSON.parse(trimAutoTolRes.content[0].text);
+checkOk(trimAutoTolRes.isError !== true && trimAutoTolJson.method_used === "encode" && trimAutoTolJson.copy_attempt?.duration_error_ms === 67 && /tolerance 10ms/.test(trimAutoTolJson.copy_attempt?.fallback_reason ?? ""), "trim mode auto with auto_tolerance 0.01 falls back on the same 67ms copy (tolerance named in the reason)", JSON.stringify(trimAutoTolJson.copy_attempt));
+// mode auto dry-run prints both commands: the copy attempt first,
+// the encode fallback second.
+const trimAutoDryRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-auto-dry.mp4"),
+    start: 1,
+    duration: 1,
+    mode: "auto",
+    dry_run: true,
+  },
+});
+const trimAutoDryJson = JSON.parse(trimAutoDryRes.content[0].text);
+checkOk(trimAutoDryRes.isError !== true && trimAutoDryJson.dry_run === true && trimAutoDryJson.method_used === null && Array.isArray(trimAutoDryJson.commands) && trimAutoDryJson.commands.length === 2 && /-c copy/.test(trimAutoDryJson.commands[0]) && !/-c copy/.test(trimAutoDryJson.commands[1]) && /-ss 1 /.test(trimAutoDryJson.commands[1]), "trim mode auto dry-run prints the copy attempt and the encode fallback (2 commands)", JSON.stringify(trimAutoDryJson.commands));
+// mode auto refuses the snap flags (it verifies the exact cut) and
+// mode "copy" is the same as stream_copy=true.
+const trimAutoSnapRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-auto-snap.mp4"),
+    start: 0,
+    duration: 2,
+    mode: "auto",
+    snap_to_keyframe: true,
+  },
+});
+const trimAutoSnapJson = JSON.parse(trimAutoSnapRes.content[0].text);
+checkOk(trimAutoSnapRes.isError === true && /snap_to_keyframe/.test(trimAutoSnapJson.error ?? ""), "trim mode auto refuses snap_to_keyframe", JSON.stringify(trimAutoSnapJson));
+const trimModeCopyRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-mode-copy.mp4"),
+    start: 0,
+    duration: 2,
+    mode: "copy",
+  },
+});
+const trimModeCopyJson = JSON.parse(trimModeCopyRes.content[0].text);
+checkOk(trimModeCopyRes.isError !== true && trimModeCopyJson.mode === "copy" && trimModeCopyJson.stream_copy === true && near(trimModeCopyJson.duration_actual, 2.067, 0.05), "trim mode copy is the same as stream_copy=true", JSON.stringify({ mode: trimModeCopyJson.mode, copy: trimModeCopyJson.stream_copy }));
+// CLI --mode auto keeps the copy on the keyframe cut.
+const trimAutoCliJson = await runCliJson(["trim", path.join(root, "test/source.mp4"), "--start", "0", "--duration", "2", "--mode", "auto", "-o", path.join(root, "outputs/mcp-trim-auto-cli.mp4")]);
+checkOk(trimAutoCliJson.mode === "auto" && trimAutoCliJson.method_used === "copy" && trimAutoCliJson.cut_verified === true, "CLI trim --mode auto keeps the copy on the keyframe cut", JSON.stringify({ method: trimAutoCliJson.method_used }));
+let trimAutoCliBad = null;
+try { await execFileAsync(process.execPath, [path.join(root, "bin/mediakit.js"), "trim", path.join(root, "test/source.mp4"), "--start", "0", "--duration", "2", "--mode", "bogus", "-o", path.join(root, "outputs/mcp-trim-auto-cli-bad.mp4")]); } catch (e) { trimAutoCliBad = e; }
+checkOk(trimAutoCliBad !== null && trimAutoCliBad.code === 2 && /mode must be one of/.test(trimAutoCliBad.stderr ?? ""), "CLI trim --mode bogus exits 2 with the mode error", (trimAutoCliBad?.stderr ?? "").split("\n")[0] ?? "");
 
 const reframeRes = await client.callTool({
   name: "reframe",

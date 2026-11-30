@@ -106,6 +106,12 @@ counters in `probe_cache`.
   on keyframes — the actual cut point can be up to a few seconds off.
   Use it for rough cuts, previews, or splitting long files; use the
   default for publish-ready clips.
+- **`mode: "auto"`**: try the stream copy first, verify it (duration
+  within `auto_tolerance`, default 0.1s, plus the 3-frame check), and
+  re-encode only when the copy misses — fast when the cut lands on a
+  keyframe, exact when it does not. The result reports `method_used`
+  (copy/encode), `copy_attempt` and `duration_error_ms`. It refuses
+  `snap_to_keyframe`, `snap_to_beat` and `smart_cut`.
 
 ### 3. Reframe in one step — don't crop then resize by hand
 To turn 16:9 into 9:16: `reframe --mode crop` (default 1080×1920).
