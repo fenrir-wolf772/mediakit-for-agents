@@ -1191,6 +1191,22 @@ const COMMANDS = {
       ["-o, --output-dir", "Output directory for sheet.jpg, strips/ and review.json (default <video-stem>.review/ next to the video)"],
     ],
   },
+  "review-ui": {
+    usage: "mediakit review-ui <video.mp4> [--port 0] [--host 127.0.0.1] [--no-once] [--timeout-seconds 1800] [--round 1] [--platform tiktok] [--recipe-file <recipe.json>] [--frames 12] [-o <dir>]",
+    desc: "Serve a finished video's review on localhost so the director opens one page and clicks a verdict (VidMcp's stdlib-only review UI idea): the page shows the video, the contact sheet, the cut strips and the checks table, with Approve / Revise / Reject buttons. The server blocks this command until the first decision (unless --no-once, then until --timeout-seconds) and prints the recorded decision as JSON; each decision is appended to <review-dir>/decisions.jsonl with the input sha256 and round. A decision is a record, NOT a render gate (assemble render still needs assemble --mode approve). If no review.json exists in the review dir, review runs first with the given recipe options. Port 0 picks a free port; host must be a loopback address. Exits 0 when a decision was recorded, 1 on timeout with no decision.",
+    args: [{ name: "input", required: true }],
+    options: [
+      ["--port", "Port to bind (default 0 = a free port; the actual port is in the printed result)"],
+      ["--host", "Bind address — loopback only (default 127.0.0.1)"],
+      ["--no-once", "Keep the server open after a decision, until --timeout-seconds (default: stop after the first decision)"],
+      ["--timeout-seconds", "Stop with no decision after this many seconds (default 1800)"],
+      ["--round", "Review round 1-3 (default 1; only used when review runs first)"],
+      ["--platform", "Platform recipe for the review when it runs first: tiktok, reels, shorts, youtube, instagram-feed, instagram-story, linkedin"],
+      ["--recipe-file", "Path to a recipe JSON file (only used when review runs first)"],
+      ["--frames", "Frames on the contact sheet when review runs first (default 12, max 24)"],
+      ["-o, --output-dir", "Review directory (default <video-stem>.review/ next to the video)"],
+    ],
+  },
   critic: {
     usage: "mediakit critic <video.mp4> [--film <film.json>] [--target-lufs -14]",
     desc: "Ensemble critic for a rendered assemble film (VidMcp's Critic-ensemble idea): score the render on 7 measured axes — motion (whole-render motion_energy, threshold 0.5), loudness (integrated LUFS vs --target-lufs, threshold 0.75), cuts (verify_cuts confirmed/total, threshold 1.0), captions (coverage, threshold 0.8), safe_zone (text layers inside the effective safe zone, threshold 1.0), pacing (inspectPacing findings, threshold 0.65), flicker (IoU of dead-banded luma masks at 30fps, lag-ratio score, threshold 0.5, gated on motion_energy < 0.03). Each axis returns {score, threshold, status, measured, fix}; an axis with no measurement is unknown, never a pass. overall_score is the mean of the scored axes; verdict is fail when any scored axis is below its threshold, unknown when any axis is unknown and none failed, pass when every axis scores at or above its threshold. fix_route lists only the failing axes with the tool that fixes each. The four film axes need --film; without it they are unknown and the verdict can be at most unknown. Probe-only, writes nothing. The CLI exits 0 on pass/unknown, 1 on fail.",
@@ -1452,7 +1468,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 111 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 112 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -2874,6 +2890,24 @@ async function main() {
         });
         break;
       }
+      case "review-ui": {
+        if (!positional[0]) fail("missing video: mediakit review-ui <video.mp4> [--port 0]");
+        const started = await core.startReviewUi({
+          input: positional[0],
+          reviewDir: opts.output ?? opts.output_dir ?? null,
+          port: numOpt(opts, "port") ?? 0,
+          host: opts.host ?? "127.0.0.1",
+          once: opts.once !== false,
+          timeoutSeconds: numOpt(opts, "timeout_seconds") ?? 1800,
+          round: numOpt(opts, "round") ?? 1,
+          platform: opts.platform ?? null,
+          recipeFile: opts.recipe_file ?? null,
+          frames: numOpt(opts, "frames") ?? 12,
+        });
+        console.error(`review-ui: open ${started.url} (stops after the first decision${started.once ? "" : " or timeout"})`);
+        result = await started.closed;
+        break;
+      }
       case "critic": {
         if (!positional[0]) fail("missing video: mediakit critic <video.mp4> [--film <film.json>]");
         result = await core.criticFilm({
@@ -3208,6 +3242,10 @@ async function main() {
   // Same convention for review: a needs_fixes verdict exits 1, so a
   // script can stop a delivery on it; a pass exits 0.
   if (cmd === "review" && result && result.verdict === "needs_fixes") process.exitCode = 1;
+  // Same convention for review-ui: a recorded decision exits 0, a
+  // timeout with no decision exits 1, so a script can tell whether
+  // the director actually decided.
+  if (cmd === "review-ui" && result && result.timed_out === true) process.exitCode = 1;
   // Same convention for critic: a fail verdict exits 1, so a script
   // can stop a delivery on it; pass/unknown exit 0 (unknown is not a
   // failure — it means an axis could not be measured).

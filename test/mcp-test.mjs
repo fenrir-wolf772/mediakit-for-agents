@@ -13,10 +13,10 @@ import { createServer } from "node:http";
 import { createCanvas } from "canvas";
 import path from "node:path";
 import os from "node:os";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -215,19 +215,19 @@ await client.connect(transport);
 const tools = await client.listTools();
 const names = tools.tools.map((t) => t.name);
 console.log("tools/list:", names.join(", "));
-const expected = ["probe", "trim", "crop", "resize", "extract_audio", "extract_frame", "thumbnail", "loudness", "concat", "burn_captions", "convert", "normalize", "reframe", "check", "silence", "doctor", "cropdetect", "package", "mix", "frames", "overlay", "scenes", "keyframes", "fit", "pip", "magnify", "broll", "titlecard", "intro", "social", "convert_captions", "generate_srt", "find", "svg_animate", "compress", "receipt", "mux", "export_gif", "transcribe", "grade", "reverse", "rotate", "make_loopable", "freeze", "fastforward", "boomerang", "batch", "interpolate", "denoise", "stabilize", "sharpness", "segment", "publish_kit", "qa_report", "manifest", "determinism", "chroma_key", "zoom_pan", "image_to_video", "cut_words", "assemble", "slideshow", "remove_retakes", "job", "download", "audit", "motion", "verify", "verify_cuts", "review", "critic", "diagnose", "chapters", "hook", "apply_hook", "bpm", "beat_grid", "tempo_drift", "transitions", "init_project", "patch_manifest", "export_timeline", "extract_frames", "audio_levels", "search_words", "smart_cut", "clean_voice", "measure_pace", "highlights", "align_voice", "safety", "estimate_conversion", "release_checkpoint", "list_operations", "describe_operation", "list_templates", "validate_template_package", "chunk_captions", "validate_shot_spec", "lease", "project_summary", "preview_compare", "propose_edit", "edit_session", "demo_frames", "clean_temp", "brief", "compose", "preview_shot", "gate", "snap_beats"];
+const expected = ["probe", "trim", "crop", "resize", "extract_audio", "extract_frame", "thumbnail", "loudness", "concat", "burn_captions", "convert", "normalize", "reframe", "check", "silence", "doctor", "cropdetect", "package", "mix", "frames", "overlay", "scenes", "keyframes", "fit", "pip", "magnify", "broll", "titlecard", "intro", "social", "convert_captions", "generate_srt", "find", "svg_animate", "compress", "receipt", "mux", "export_gif", "transcribe", "grade", "reverse", "rotate", "make_loopable", "freeze", "fastforward", "boomerang", "batch", "interpolate", "denoise", "stabilize", "sharpness", "segment", "publish_kit", "qa_report", "manifest", "determinism", "chroma_key", "zoom_pan", "image_to_video", "cut_words", "assemble", "slideshow", "remove_retakes", "job", "download", "audit", "motion", "verify", "verify_cuts", "review", "review_ui", "critic", "diagnose", "chapters", "hook", "apply_hook", "bpm", "beat_grid", "tempo_drift", "transitions", "init_project", "patch_manifest", "export_timeline", "extract_frames", "audio_levels", "search_words", "smart_cut", "clean_voice", "measure_pace", "highlights", "align_voice", "safety", "estimate_conversion", "release_checkpoint", "list_operations", "describe_operation", "list_templates", "validate_template_package", "chunk_captions", "validate_shot_spec", "lease", "project_summary", "preview_compare", "propose_edit", "edit_session", "demo_frames", "clean_temp", "brief", "compose", "preview_shot", "gate", "snap_beats"];
 const missing = expected.filter((n) => !names.includes(n));
-console.log(missing.length ? `MISSING: ${missing.join(", ")}` : "all 111 tools present");
-checkOk(missing.length === 0, "tools/list has all 111 tools", `missing: ${missing.join(", ")}`);
+console.log(missing.length ? `MISSING: ${missing.join(", ")}` : "all 112 tools present");
+checkOk(missing.length === 0, "tools/list has all 112 tools", `missing: ${missing.join(", ")}`);
 
 // Progressive discovery (lượt 147, idea: KyaniteLabs/kinocut):
 // the compact catalog first, full schema only on demand.
 const discAll = listOperations({});
 console.log("list_operations:", discAll.tools.length, "tools | families", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
-checkOk(discAll.total_tools === 111 && discAll.tools.length === 111 && discAll.profile === "full" && discAll.visible_tools === 111, "list_operations (pure) lists all 111 tools in full profile", JSON.stringify({ total: discAll.total_tools, visible: discAll.visible_tools, profile: discAll.profile }));
-checkOk(discAll.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:32 edit:39 text:7 image:9 assemble:22 meta:2", "list_operations families split 32/39/7/9/22/2", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
+checkOk(discAll.total_tools === 112 && discAll.tools.length === 112 && discAll.profile === "full" && discAll.visible_tools === 112, "list_operations (pure) lists all 112 tools in full profile", JSON.stringify({ total: discAll.total_tools, visible: discAll.visible_tools, profile: discAll.profile }));
+checkOk(discAll.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:33 edit:39 text:7 image:9 assemble:22 meta:2", "list_operations families split 33/39/7/9/22/2", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
 checkOk(discAll.tools.every((t) => typeof t.name === "string" && ["inspect", "edit", "text", "image", "assemble", "meta"].includes(t.family) && ["READ", "PLAN", "WRITE", "DESTRUCTIVE"].includes(t.tier) && typeof t.summary === "string" && t.summary.length > 10 && t.summary.length <= 161 && (t.summary.endsWith(".") || t.summary.endsWith("…"))), "every list_operations entry has a known family, a tier and a one-sentence summary (<=160 chars, ends . or …)", discAll.tools.filter((t) => !(t.summary.endsWith(".") || t.summary.endsWith("…"))).map((t) => t.name).join(","));
-checkOk(Object.keys(TOOL_FAMILY_OF).length === 111 && TOOL_DEFS.every((t) => TOOL_FAMILY_OF[t.name] !== undefined) && new Set(Object.values(TOOL_FAMILY_OF)).size === 6, "TOOL_FAMILY_OF covers every TOOL_DEFS entry exactly once, in 6 families", `map=${Object.keys(TOOL_FAMILY_OF).length} defs=${TOOL_DEFS.length}`);
+checkOk(Object.keys(TOOL_FAMILY_OF).length === 112 && TOOL_DEFS.every((t) => TOOL_FAMILY_OF[t.name] !== undefined) && new Set(Object.values(TOOL_FAMILY_OF)).size === 6, "TOOL_FAMILY_OF covers every TOOL_DEFS entry exactly once, in 6 families", `map=${Object.keys(TOOL_FAMILY_OF).length} defs=${TOOL_DEFS.length}`);
 const discEdit = listOperations({ family: "edit" });
 checkOk(discEdit.tools.length === 39 && discEdit.tools.every((t) => t.family === "edit"), "list_operations family=edit narrows to the 39 edit tools", `got ${discEdit.tools.length}`);
 let discBadFamily = null;
@@ -260,12 +260,12 @@ for (const [badArgs, why] of [[{ category: "nope" }, "unknown category"], [{ tim
   try { await listSceneTemplates(badArgs); } catch (e) { threw = e; }
   checkOk(threw?.code === "INVALID_ARG" && typeof threw?.message === "string" && threw.message.length > 0, `listSceneTemplates rejects ${why} with INVALID_ARG`, threw?.message ?? "no throw");
 }
-checkOk(toolProfile() === "full" && visibleTools().length === 111 && HOT_TOOLS.length === 18 && HOT_TOOLS.every((n) => TOOL_DEFS.some((t) => t.name === n)), "default profile is full (111 visible) and the 18 hot tools all exist", `profile=${toolProfile()} hot=${HOT_TOOLS.length}`);
+checkOk(toolProfile() === "full" && visibleTools().length === 112 && HOT_TOOLS.length === 18 && HOT_TOOLS.every((n) => TOOL_DEFS.some((t) => t.name === n)), "default profile is full (112 visible) and the 18 hot tools all exist", `profile=${toolProfile()} hot=${HOT_TOOLS.length}`);
 process.env.MEDIAKIT_TOOL_PROFILE = "hot";
 checkOk(toolProfile() === "hot" && visibleTools().length === 20 && visibleTools().some((t) => t.name === "list_operations") && visibleTools().some((t) => t.name === "describe_operation") && !visibleTools().some((t) => t.name === "chroma_key"), "hot profile narrows tools/list to 20 (18 hot + 2 discovery), chroma_key hidden", `visible=${visibleTools().length}`);
-checkOk(listOperations({}).tools.length === 111 && listOperations({}).visible_tools === 20, "list_operations still reports the FULL 111-tool catalog in hot profile (visible_tools 20)", JSON.stringify({ tools: listOperations({}).tools.length, visible: listOperations({}).visible_tools }));
+checkOk(listOperations({}).tools.length === 112 && listOperations({}).visible_tools === 20, "list_operations still reports the FULL 112-tool catalog in hot profile (visible_tools 20)", JSON.stringify({ tools: listOperations({}).tools.length, visible: listOperations({}).visible_tools }));
 process.env.MEDIAKIT_TOOL_PROFILE = "bogus";
-checkOk(toolProfile() === "full" && visibleTools().length === 111, "an unknown MEDIAKIT_TOOL_PROFILE value falls back to full (111 visible)", `profile=${toolProfile()}`);
+checkOk(toolProfile() === "full" && visibleTools().length === 112, "an unknown MEDIAKIT_TOOL_PROFILE value falls back to full (112 visible)", `profile=${toolProfile()}`);
 delete process.env.MEDIAKIT_TOOL_PROFILE;
 // Machine-readable contract (lượt 149): SPEC.json is generated from
 // the same TOOL_DEFS registry — the committed file must equal a
@@ -278,10 +278,10 @@ const specFresh = await buildSpec();
 checkOk(specOnDisk.spec_version === SPEC_VERSION && specFresh.spec_version === SPEC_VERSION, "SPEC.json carries spec_version 1", `on-disk=${specOnDisk.spec_version} fresh=${specFresh.spec_version}`);
 const pkgJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 checkOk(specOnDisk.mediakit_version === pkgJson.version && specFresh.mediakit_version === pkgJson.version, "SPEC.json mediakit_version matches package.json", `spec=${specOnDisk.mediakit_version} pkg=${pkgJson.version}`);
-checkOk(specOnDisk.tool_count === 111 && specFresh.tool_count === 111 && specOnDisk.tools.length === 111, "SPEC.json lists all 111 tools", `on-disk=${specOnDisk.tool_count} fresh=${specFresh.tool_count}`);
+checkOk(specOnDisk.tool_count === 112 && specFresh.tool_count === 112 && specOnDisk.tools.length === 112, "SPEC.json lists all 112 tools", `on-disk=${specOnDisk.tool_count} fresh=${specFresh.tool_count}`);
 checkOk(specText(specOnDisk) === specText(specFresh), "committed SPEC.json equals a fresh build byte for byte (regenerate with `npm run spec` when it drifts)", `hash on-disk=${specOnDisk.spec_hash?.slice(0, 12)} fresh=${specFresh.spec_hash.slice(0, 12)}`);
 checkOk(specOnDisk.spec_hash === specHash(specOnDisk.tools) && specFresh.spec_hash === specHash(specFresh.tools), "SPEC spec_hash is the sha256 of its own tools array", `hash=${specOnDisk.spec_hash.slice(0, 12)}…`);
-checkOk(specOnDisk.transports.join(",") === "stdio,http" && specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:32 edit:39 text:7 image:9 assemble:22 meta:2" && specOnDisk.families.reduce((n, f) => n + f.count, 0) === 111, "SPEC families split 32/39/7/9/22/2, sum to 111, transports stdio+http", specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" "));
+checkOk(specOnDisk.transports.join(",") === "stdio,http" && specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:33 edit:39 text:7 image:9 assemble:22 meta:2" && specOnDisk.families.reduce((n, f) => n + f.count, 0) === 112, "SPEC families split 33/39/7/9/22/2, sum to 112, transports stdio+http", specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" "));
 checkOk(specOnDisk.tools.every((t) => typeof t.name === "string" && ["inspect", "edit", "text", "image", "assemble", "meta"].includes(t.family) && ["READ", "PLAN", "WRITE", "DESTRUCTIVE"].includes(t.tier) && typeof t.summary === "string" && t.summary.length > 10 && t.summary.length <= 161 && typeof t.description === "string" && t.description.length > t.summary.length && t.inputSchema?.type === "object" && typeof t.inputSchema.properties === "object" && (t.inputSchema.required === undefined || Array.isArray(t.inputSchema.required))), "every SPEC tool entry has a known family/tier, a one-sentence summary, a longer description and an object JSON Schema with properties (required present only when the tool has required params — an all-optional schema has none)", specOnDisk.tools.filter((t) => !(t.inputSchema?.type === "object")).map((t) => t.name).join(","));
 checkOk(JSON.stringify(specOnDisk.tools.map((t) => t.name)) === JSON.stringify(TOOL_DEFS.map((t) => t.name)), "SPEC tool order follows the TOOL_DEFS registry order", `first=${specOnDisk.tools[0].name} last=${specOnDisk.tools.at(-1).name}`);
 checkOk(specOnDisk.tools.find((t) => t.name === "probe")?.inputSchema.properties.input?.type === "string" && specOnDisk.tools.find((t) => t.name === "trim")?.inputSchema.properties.stream_copy?.type === "boolean" && specOnDisk.tools.find((t) => t.name === "patch_manifest")?.tier === "DESTRUCTIVE", "SPEC schemas carry real parameter types (probe.input string, trim.stream_copy boolean) and patch_manifest stays DESTRUCTIVE", "");
@@ -4097,7 +4097,7 @@ checkOk(dedupCliJson.frame_count === 1 && dedupCliJson.dedup?.dropped === 19, "C
 // list_operations / describe_operation over MCP (lượt 147).
 const listOpsRes = await client.callTool({ name: "list_operations", arguments: {} });
 const listOpsJson = JSON.parse(listOpsRes.content[0].text);
-checkOk(listOpsJson.total_tools === 111 && listOpsJson.tools?.length === 111 && listOpsJson.families?.find((f) => f.name === "edit")?.count === 39 && listOpsJson.tools?.every((t) => typeof t.summary === "string"), "MCP list_operations lists 111 tools with families (edit 39) and summaries", `total=${listOpsJson.total_tools}`);
+checkOk(listOpsJson.total_tools === 112 && listOpsJson.tools?.length === 112 && listOpsJson.families?.find((f) => f.name === "edit")?.count === 39 && listOpsJson.tools?.every((t) => typeof t.summary === "string"), "MCP list_operations lists 112 tools with families (edit 39) and summaries", `total=${listOpsJson.total_tools}`);
 const listOpsEditRes = await client.callTool({ name: "list_operations", arguments: { family: "image" } });
 const listOpsEditJson = JSON.parse(listOpsEditRes.content[0].text);
 checkOk(listOpsEditJson.tools?.length === 9 && listOpsEditJson.tools?.every((t) => t.family === "image"), "MCP list_operations family=image returns the 9 image tools", `got ${listOpsEditJson.tools?.length}`);
@@ -10256,6 +10256,7 @@ checkOk(cwFbRes.isError !== true && near(cwFbJson.duration_after, 4.69, 0.05), "
 // then the tool over MCP + CLI on a real 2-shot fixture and a 9:16
 // -14 LUFS pass case built + normalized in-test.
 checkOk(JSON.stringify(reviewSampleTimes(10.039, 30, 12)) === JSON.stringify([0, 0.9, 1.81, 2.72, 3.62, 4.53, 5.44, 6.35, 7.25, 8.16, 9.07, 9.98]), "reviewSampleTimes: 12 even times 0..9.98 on a 10.039s/30fps film — the last time clamps to duration-0.05 (frame pts are offset by stream start, duration-1/fps alone overshoots the last frame)", JSON.stringify(reviewSampleTimes(10.039, 30, 12)));
+checkOk(JSON.stringify(reviewSampleTimes(20.8, 30, 12)) === JSON.stringify([0, 1.88, 3.77, 5.65, 7.54, 9.43, 11.31, 13.2, 15.09, 16.97, 18.86, 20.75]), "reviewSampleTimes: 12 even times 0..20.75 on a 20.8s/30fps film — the last time stays under the last frame pts 20.767 (lượt 214: sampling the format duration 20.836 asked for 20.78, past the last frame)", JSON.stringify(reviewSampleTimes(20.8, 30, 12)));
 checkOk(JSON.stringify(reviewSampleTimes(0.05, 30, 12)) === JSON.stringify([0, 0.01]), "reviewSampleTimes dedups to [0, 0.01] on a 0.05s clip (every midpoint floors to the same hundredth)", JSON.stringify(reviewSampleTimes(0.05, 30, 12)));
 checkOk(reviewSampleTimes(6, 30, 1).length === 1 && reviewSampleTimes(6, 30, 1)[0] === 0, "reviewSampleTimes with 1 frame returns [0]", JSON.stringify(reviewSampleTimes(6, 30, 1)));
 const rzFilters = reviewSafeZoneFilters(REVIEW_SAFE_ZONE_COMBINED);
@@ -10292,12 +10293,95 @@ checkOk(reviewPassRes.isError !== true && reviewPassJson.verdict === "pass" && r
 const reviewPassSheet = await client.callTool({ name: "probe", arguments: { input: reviewPassJson.sheet } });
 const reviewPassSheetJson = JSON.parse(reviewPassSheet.content[0].text);
 checkOk(reviewPassSheetJson.video?.width === 1440 && reviewPassSheetJson.video?.height === 852, "review 9:16 sheet is 1440x852 (6x240 tiles, 2 rows of 426px)", JSON.stringify(reviewPassSheetJson.video));
+// Lượt 214 dogfood regression: audio longer than video (format
+// duration 6s, video stream 3s) — sampling the format duration
+// asked for a frame at 5.95s, past the last video frame at 2.967s,
+// and review died with MEASURE_FAILED. Sampling the video clock
+// (last time 2.95s) must review fine.
+const reviewLongAudio = path.join(root, "outputs/mcp-review-audiolong.mp4");
+await execFileAsync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=red:s=640x360:r=30:d=3", "-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-t", "6", reviewLongAudio]);
+const reviewLongRes = await client.callTool({ name: "review", arguments: { input: reviewLongAudio, output_dir: path.join(root, "outputs/mcp-review-audiolong") } });
+const reviewLongJson = JSON.parse(reviewLongRes.content[0].text);
+checkOk(reviewLongRes.isError !== true && reviewLongJson.sheet_frames === 12 && existsSync(reviewLongJson.sheet) && existsSync(reviewLongJson.review_json), "MCP review on audio-longer-than-video (6s audio, 3s video): no MEASURE_FAILED, 12-frame sheet written", JSON.stringify({ verdict: reviewLongJson.verdict, frames: reviewLongJson.sheet_frames }));
 const reviewCli = await runCli(["review", path.join(root, "test/scenes-source.mp4"), "--platform", "youtube", "-o", path.join(root, "outputs/mcp-review-cli")]);
 checkOk(reviewCli.code === 1 && /"verdict": "needs_fixes"/.test(reviewCli.out), "CLI review exits 1 on needs_fixes and prints the verdict", reviewCli.out.slice(0, 200));
 const reviewCliRound = await runCliExpectError(["review", path.join(root, "test/scenes-source.mp4"), "--round", "4"]);
 checkOk(typeof reviewCliRound === "string" && /round.*must be <= 3/.test(reviewCliRound), "CLI review --round 4 fails with the 3-round limit", String(reviewCliRound).slice(0, 200));
 const reviewCliTypo = await runCliExpectError(["review", path.join(root, "test/scenes-source.mp4"), "--platforms", "tiktok"]);
 checkOk(typeof reviewCliTypo === "string" && /did you mean --platform/.test(reviewCliTypo), "CLI review --platforms is rejected with a did-you-mean for --platform", String(reviewCliTypo).slice(0, 200));
+
+// review_ui (lượt 214, VidMcp stdlib-only review UI): pure
+// decision/range/page helpers, then the tool over MCP on the
+// scenes-source review dir (review.json already exists for the
+// same input, so no re-run), then the CLI blocking until the
+// decision.
+checkOk(JSON.stringify(parseReviewDecision({ decision: "approve" })) === JSON.stringify({ decision: "approve", note: "" }) && parseReviewDecision({ decision: "revise", note: "fix lufs" }).note === "fix lufs", "parseReviewDecision: approve defaults note to empty, revise keeps the note", "");
+const reviewUiThrow = (fn, re) => { try { fn(); return false; } catch (e) { return re.test(e.message); } };
+checkOk(reviewUiThrow(() => parseReviewDecision({ decision: "maybe" }), /approve, revise, reject/) && reviewUiThrow(() => parseReviewDecision({ decision: "approve", note: "x".repeat(501) }), /max 500/) && reviewUiThrow(() => parseReviewDecision({ decision: "approve", note: 3 }), /must be a string/) && reviewUiThrow(() => parseReviewDecision(null), /must be a JSON object/), "parseReviewDecision refuses a bad decision, a >500-char note, a non-string note and a null body", "");
+checkOk(JSON.stringify(parseRangeHeader("bytes=0-99", 1000)) === JSON.stringify({ start: 0, end: 99 }) && JSON.stringify(parseRangeHeader("bytes=500-", 1000)) === JSON.stringify({ start: 500, end: 999 }) && JSON.stringify(parseRangeHeader("bytes=-100", 1000)) === JSON.stringify({ start: 900, end: 999 }) && parseRangeHeader("bytes=2000-3000", 1000) === null && parseRangeHeader("items=0-1", 1000) === null && parseRangeHeader("bytes=-", 1000) === null, "parseRangeHeader: closed/open/suffix ranges resolve, out-of-bounds and garbage return null", "");
+checkOk(escapeHtml('<a href="x">&') === "&lt;a href=&quot;x&quot;&gt;&amp;", "escapeHtml escapes < > & and quotes", "");
+const reviewUiPage = buildReviewUiPage({ review: { verdict: "needs_fixes", summary: "1 check fails <b>", eye_check: "look", sheet: "sheet.jpg", checks: [{ name: "codec", ok: true, detail: "h264" }, { name: "lufs", ok: false, detail: "-20 LUFS" }], defects: [{ check: "lufs", detail: "too quiet" }] }, stripFiles: ["strip-01-1.000s.png"], videoName: "film.mp4" });
+checkOk(reviewUiPage.includes("Approve") && reviewUiPage.includes("Revise") && reviewUiPage.includes("Reject") && reviewUiPage.includes('src="/video"') && reviewUiPage.includes('src="/sheet"') && reviewUiPage.includes("/strips/strip-01-1.000s.png") && reviewUiPage.includes("FAIL") && reviewUiPage.includes("1 check fails &lt;b&gt;") && !reviewUiPage.includes("1 check fails <b>"), "buildReviewUiPage: video + sheet + strip + 3 decision buttons + FAIL row, summary HTML-escaped (the template's own <b> tags are fine — only the raw user string must not appear)", "");
+const reviewUiRec = reviewUiDecisionRecord({ decision: "approve", note: "ship", round: 2, input: "/x/f.mp4", inputSha256: "ab12", reviewJson: "/x/f.review/review.json" });
+checkOk(reviewUiRec.decision === "approve" && reviewUiRec.note === "ship" && reviewUiRec.round === 2 && reviewUiRec.input_sha256 === "ab12" && typeof reviewUiRec.at === "string", "reviewUiDecisionRecord carries decision/note/round/sha256/timestamp", JSON.stringify(reviewUiRec));
+await rm(path.join(root, "outputs/mcp-review-scenes/decisions.jsonl"), { force: true });
+const reviewUiRes = await client.callTool({ name: "review_ui", arguments: { input: path.join(root, "test/scenes-source.mp4"), review_dir: path.join(root, "outputs/mcp-review-scenes"), port: 0 } });
+const reviewUiJson = JSON.parse(reviewUiRes.content[0].text);
+checkOk(reviewUiRes.isError !== true && /^http:\/\/127\.0\.0\.1:\d+\/$/.test(reviewUiJson.url) && reviewUiJson.verdict === "needs_fixes" && reviewUiJson.strips === 1 && reviewUiJson.decisions === 0 && reviewUiJson.once === true, "MCP review_ui starts on a free localhost port and reports the existing review (needs_fixes, 1 strip, 0 decisions)", JSON.stringify({ url: reviewUiJson.url, verdict: reviewUiJson.verdict }));
+const reviewUiBase = reviewUiJson.url;
+const reviewUiPageRes = await fetch(reviewUiBase);
+const reviewUiPageText = await reviewUiPageRes.text();
+checkOk(reviewUiPageRes.status === 200 && reviewUiPageText.includes("Approve") && reviewUiPageText.includes("sheet"), "review_ui GET / serves the decision page with Approve + sheet", reviewUiPageText.slice(0, 120));
+const reviewUiStatusRes = await fetch(`${reviewUiBase}status`);
+const reviewUiStatus = await reviewUiStatusRes.json();
+checkOk(reviewUiStatusRes.status === 200 && reviewUiStatus.status === "open" && reviewUiStatus.decisions === 0, "review_ui GET /status reports open with 0 decisions", JSON.stringify(reviewUiStatus));
+const reviewUiVideoRes = await fetch(`${reviewUiBase}video`, { headers: { Range: "bytes=0-99" } });
+checkOk(reviewUiVideoRes.status === 206 && (reviewUiVideoRes.headers.get("content-range") ?? "").startsWith("bytes 0-99/") && reviewUiVideoRes.headers.get("content-length") === "100", "review_ui GET /video answers a Range with 206 + Content-Range + 100 bytes", reviewUiVideoRes.headers.get("content-range") ?? "");
+const reviewUiSheetRes = await fetch(`${reviewUiBase}sheet`);
+checkOk(reviewUiSheetRes.status === 200 && (reviewUiSheetRes.headers.get("content-type") ?? "").includes("image/jpeg"), "review_ui GET /sheet serves the contact sheet as JPEG", reviewUiSheetRes.headers.get("content-type") ?? "");
+const reviewUiStripName = path.basename(reviewScenesJson.strips[0].file);
+const reviewUiStripRes = await fetch(`${reviewUiBase}strips/${reviewUiStripName}`);
+checkOk(reviewUiStripRes.status === 200 && (reviewUiStripRes.headers.get("content-type") ?? "").includes("image/png"), "review_ui GET /strips/<name> serves the cut strip", reviewUiStripRes.headers.get("content-type") ?? "");
+const reviewUiStripBad = await fetch(`${reviewUiBase}strips/..%2Freview.json`);
+checkOk(reviewUiStripBad.status === 404, "review_ui GET /strips/..%2Freview.json is refused (no traversal)", String(reviewUiStripBad.status));
+const reviewUiBadDec = await fetch(`${reviewUiBase}decision`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision: "maybe" }) });
+checkOk(reviewUiBadDec.status === 400, "review_ui POST /decision with a bad decision is 400 and the server stays open", String(reviewUiBadDec.status));
+const reviewUiDecRes = await fetch(`${reviewUiBase}decision`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision: "revise", note: "fix lufs" }) });
+const reviewUiDec = await reviewUiDecRes.json();
+checkOk(reviewUiDecRes.status === 200 && reviewUiDec.recorded === true && reviewUiDec.decision === "revise" && reviewUiDec.decisions === 1, "review_ui POST /decision records revise as decisions #1", JSON.stringify(reviewUiDec));
+const reviewUiDecisions = (await readFile(path.join(root, "outputs/mcp-review-scenes/decisions.jsonl"), "utf8")).trim().split("\n").map((l) => JSON.parse(l));
+const reviewUiSha = await sha256File(path.join(root, "test/scenes-source.mp4"));
+checkOk(reviewUiDecisions.length === 1 && reviewUiDecisions[0].decision === "revise" && reviewUiDecisions[0].note === "fix lufs" && reviewUiDecisions[0].round === 1 && reviewUiDecisions[0].input_sha256 === reviewUiSha, "decisions.jsonl holds the one revise record with the input sha256", JSON.stringify(reviewUiDecisions[0]));
+let reviewUiClosed = false;
+for (let i = 0; i < 25 && !reviewUiClosed; i++) {
+  await new Promise((r) => setTimeout(r, 200));
+  try { await fetch(`${reviewUiBase}status`); } catch { reviewUiClosed = true; }
+}
+checkOk(reviewUiClosed, "review_ui server closes itself after the first decision (once=true)", "");
+const reviewUiHostRes = await client.callTool({ name: "review_ui", arguments: { input: path.join(root, "test/scenes-source.mp4"), review_dir: path.join(root, "outputs/mcp-review-scenes"), host: "0.0.0.0" } });
+checkOk(reviewUiHostRes.isError === true && /localhost only/.test(reviewUiHostRes.content[0].text), "MCP review_ui refuses a non-loopback host", reviewUiHostRes.content[0].text.slice(0, 160));
+// CLI review-ui blocks until the decision, then prints it and
+// exits 0. Grab a free port first (bind 0, read it, close).
+const reviewUiCliPort = await new Promise((resolve) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+await rm(path.join(root, "outputs/mcp-review-916/decisions.jsonl"), { force: true });
+const reviewUiCliChild = spawn(process.execPath, [path.join(root, "bin/mediakit.js"), "review-ui", path.join(root, "outputs/mcp-review-916.mp4"), "--port", String(reviewUiCliPort), "-o", path.join(root, "outputs/mcp-review-916")], { env: { ...process.env } });
+let reviewUiCliOut = "";
+let reviewUiCliErr = "";
+reviewUiCliChild.stdout.on("data", (d) => { reviewUiCliOut += d; });
+reviewUiCliChild.stderr.on("data", (d) => { reviewUiCliErr += d; });
+const reviewUiCliExit = new Promise((resolve, reject) => { const to = setTimeout(() => reject(new Error("review-ui CLI did not exit in 30s")), 30000); reviewUiCliChild.on("exit", (code) => { clearTimeout(to); resolve(code); }); });
+const reviewUiCliUrl = await new Promise((resolve, reject) => {
+  const to = setTimeout(() => reject(new Error("review-ui CLI did not print its URL in 30s")), 30000);
+  const onData = () => { const m = /review-ui: open (http:\/\/127\.0\.0\.1:\d+\/)/.exec(reviewUiCliErr); if (m) { clearTimeout(to); resolve(m[1]); } };
+  reviewUiCliChild.stderr.on("data", onData);
+  reviewUiCliChild.on("error", (e) => { clearTimeout(to); reject(e); });
+  onData();
+});
+const reviewUiCliDec = await fetch(`${reviewUiCliUrl}decision`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision: "approve", note: "cli ok" }) });
+const reviewUiCliDecJson = await reviewUiCliDec.json();
+const reviewUiCliCode = await reviewUiCliExit;
+const reviewUiCliJson = JSON.parse(reviewUiCliOut);
+checkOk(reviewUiCliDec.status === 200 && reviewUiCliDecJson.recorded === true && reviewUiCliCode === 0 && reviewUiCliJson.decision === "approve" && reviewUiCliJson.timed_out === false && reviewUiCliJson.url === reviewUiCliUrl, "CLI review-ui blocks until the decision, then exits 0 printing the recorded approve", reviewUiCliOut.slice(0, 200));
 
 // critic (lượt 211, VidMcp Critic-ensemble + claude-video-vision
 // perception-layer evidence): pure scorers + assembly, then the tool
@@ -11161,7 +11245,7 @@ const metaNestedJson = JSON.parse(metaNested.contents[0].text);
 checkOk(metaNestedJson.relative_path === "test/nested/deep-clip.mp4" && near(metaNestedJson.duration_seconds, 10, 0.05), "videos://{+filename}/metadata reaches a nested path (reserved expansion)", JSON.stringify(metaNestedJson).slice(0, 160));
 const infoRes = await client.readResource({ uri: "videos://workspace/info" });
 const infoJson = JSON.parse(infoRes.contents[0].text);
-checkOk(infoJson.root === root && infoJson.tools_total === 111 && infoJson.tools_available >= 48 && typeof infoJson.ffmpeg_version === "string" && infoJson.media_files === listJson.total_files, "videos://workspace/info reports root, 111 tools, ffmpeg version, media count matching the list", JSON.stringify(infoJson).slice(0, 300));
+checkOk(infoJson.root === root && infoJson.tools_total === 112 && infoJson.tools_available >= 48 && typeof infoJson.ffmpeg_version === "string" && infoJson.media_files === listJson.total_files, "videos://workspace/info reports root, 112 tools, ffmpeg version, media count matching the list", JSON.stringify(infoJson).slice(0, 300));
 const escText = await readResourceExpectError(client, "videos://../package.json/metadata");
 checkOk(/escapes the workspace root/.test(escText), "videos://../package.json/metadata is refused as a workspace escape", escText.slice(0, 200));
 const notMediaText = await readResourceExpectError(client, "videos://package.json/metadata");
@@ -12807,7 +12891,10 @@ checkOk(vcStripProbe.streams?.[0]?.width === 1280 && vcStripProbe.streams?.[0]?.
 const vcCliStripsJson = await runCliJson(["verify-cuts", vcStage.manifestPath, vcFinalPath, "--strips"]);
 checkOk(vcCliStripsJson.strips?.length === 3 && vcCliStripsJson.strips_dir === path.join(vcOut, "final.cut-strips") && vcCliStripsJson.strips.every((s) => existsSync(s.file)), "CLI verify-cuts --strips writes the default <stem>.cut-strips/ dir next to the video", JSON.stringify(vcCliStripsJson.strips_dir));
 // Edge clamps: cuts at 0.5s and 3.5s on a 4s film — offsets clamp
-// into [0, duration-0.05] instead of going negative/past the end.
+// into [0, videoDuration-0.05] instead of going negative/past the
+// end. The clamp runs on the VIDEO clock (4.0s of video, last frame
+// 3.967s), not the format duration (4.01s with the audio tail) —
+// lượt 214: 3.5+0.5 clamps to 3.95, not 3.96.
 // (Shots are 0.5/3.0/0.5s: assemble refuses shots under 0.5s, so
 // 0.5s is the earliest a first cut can sit and 3.5s the latest a
 // last cut can sit on a 4s film.)
@@ -12820,8 +12907,8 @@ const vcEdgePath = path.join(vcEdgeOut, "final.mp4");
 const vcEdgeRes = await client.callTool({ name: "verify_cuts", arguments: { manifest_path: vcEdgeStage.manifestPath, video: vcEdgePath, strips: true } }, undefined, { timeout: 300000 });
 const vcEdgeJson = JSON.parse(vcEdgeRes.content[0].text);
 const vcEdgeFrames = (vcEdgeJson.strips ?? []).map((s) => s.frames?.map((f) => f.seconds));
-checkOk(vcEdgeJson.strips?.length === 2 && JSON.stringify(vcEdgeFrames) === JSON.stringify([[0, 0.4, 0.6, 1], [3, 3.4, 3.6, 3.96]]) && vcEdgeJson.strips.every((s) => s.file && existsSync(s.file) && s.skipped_reason === null) && vcEdgeJson.strips_dir === path.join(vcEdgeOut, "final.cut-strips"),
-  "verify_cuts --strips clamps offsets at the film edges (cut 0.5s -> [0,0.4,0.6,1.0], cut 3.5s -> [3.0,3.4,3.6,3.96])", JSON.stringify(vcEdgeFrames));
+checkOk(vcEdgeJson.strips?.length === 2 && JSON.stringify(vcEdgeFrames) === JSON.stringify([[0, 0.4, 0.6, 1], [3, 3.4, 3.6, 3.95]]) && vcEdgeJson.strips.every((s) => s.file && existsSync(s.file) && s.skipped_reason === null) && vcEdgeJson.strips_dir === path.join(vcEdgeOut, "final.cut-strips"),
+  "verify_cuts --strips clamps offsets at the film edges (cut 0.5s -> [0,0.4,0.6,1.0], cut 3.5s -> [3.0,3.4,3.6,3.95])", JSON.stringify(vcEdgeFrames));
 // verify_cuts --audio (turn 157, idea: MakeMyClip checkCuts +
 // mrpaidsocial layer2-transcript.ts): the SOUND at each hard cut — RMS
 // energy 0.06s each side (above -30 dBFS flags suspect_word) and
@@ -14687,7 +14774,7 @@ checkOk(explainSynth("REVISION_MISMATCH", "revision mismatch").kind === "fix-arg
 // the tier table, the MCP annotations, and the measured estimate.
 const safetyRes = await client.callTool({ name: "safety", arguments: {} });
 const safetyJson = JSON.parse(safetyRes.content[0].text);
-checkOk(safetyJson.total_tools === 111 && safetyJson.counts.READ === 34 && safetyJson.counts.PLAN === 5 && safetyJson.counts.WRITE === 70 && safetyJson.counts.DESTRUCTIVE === 2, "safety counts the tiers: 34 READ / 5 PLAN / 70 WRITE / 2 DESTRUCTIVE of 111 tools", JSON.stringify(safetyJson.counts));
+checkOk(safetyJson.total_tools === 112 && safetyJson.counts.READ === 34 && safetyJson.counts.PLAN === 5 && safetyJson.counts.WRITE === 71 && safetyJson.counts.DESTRUCTIVE === 2, "safety counts the tiers: 34 READ / 5 PLAN / 70 WRITE / 2 DESTRUCTIVE of 112 tools", JSON.stringify(safetyJson.counts));
 checkOk(JSON.stringify(safetyJson.tiers.DESTRUCTIVE.tools) === JSON.stringify(["patch_manifest", "edit_session"]), "DESTRUCTIVE is a closed set of two guarded in-place writers: patch_manifest + edit_session", JSON.stringify(safetyJson.tiers.DESTRUCTIVE.tools));
 const tierOf = {};
 for (const [tier, v] of Object.entries(safetyJson.tiers)) for (const n of v.tools) tierOf[n] = tier;
@@ -14860,7 +14947,7 @@ await checkBitrate("extract_audio", "extract_audio", { input: richSrc, output: p
 await checkBitrate("convert", "convert", { input: richSrc, output: path.join(root, "outputs/mcp-bitrate-convert.mp4"), video_codec: "libx264", audio_codec: "aac" }, path.join(root, "outputs/mcp-bitrate-convert.mp4"));
 await checkBitrate("pip mix", "pip", { input: richSrc, pip: path.join(root, "test/source2.mp4"), output: path.join(root, "outputs/mcp-bitrate-pip.mp4"), audio: "mix" }, path.join(root, "outputs/mcp-bitrate-pip.mp4"));
 
-// HTTP mode (turn 53): the same 111 tools over REST + JSON-RPC on an
+// HTTP mode (turn 53): the same 112 tools over REST + JSON-RPC on an
 // ephemeral loopback port — no network, no real server process. The
 // probe call goes through the HTTP dispatch, not the stdio client,
 // so a divergence between the two transports fails here.
@@ -14920,11 +15007,11 @@ async function readSse(url, { maxMs = 120000 } = {}) {
   }
   return { status: res.status, contentType, events, timedOut };
 }
-checkOk(httpMeta.status === 200 && httpMeta.json?.name === "mediakit-for-agents" && httpMeta.json?.version === "0.1.0" && httpMeta.json?.transport === "http" && httpMeta.json?.tools === 111, "GET /mcp reports name/version/transport and 111 tools", JSON.stringify(httpMeta.json));
+checkOk(httpMeta.status === 200 && httpMeta.json?.name === "mediakit-for-agents" && httpMeta.json?.version === "0.1.0" && httpMeta.json?.transport === "http" && httpMeta.json?.tools === 112, "GET /mcp reports name/version/transport and 112 tools", JSON.stringify(httpMeta.json));
 const httpRoot = await httpCall("GET", "/");
 checkOk(httpRoot.status === 200 && httpRoot.json?.name === "mediakit-for-agents", "GET / returns the same metadata as GET /mcp", JSON.stringify(httpRoot.json));
 const httpTools = await httpCall("GET", "/mcp/tools");
-checkOk(httpTools.status === 200 && httpTools.json?.tools?.length === 111 && httpTools.json.tools.every((t) => t.inputSchema?.type === "object" && typeof t.description === "string"), "GET /mcp/tools lists 111 tools, each with a JSON inputSchema object", `count=${httpTools.json?.tools?.length}`);
+checkOk(httpTools.status === 200 && httpTools.json?.tools?.length === 112 && httpTools.json.tools.every((t) => t.inputSchema?.type === "object" && typeof t.description === "string"), "GET /mcp/tools lists 112 tools, each with a JSON inputSchema object", `count=${httpTools.json?.tools?.length}`);
 // Progressive discovery over HTTP (lượt 147): hot profile narrows
 // tools/list on the wire too — listTools() reads the env per call,
 // so flipping it here changes the same in-process server, and the
@@ -14938,7 +15025,7 @@ const httpRpcHot = await httpCall("POST", "/", { jsonrpc: "2.0", id: 7, method: 
 checkOk(httpRpcHot.status === 200 && httpRpcHot.json?.result?.tools?.length === 20, "JSON-RPC tools/list in hot profile also returns 20 tools", `count=${httpRpcHot.json?.result?.tools?.length}`);
 delete process.env.MEDIAKIT_TOOL_PROFILE;
 const httpToolsFull = await httpCall("GET", "/mcp/tools");
-checkOk(httpToolsFull.json?.tools?.length === 111, "clearing MEDIAKIT_TOOL_PROFILE restores the full 111-tool list", `count=${httpToolsFull.json?.tools?.length}`);
+checkOk(httpToolsFull.json?.tools?.length === 112, "clearing MEDIAKIT_TOOL_PROFILE restores the full 112-tool list", `count=${httpToolsFull.json?.tools?.length}`);
 const httpProbeSchema = httpTools.json?.tools?.find((t) => t.name === "probe");
 checkOk(httpProbeSchema?.inputSchema?.properties?.input?.type === "string" && (httpProbeSchema.inputSchema.required ?? []).includes("input"), "probe's HTTP inputSchema requires a string input (zod -> JSON schema conversion is faithful)", JSON.stringify(httpProbeSchema?.inputSchema).slice(0, 200));
 const httpProbe = await httpCall("POST", "/mcp/tools/probe/invoke", { arguments: { input: path.join(root, "test/source.mp4") } });
@@ -15046,7 +15133,7 @@ checkOk(httpRpcInit.status === 200 && typeof httpRpcInit.json?.result?.protocolV
 const httpRpcPing = await httpCall("POST", "/", { jsonrpc: "2.0", id: 2, method: "ping" });
 checkOk(httpRpcPing.status === 200 && JSON.stringify(httpRpcPing.json?.result) === "{}", "JSON-RPC ping returns an empty result", JSON.stringify(httpRpcPing.json));
 const httpRpcList = await httpCall("POST", "/", { jsonrpc: "2.0", id: 3, method: "tools/list" });
-checkOk(httpRpcList.status === 200 && httpRpcList.json?.result?.tools?.length === 111, "JSON-RPC tools/list returns the same 111 tools as stdio", `count=${httpRpcList.json?.result?.tools?.length}`);
+checkOk(httpRpcList.status === 200 && httpRpcList.json?.result?.tools?.length === 112, "JSON-RPC tools/list returns the same 112 tools as stdio", `count=${httpRpcList.json?.result?.tools?.length}`);
 const httpRpcCall = await httpCall("POST", "/", { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "probe", arguments: { input: path.join(root, "test/source.mp4") } } });
 const httpRpcCallBody = JSON.parse(httpRpcCall.json?.result?.content?.[0]?.text ?? "{}");
 checkOk(httpRpcCall.status === 200 && near(httpRpcCallBody.duration_seconds, 10, 0.1) && httpRpcCallBody.video?.width === 1280, "JSON-RPC tools/call probe returns the same 10s/1280 result as stdio", JSON.stringify(httpRpcCallBody).slice(0, 200));

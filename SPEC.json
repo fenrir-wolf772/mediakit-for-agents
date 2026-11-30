@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "mediakit_version": "0.1.0",
-  "tool_count": 111,
+  "tool_count": 112,
   "transports": [
     "stdio",
     "http"
@@ -10,7 +10,7 @@
     {
       "name": "inspect",
       "description": "Measure a file and answer a question — probe, QC, tempo, hooks, chapters.",
-      "count": 32
+      "count": 33
     },
     {
       "name": "edit",
@@ -6454,6 +6454,81 @@
       }
     },
     {
+      "name": "review_ui",
+      "family": "inspect",
+      "tier": "WRITE",
+      "summary": "Serve a finished video's review on localhost (stdlib-only node:http, 127.0.0.1 only, no external assets): one page with the video, the contact sheet, the cut…",
+      "description": "Serve a finished video's review on localhost (stdlib-only node:http, 127.0.0.1 only, no external assets): one page with the video, the contact sheet, the cut strips, the checks table and Approve / Revise / Reject buttons. Starts in the background and returns at once with the URL; the server stops itself after the first decision (once, default true) or after timeout_seconds (default 1800) with no decision. Each decision (approve/revise/reject + optional note, max 500 chars) is appended to <review-dir>/decisions.jsonl with the input sha256 and round — a record, NOT a render gate (assemble render still needs assemble --mode approve). If no review.json exists in the review dir, review runs first with the given recipe options. Port 0 picks a free port; host must be a loopback address.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to the finished video to review"
+          },
+          "review_dir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Review directory holding review.json/sheet.jpg/strips/ (default <video-stem>.review/ next to the video; created + review run when missing)"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535,
+            "default": 0,
+            "description": "Port to bind (default 0 = a free port; the actual port is in the result)"
+          },
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "default": "127.0.0.1",
+            "description": "Bind address — loopback only (127.0.0.1, ::1, localhost); anything else is refused"
+          },
+          "once": {
+            "type": "boolean",
+            "default": true,
+            "description": "Stop the server after the first decision (default true; false keeps it open until timeout)"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "default": 1800,
+            "description": "Stop with no decision after this many seconds (default 1800)"
+          },
+          "round": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3,
+            "default": 1,
+            "description": "Review round 1-3 (default 1; only used when review runs first)"
+          },
+          "platform": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Platform recipe for the review when it runs first: tiktok, reels, shorts, youtube, instagram-feed, instagram-story, linkedin"
+          },
+          "recipe_file": {
+            "$ref": "#/properties/review_dir",
+            "description": "Path to a recipe JSON file (same fields as the review tool; only used when review runs first)"
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24,
+            "default": 12,
+            "description": "Frames on the contact sheet when review runs first (default 12, max 24)"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
       "name": "critic",
       "family": "inspect",
       "tier": "READ",
@@ -7033,7 +7108,7 @@
       "family": "meta",
       "tier": "READ",
       "summary": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the…",
-      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 111 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 112 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7728,5 +7803,5 @@
       }
     }
   ],
-  "spec_hash": "a805ef82ab7653dddcdabfd54f34193362780da53e944b98de7df57f671f273e"
+  "spec_hash": "daac724c7065d7da93bf7668d0976d0aa88056c76649bd49a7590f54f4919013"
 }

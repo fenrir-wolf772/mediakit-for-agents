@@ -2623,6 +2623,54 @@ export const TOOL_DEFS = [
   })),
   },
 
+  // Review UI (VidMcp's stdlib-only review UI idea, lượt 210 —
+  // ThreadingHTTPServer + Approve/Reject/Revise persisted as
+  // JSONL; video-editor-mcp's "small enough to read end to end"
+  // is the bar): serve the finished video + its review artifacts
+  // (sheet, strips, checks) on localhost so the director opens
+  // one page and clicks a verdict. The server starts in the
+  // background and this call returns at once with the URL — it
+  // stops itself after the first decision (once, default true) or
+  // after timeout_seconds (default 1800) with no decision. A
+  // decision is appended to <review-dir>/decisions.jsonl (one JSON
+  // object per line) and is a RECORD, not a render gate: it never
+  // approves an assemble render. If no review.json exists in the
+  // review dir, review runs first (same recipe options as the
+  // review tool) so the page has something to show.
+  {
+    name: "review_ui",
+    tier: "WRITE",
+    description: "Serve a finished video's review on localhost (stdlib-only node:http, 127.0.0.1 only, no external assets): one page with the video, the contact sheet, the cut strips, the checks table and Approve / Revise / Reject buttons. Starts in the background and returns at once with the URL; the server stops itself after the first decision (once, default true) or after timeout_seconds (default 1800) with no decision. Each decision (approve/revise/reject + optional note, max 500 chars) is appended to <review-dir>/decisions.jsonl with the input sha256 and round — a record, NOT a render gate (assemble render still needs assemble --mode approve). If no review.json exists in the review dir, review runs first with the given recipe options. Port 0 picks a free port; host must be a loopback address.",
+    schema: {
+    input: pathSchema.describe("Path to the finished video to review"),
+    review_dir: pathSchema.optional().describe("Review directory holding review.json/sheet.jpg/strips/ (default <video-stem>.review/ next to the video; created + review run when missing)"),
+    port: z.number().int().min(0).max(65535).default(0).describe("Port to bind (default 0 = a free port; the actual port is in the result)"),
+    host: z.string().min(1).default("127.0.0.1").describe("Bind address — loopback only (127.0.0.1, ::1, localhost); anything else is refused"),
+    once: z.boolean().default(true).describe("Stop the server after the first decision (default true; false keeps it open until timeout)"),
+    timeout_seconds: z.number().int().min(60).max(86400).default(1800).describe("Stop with no decision after this many seconds (default 1800)"),
+    round: z.number().int().min(1).max(3).default(1).describe("Review round 1-3 (default 1; only used when review runs first)"),
+    platform: z.string().min(1).optional().describe("Platform recipe for the review when it runs first: tiktok, reels, shorts, youtube, instagram-feed, instagram-story, linkedin"),
+    recipe_file: pathSchema.optional().describe("Path to a recipe JSON file (same fields as the review tool; only used when review runs first)"),
+    frames: z.number().int().min(1).max(24).default(12).describe("Frames on the contact sheet when review runs first (default 12, max 24)"),
+  },
+    handler: async (a) => safe(async () => {
+      const started = await core.startReviewUi({
+        input: a.input,
+        reviewDir: a.review_dir ?? null,
+        port: a.port,
+        host: a.host,
+        once: a.once,
+        timeoutSeconds: a.timeout_seconds,
+        round: a.round,
+        platform: a.platform ?? null,
+        recipeFile: a.recipe_file ?? null,
+        frames: a.frames,
+      });
+      const { closed, ...rest } = started;
+      return rest;
+    }),
+  },
+
   // Ensemble critic for a rendered assemble film (VidMcp's
   // Critic-ensemble idea, lượt 210 — 7 axes {score, threshold,
   // fix_tool}, overall = mean, a failing axis maps to a fix_route;
@@ -2975,7 +3023,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 111 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 112 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -3314,7 +3362,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 111 tools and tools/list dumps the full JSON schema
+// The catalog is 112 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -3339,14 +3387,14 @@ export const TOOL_FAMILY_DESCRIPTIONS = {
 };
 
 export const TOOL_FAMILY_OF = {
-  // inspect (32)
+  // inspect (33)
   probe: "inspect", check: "inspect", cropdetect: "inspect", scenes: "inspect",
   keyframes: "inspect", audio_levels: "inspect", motion: "inspect", bpm: "inspect",
   beat_grid: "inspect", tempo_drift: "inspect", hook: "inspect", highlights: "inspect",
   sharpness: "inspect",
   chapters: "inspect", measure_pace: "inspect", search_words: "inspect", find: "inspect",
   determinism: "inspect", verify: "inspect", verify_cuts: "inspect", diagnose: "inspect",
-  review: "inspect", critic: "inspect", gate: "inspect",
+  review: "inspect", review_ui: "inspect", critic: "inspect", gate: "inspect",
   transitions: "inspect", estimate_conversion: "inspect", doctor: "inspect",
   qa_report: "inspect", audit: "inspect", safety: "inspect", receipt: "inspect",
   clean_temp: "inspect",

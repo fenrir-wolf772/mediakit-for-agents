@@ -5,6 +5,7 @@
  * interpreted as a shell command.
  */
 import { execFile, spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { access, appendFile, chmod, copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { constants as fsConstants, createReadStream, createWriteStream } from "node:fs";
@@ -14135,6 +14136,10 @@ const TOOL_REQUIREMENTS = {
   // (hstack), measures loudness (loudnorm), and finds cuts with the
   // content detector (select + signalstats, same as scenes).
   review: { filters: ["scale", "tile", "drawtext", "drawbox", "hstack", "loudnorm", "select", "signalstats"] },
+  // review_ui serves review's artifacts and runs reviewVideo when
+  // no review.json exists — the same capabilities as review, no
+  // new one (the HTTP server is stdlib-only).
+  review_ui: { filters: ["scale", "tile", "drawtext", "drawbox", "hstack", "loudnorm", "select", "signalstats"] },
   // critic scores motion (motion's filters) + loudness (loudnorm) +
   // flicker (fps/scale/format rawvideo) + cuts (verify_cuts' draft +
   // detector) — the union of their capabilities, no new one.
@@ -28005,6 +28010,11 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
   if (!meta.video) throw new MediaKitError("verify_cuts needs a video input", "INVALID_ARG");
   const fps = plan.fps;
   const duration = meta.duration_seconds;
+  // Frame sampling runs on the VIDEO clock, not the format clock
+  // (lượt 214: the format duration includes the audio tail, so
+  // clamping strip/sheet times to duration-0.05 can ask for a frame
+  // past the last video frame and captureFrameAt fails loudly).
+  const videoDuration = meta.video.duration_seconds ?? duration;
 
   // Draft render: scene detection on a 270p copy, not the master.
   let draftPath = videoAbs;
@@ -28139,7 +28149,7 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
     const ok = warnings.length === 0;
     // Review strips (opt-in): one 4-tile strip per boundary, captured
     // from the delivered video at cut-0.5/-0.1/+0.1/+0.5s. Offsets are
-    // clamped into [0, duration-0.05] and de-duplicated — a cut near
+    // clamped into [0, videoDuration-0.05] and de-duplicated — a cut near
     // the start or end still gets a strip, just with fewer distinct
     // frames; under 2 distinct frames the strip is skipped and the
     // reason is recorded instead of failing the whole verify.
@@ -28158,7 +28168,7 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
           const cutT = b.expected_seconds;
           const times = [];
           for (const off of VERIFY_CUTS_STRIP_OFFSETS) {
-            const t = +Math.min(Math.max(cutT + off, 0), Math.max(0, duration - 0.05)).toFixed(3);
+            const t = +Math.min(Math.max(cutT + off, 0), Math.max(0, videoDuration - 0.05)).toFixed(3);
             if (!times.some((x) => x.seconds === t)) times.push({ seconds: t, offset_seconds: off });
           }
           const entry = { boundary_index: b.index, type: b.type, expected_seconds: cutT, status: b.status, file: null, frames: times, skipped_reason: null };
@@ -28198,7 +28208,7 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
       if (duration === null || !Number.isFinite(duration) || duration <= 0) {
         throw new MediaKitError("verify_cuts --cut-sheet needs a readable video duration", "PROBE_FAILED");
       }
-      const sheet = cutSheetRows(cuts, duration);
+      const sheet = cutSheetRows(cuts, videoDuration);
       if (sheet.rows.length === 0) {
         cutSheetResult = { file: null, rows: [], capped: false, total_boundaries: 0, skipped_reason: "no boundaries — the film has a single shot" };
       } else {
@@ -29148,7 +29158,15 @@ export async function reviewVideo({ input, platform = null, recipe = null, recip
   const portrait = dims.height >= dims.width;
   const cols = portrait ? 6 : 4;
   const tileW = portrait ? REVIEW_SHEET_TILE_PORTRAIT : REVIEW_SHEET_TILE_LANDSCAPE;
-  const times = reviewSampleTimes(duration, meta.video.fps, nFrames);
+  // Frame sampling runs on the VIDEO clock, not the format clock
+  // (lượt 214 dogfood: this round's own film has format 20.836s vs
+  // video 20.8s, so sampling to duration-0.05 asked for a frame at
+  // 20.78s — past the last video frame at 20.767s — and
+  // captureFrameAt failed loudly; the video stream duration is the
+  // right clock, falling back to the format duration when the
+  // stream reports none).
+  const videoDuration = meta.video.duration_seconds ?? duration;
+  const times = reviewSampleTimes(videoDuration, meta.video.fps, nFrames);
   const count = times.length;
   const rows = Math.ceil(count / cols);
   const stem = path.parse(inPath).name;
@@ -29203,7 +29221,7 @@ export async function reviewVideo({ input, platform = null, recipe = null, recip
         const cutT = stripCuts[ci];
         const stripTimes = [];
         for (const off of REVIEW_STRIP_OFFSETS) {
-          const t = +Math.min(Math.max(cutT + off, 0), Math.max(0, duration - 0.05)).toFixed(3);
+          const t = +Math.min(Math.max(cutT + off, 0), Math.max(0, videoDuration - 0.05)).toFixed(3);
           if (!stripTimes.some((x) => x.seconds === t)) stripTimes.push({ seconds: t, offset_seconds: off });
         }
         const entry = { cut_index: ci, cut_seconds: cutT, file: null, frames: stripTimes, skipped_reason: null };
@@ -29257,6 +29275,318 @@ export async function reviewVideo({ input, platform = null, recipe = null, recip
   const sidecarPath = path.join(outDir, "review.json");
   await writeFile(sidecarPath, `${JSON.stringify(result, null, 2)}\n`, "utf8");
   return { ...result, review_json: sidecarPath };
+}
+
+// ---------------------------------------------------------------- review_ui
+// Review UI (VidMcp's stdlib-only review UI idea, lượt 210 —
+// ThreadingHTTPServer + Approve/Reject/Revise persisted as JSONL;
+// video-editor-mcp's "small enough to read end to end" is the bar
+// for this file): serve a finished video's review artifacts over
+// node:http stdlib-only, localhost only, so the director opens one
+// page, watches the video, reads the sheet + strips + checks, and
+// clicks a verdict. The decision is appended to
+// <review-dir>/decisions.jsonl (one JSON object per line — the same
+// append-only shape as the audit log) and the server closes after
+// the first decision when once=true, or after timeout_seconds with
+// no decision. A decision is a RECORD, not a render gate: it never
+// approves an assemble render (that still needs assemble --mode
+// approve on a preview the human saw). No external assets, no
+// framework — one inline page; the decision form posts plain
+// urlencoded (works with no JavaScript) and fetch posts JSON.
+export const REVIEW_UI_DECISIONS = ["approve", "revise", "reject"];
+export const REVIEW_UI_DEFAULT_TIMEOUT_SECONDS = 1800;
+export const REVIEW_UI_MAX_TIMEOUT_SECONDS = 86400;
+export const REVIEW_UI_MAX_NOTE_CHARS = 500;
+export const REVIEW_UI_MAX_BODY_BYTES = 64 * 1024;
+
+export function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+export function parseReviewDecision(body) {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    throw new MediaKitError("review_ui decision body must be a JSON object {decision, note?}", "INVALID_ARG");
+  }
+  const { decision, note = "" } = body;
+  if (!REVIEW_UI_DECISIONS.includes(decision)) {
+    throw new MediaKitError(`review_ui decision must be one of ${REVIEW_UI_DECISIONS.join(", ")}`, "INVALID_ARG");
+  }
+  if (typeof note !== "string") throw new MediaKitError("review_ui note must be a string", "INVALID_ARG");
+  if (note.length > REVIEW_UI_MAX_NOTE_CHARS) {
+    throw new MediaKitError(`review_ui note is ${note.length} chars (max ${REVIEW_UI_MAX_NOTE_CHARS})`, "INVALID_ARG");
+  }
+  return { decision, note };
+}
+
+// Single-range header for the <video> element: "bytes=a-b",
+// "bytes=a-" or "bytes=-N" (last N bytes). Anything else (multi
+// range, garbage, out of bounds) returns null and the server
+// answers 200 with the whole file instead of inventing a range.
+export function parseRangeHeader(range, size) {
+  if (typeof range !== "string") return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!m) return null;
+  let start = m[1] === "" ? null : Number(m[1]);
+  let end = m[2] === "" ? null : Number(m[2]);
+  if (start === null && end === null) return null;
+  if (!Number.isFinite(start ?? 0) || !Number.isFinite(end ?? 0)) return null;
+  if (start === null) {
+    if (end <= 0) return null;
+    start = Math.max(0, size - end);
+    end = size - 1;
+  } else {
+    if (start >= size) return null;
+    end = end === null ? size - 1 : Math.min(end, size - 1);
+    if (end < start) return null;
+  }
+  return { start, end };
+}
+
+export function reviewUiDecisionRecord({ decision, note, round, input, inputSha256, reviewJson }) {
+  return {
+    decision,
+    note,
+    at: new Date().toISOString(),
+    round,
+    input,
+    input_sha256: inputSha256,
+    review_json: reviewJson,
+  };
+}
+
+export function buildReviewUiPage({ review, stripFiles, videoName }) {
+  const checks = Array.isArray(review.checks) ? review.checks : [];
+  const rows = checks.map((c) => {
+    const mark = c.ok === true ? "PASS" : c.ok === false ? "FAIL" : "SKIP";
+    return `<tr><td>${escapeHtml(c.name)}</td><td>${mark}</td><td>${escapeHtml(c.detail ?? "")}</td></tr>`;
+  }).join("\n");
+  const defects = Array.isArray(review.defects) ? review.defects : [];
+  const defectList = defects.length
+    ? `<h2>Defects (fix at most these ${defects.length})</h2><ul>${defects.map((d) => `<li><b>${escapeHtml(d.check)}</b> — ${escapeHtml(d.detail)}</li>`).join("\n")}</ul>`
+    : "";
+  const stripImgs = stripFiles.map((f) => `<figure><img src="/strips/${encodeURIComponent(f)}" alt="${escapeHtml(f)}"><figcaption>${escapeHtml(f)}</figcaption></figure>`).join("\n");
+  const sheet = review.sheet
+    ? `<h2>Contact sheet</h2><img class="sheet" src="/sheet" alt="contact sheet">`
+    : `<p>No contact sheet.</p>`;
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Review: ${escapeHtml(videoName)}</title>
+<style>body{font-family:system-ui,sans-serif;max-width:960px;margin:0 auto;padding:16px;color:#222}video{width:100%;background:#000}img.sheet{width:100%}figure img{width:100%}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px;text-align:left}button{font-size:16px;padding:10px 18px;margin-right:8px;cursor:pointer}textarea{width:100%;height:64px}form{margin-top:16px}</style>
+</head><body>
+<h1>Review: ${escapeHtml(videoName)}</h1>
+<p><b>Verdict: ${escapeHtml(review.verdict ?? "unknown")}</b> — ${escapeHtml(review.summary ?? "")}</p>
+<p>${escapeHtml(review.eye_check ?? "")}</p>
+<video src="/video" controls preload="metadata"></video>
+<h2>Checks</h2><table><tr><th>Check</th><th>Result</th><th>Detail</th></tr>
+${rows}
+</table>
+${defectList}
+${sheet}
+${stripFiles.length ? `<h2>Cut strips</h2>${stripImgs}` : ""}
+<h2>Decision</h2>
+<form id="decide" method="post" action="/decision">
+<label for="note">Note (optional, max ${REVIEW_UI_MAX_NOTE_CHARS} chars)</label><br>
+<textarea id="note" name="note"></textarea><br>
+<button type="submit" name="decision" value="approve">Approve</button>
+<button type="submit" name="decision" value="revise">Revise</button>
+<button type="submit" name="decision" value="reject">Reject</button>
+</form>
+<p id="result"></p>
+<script>
+document.getElementById("decide").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const decision = document.activeElement && document.activeElement.value ? document.activeElement.value : "approve";
+  const r = await fetch("/decision", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision, note: fd.get("note") || "" }) });
+  const j = await r.json();
+  document.getElementById("result").textContent = r.ok ? ("Recorded: " + j.decision + " — you can close this tab.") : ("Error: " + (j.error || r.status));
+});
+</script>
+</body></html>`;
+}
+
+export async function startReviewUi({ input, reviewDir = null, port = 0, host = "127.0.0.1", once = true, timeoutSeconds = REVIEW_UI_DEFAULT_TIMEOUT_SECONDS, round = 1, platform = null, recipe = null, recipeFile = null, frames = REVIEW_DEFAULT_FRAMES }) {
+  const inPath = await requireInput(input);
+  const p = num(port, "port", { min: 0, max: 65535, integer: true });
+  const timeout = num(timeoutSeconds, "timeout_seconds", { min: 60, max: REVIEW_UI_MAX_TIMEOUT_SECONDS, integer: true });
+  const rnd = num(round, "round", { min: 1, max: REVIEW_MAX_ROUNDS, integer: true });
+  const nFrames = num(frames, "frames", { min: 1, max: REVIEW_MAX_FRAMES, integer: true });
+  const loopback = new Set(["127.0.0.1", "::1", "localhost"]);
+  if (!loopback.has(host)) throw new MediaKitError(`review_ui binds localhost only (got host ${host})`, "INVALID_ARG");
+  const stem = path.parse(inPath).name;
+  const outDir = await prepareOutputDir(reviewDir ?? path.join(path.dirname(inPath), `${stem}.review`));
+  const reviewJsonPath = path.join(outDir, "review.json");
+  let review = null;
+  try {
+    const parsed = JSON.parse(await readFile(reviewJsonPath, "utf8"));
+    if (parsed && typeof parsed === "object" && parsed.input === inPath) review = parsed;
+  } catch { review = null; }
+  if (!review) {
+    review = await reviewVideo({ input: inPath, platform, recipe, recipeFile, frames: nFrames, round: rnd, outputDir: outDir });
+  }
+  const sha256 = await hashFile(inPath);
+  const stripsDir = path.join(outDir, "strips");
+  let stripFiles = [];
+  try {
+    stripFiles = (await readdir(stripsDir)).filter((f) => /\.(png|jpg|jpeg)$/i.test(f)).sort();
+  } catch { stripFiles = []; }
+  const decisionsFile = path.join(outDir, "decisions.jsonl");
+  let decisions = 0;
+  try {
+    const raw = await readFile(decisionsFile, "utf8");
+    decisions = raw.split("\n").filter((l) => l.trim()).length;
+  } catch { decisions = 0; }
+  let lastDecision = null;
+  const videoMime = { ".mp4": "video/mp4", ".mov": "video/quicktime", ".m4v": "video/mp4", ".webm": "video/webm", ".mkv": "video/x-matroska" }[path.extname(inPath).toLowerCase()] ?? "application/octet-stream";
+  let resolveClosed;
+  const closed = new Promise((r) => { resolveClosed = r; });
+  let finished = false;
+  let server;
+  const finish = (result) => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    try { server.closeAllConnections?.(); } catch { /* older node */ }
+    server.close(() => resolveClosed(result));
+    setTimeout(() => resolveClosed(result), 500).unref?.();
+  };
+  const sendJson = (res, status, obj) => {
+    res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(obj));
+  };
+  const sendFile = (res, file, contentType) => {
+    const stream = createReadStream(file);
+    stream.on("error", () => { if (!res.headersSent) sendJson(res, 404, { error: "file not found" }); else res.destroy(); });
+    res.writeHead(200, { "content-type": contentType });
+    stream.pipe(res);
+  };
+  server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (req.method === "GET" && url.pathname === "/") {
+        const page = buildReviewUiPage({ review, stripFiles, videoName: path.basename(inPath) });
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        res.end(page);
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/status") {
+        sendJson(res, 200, { status: finished ? "closed" : "open", decisions, decision: lastDecision });
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/review.json") {
+        res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify(review, null, 2));
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/video") {
+        const size = (await stat(inPath)).size;
+        const range = parseRangeHeader(req.headers.range, size);
+        res.setHeader("accept-ranges", "bytes");
+        res.setHeader("content-type", videoMime);
+        if (range) {
+          res.writeHead(206, { "content-range": `bytes ${range.start}-${range.end}/${size}`, "content-length": String(range.end - range.start + 1) });
+          createReadStream(inPath, { start: range.start, end: range.end }).pipe(res);
+        } else {
+          res.writeHead(200, { "content-length": String(size) });
+          createReadStream(inPath).pipe(res);
+        }
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/sheet") {
+        const sheetPath = typeof review.sheet === "string" ? review.sheet : path.join(outDir, "sheet.jpg");
+        try { await access(sheetPath); } catch { sendJson(res, 404, { error: "no contact sheet" }); return; }
+        sendFile(res, sheetPath, "image/jpeg");
+        return;
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/strips/")) {
+        const name = url.pathname.slice("/strips/".length);
+        if (!/^[A-Za-z0-9._-]+\.(png|jpg|jpeg)$/i.test(name) || !stripFiles.includes(name)) {
+          sendJson(res, 404, { error: "strip not found" });
+          return;
+        }
+        const ext = path.extname(name).toLowerCase();
+        sendFile(res, path.join(stripsDir, name), ext === ".png" ? "image/png" : "image/jpeg");
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/decision") {
+        const chunks = [];
+        let bytes = 0;
+        let tooBig = false;
+        for await (const chunk of req) {
+          bytes += chunk.length;
+          if (bytes > REVIEW_UI_MAX_BODY_BYTES) { tooBig = true; break; }
+          chunks.push(chunk);
+        }
+        if (tooBig) { sendJson(res, 413, { error: `decision body over ${REVIEW_UI_MAX_BODY_BYTES} bytes` }); return; }
+        const raw = Buffer.concat(chunks).toString("utf8");
+        let body;
+        const ctype = req.headers["content-type"] ?? "";
+        try {
+          body = ctype.includes("application/x-www-form-urlencoded")
+            ? Object.fromEntries(new URLSearchParams(raw))
+            : JSON.parse(raw);
+        } catch {
+          sendJson(res, 400, { error: "decision body is not valid JSON" });
+          return;
+        }
+        let parsed;
+        try {
+          parsed = parseReviewDecision(body);
+        } catch (e) {
+          sendJson(res, 400, { error: e.message });
+          return;
+        }
+        const record = reviewUiDecisionRecord({ decision: parsed.decision, note: parsed.note, round: rnd, input: inPath, inputSha256: sha256, reviewJson: reviewJsonPath });
+        await appendFile(decisionsFile, `${JSON.stringify(record)}\n`, "utf8");
+        decisions += 1;
+        lastDecision = parsed.decision;
+        const result = { ...record, decisions, decisions_file: decisionsFile, timed_out: false, url: baseUrl };
+        const wantsHtml = (req.headers.accept ?? "").includes("text/html");
+        if (wantsHtml) {
+          res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+          res.end(`<!DOCTYPE html><html><body><h1>Decision recorded: ${escapeHtml(parsed.decision)}</h1><p>You can close this tab.</p></body></html>`);
+        } else {
+          sendJson(res, 200, { recorded: true, ...result });
+        }
+        if (once) setTimeout(() => finish(result), 50);
+        return;
+      }
+      sendJson(res, 404, { error: `review_ui has no route ${req.method} ${url.pathname}` });
+    } catch (e) {
+      if (!res.headersSent) sendJson(res, 500, { error: e?.message ?? String(e) });
+      else res.destroy();
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(p, host, () => { server.removeListener("error", reject); resolve(); });
+  }).catch((e) => {
+    throw new MediaKitError(`review_ui could not bind ${host}:${p}: ${e.message}`, "INVALID_ARG");
+  });
+  const actualPort = server.address().port;
+  const baseUrl = `http://${host}:${actualPort}/`;
+  const timer = setTimeout(() => finish({
+    decision: null, note: "", at: new Date().toISOString(), round: rnd,
+    input: inPath, input_sha256: sha256, review_json: reviewJsonPath,
+    decisions, decisions_file: decisionsFile, timed_out: true, url: baseUrl,
+  }), timeout * 1000);
+  timer.unref?.();
+  return {
+    url: baseUrl,
+    host,
+    port: actualPort,
+    input: inPath,
+    review_dir: outDir,
+    review_json: reviewJsonPath,
+    sheet: review.sheet ?? null,
+    strips: stripFiles.length,
+    verdict: review.verdict ?? null,
+    decisions,
+    decisions_file: decisionsFile,
+    once,
+    timeout_seconds: timeout,
+    status: "open",
+    closed,
+  };
 }
 
 // ---------------------------------------------------------------- release_checkpoint
