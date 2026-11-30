@@ -1472,7 +1472,7 @@ export const TOOL_DEFS = [
   {
     name: "search_words",
     tier: "READ",
-    description: "Find a phrase in a transcript and return where it is said (probe-only, writes no file): give a words file (the JSON transcribe --word-timestamps prints — save its stdout — or a hand-written {words:[{start,end,word}]}), the same file cut_words cuts by, and a query phrase. Matching is on normalized words (case-insensitive, punctuation ignored — 'Hello,' matches 'hello'), contiguous only: a phrase split by another word is not a match, and ASR mis-hearings are not fuzzy-matched — a missed phrase means the transcript says something else. Every match returns its word indices, start/end/duration, the matched text with context_before/context_after (default 5 words each side), and a padded cut window (default 0.5s each side); cut_list merges the windows into the ready-to-cut list (overlapping windows become one cut). Use it before trim: search the phrase, then cut the window it returns — never guess timestamps. max_matches caps the returned matches (default 10); when more exist, truncated=true and match_count is the true total.",
+    description: "Find a phrase in a transcript and return where it is said (probe-only, writes no file): give a words file (the JSON transcribe --word-timestamps prints — save its stdout — or a hand-written {words:[{start,end,word}]}), the same file cut_words cuts by, and a query phrase. Matching is on normalized words (case-insensitive, punctuation ignored — 'Hello,' matches 'hello'), contiguous only: a phrase split by another word is not a match, and ASR mis-hearings are not fuzzy-matched — a missed phrase means the transcript says something else. Every match returns its word indices, start/end/duration, the matched text with context_before/context_after (default 5 words each side), and a padded cut window (default 0.5s each side); cut_list merges the windows into the ready-to-cut list (overlapping windows become one cut). Use it before trim: search the phrase, then cut the window it returns — never guess timestamps. max_matches caps the returned matches (default 10); when more exist, truncated=true and match_count is the true total. require_unique=true refuses unless exactly one match: 0 hits throws NOT_FOUND, 2+ throws AMBIGUOUS_MATCH listing the hits — use it when the hit feeds a cut, so a repeated phrase cannot silently cut the first occurrence.",
     schema: {
     words_file: pathSchema.describe("Transcript JSON with a words array — the stdout of `transcribe --word-timestamps` saved to a file, or a hand-written {words:[{start,end,word}]}"),
     query: z.string().min(1).describe("Phrase to find, e.g. 'welcome back' (case-insensitive, punctuation ignored)"),
@@ -1480,6 +1480,7 @@ export const TOOL_DEFS = [
     pad_after: z.number().min(0).max(5).default(0.5).describe("Seconds after each match's last word in its cut window (default 0.5)"),
     max_matches: z.number().int().min(1).max(100).default(10).describe("Max matches to return (default 10); match_count is the true total even when truncated"),
     context_words: z.number().int().min(0).max(20).default(5).describe("Words of context on each side of the match, for reading the hit in place (default 5)"),
+    require_unique: z.boolean().default(false).describe("Require exactly one match: 0 matches throws NOT_FOUND, 2+ throws AMBIGUOUS_MATCH listing the hits (default false — return all matches)"),
   },
     handler: async (a) => safe(() => core.searchWords({
     wordsFile: a.words_file,
@@ -1488,6 +1489,7 @@ export const TOOL_DEFS = [
     padAfter: a.pad_after ?? 0.5,
     maxMatches: a.max_matches ?? 10,
     contextWords: a.context_words ?? 5,
+    requireUnique: a.require_unique ?? false,
   })),
   },
 
@@ -1495,16 +1497,18 @@ export const TOOL_DEFS = [
   {
     name: "find",
     tier: "READ",
-    description: "Find media files by filename, recursively under a directory (case-insensitive substring match). Returns each match with probe info (duration, dimensions, codecs) so the agent can pick the right file without guessing paths. Skips .git, node_modules and hidden folders; does not follow symlinked directories.",
+    description: "Find media files by filename, recursively under a directory (case-insensitive substring match). Returns each match with probe info (duration, dimensions, codecs) so the agent can pick the right file without guessing paths. Skips .git, node_modules and hidden folders; does not follow symlinked directories. require_unique=true refuses unless exactly one file matches: 0 hits throws NOT_FOUND, 2+ throws AMBIGUOUS_MATCH listing the paths — use it when the lookup feeds a pipeline step, so an ambiguous name cannot silently take the first file.",
     schema: {
     directory: pathSchema.describe("Directory to search under (recursive)"),
     name: z.string().min(1).describe("Substring to match in the filename (case-insensitive)"),
     extensions: z.string().optional().describe("Comma-separated extensions to include, e.g. 'mp4,mov' (default: common video/audio/image/caption extensions)"),
     max_results: z.number().int().min(1).max(100).default(20).describe("Max matches to return with probe info; the result still reports total_matches"),
+    require_unique: z.boolean().default(false).describe("Require exactly one match: 0 matches throws NOT_FOUND, 2+ throws AMBIGUOUS_MATCH listing the paths (default false — return all matches)"),
   },
     handler: async (a) => safe(() => core.findMedia({
     directory: a.directory, name: a.name,
     extensions: a.extensions ?? null, maxResults: a.max_results,
+    requireUnique: a.require_unique ?? false,
   })),
   },
 

@@ -2160,7 +2160,11 @@ phrase split by another word is not a match, and ASR mis-hearings
 are not fuzzy-matched — a missed phrase means the transcript says
 something else, so re-read the transcript instead of widening the
 search. `--max-matches` (default 10) caps the returned matches;
-`match_count` is the true total even when `truncated` is true. Like
+`match_count` is the true total even when `truncated` is true. When
+the hit feeds a cut, add `--require-unique`: it refuses unless the
+phrase occurs exactly once (0 hits → `NOT_FOUND`, 2+ → `AMBIGUOUS_MATCH`
+listing the hit windows), so a repeated phrase can never silently
+cut its first occurrence. Like
 `cut_words` it is a probe-only step in `batch` (one words file per
 clip, `<words_dir>/<stem>.words.json`) and `manifest` (a single
 `words_file` arg).

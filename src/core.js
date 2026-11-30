@@ -343,6 +343,12 @@ export function explainError(err, { tool = null, args = null } = {}) {
     case "VFR_SOURCE":
       fixes.push({ kind: "switch", tool: "trim", args: { mode: "auto" }, label: "The source is variable frame rate, so a stream-copy cut would drift off the requested window — re-run trim with mode \"auto\" (falls back to re-encode) or mode \"encode\"" });
       break;
+    case "AMBIGUOUS_MATCH":
+      fixes.push({ kind: "fix-arg", label: "Narrow the name/query so exactly one match remains (a longer substring, a rarer phrase), or drop require_unique and pick from the listed matches" });
+      break;
+    case "NOT_FOUND":
+      fixes.push({ kind: "fix-arg", label: "No match — broaden the name/query, check the spelling, or search a wider directory" });
+      break;
     case "ASR_NOT_INSTALLED":
       fixes.push({ kind: "check-env", tool: "doctor", label: "Run doctor to see ASR engine status and install hints (faster-whisper or whisper.cpp)" });
       break;
@@ -1122,11 +1128,12 @@ const FIND_EXTENSIONS = [
 ];
 const FIND_SKIP_DIRS = new Set([".git", "node_modules", ".next"]);
 
-export async function findMedia({ directory, name, extensions = null, maxResults = 20 }) {
+export async function findMedia({ directory, name, extensions = null, maxResults = 20, requireUnique = false }) {
   const dirPath = await requireInput(directory, "directory");
   const dirStat = await stat(dirPath);
   if (!dirStat.isDirectory()) throw new MediaKitError(`not a directory: ${directory}`, "INVALID_ARG");
   if (typeof name !== "string" || !name.trim()) throw new MediaKitError("name is required (substring to match, case-insensitive)", "INVALID_ARG");
+  if (typeof requireUnique !== "boolean") throw new MediaKitError("require_unique must be a boolean", "INVALID_ARG");
   const max = num(maxResults, "max_results", { min: 1, max: 100, integer: true });
   const exts = extensions === null || extensions === undefined ? FIND_EXTENSIONS
     : String(extensions).split(",").map((e) => e.trim().toLowerCase().replace(/^\./, "")).filter(Boolean);
@@ -1157,6 +1164,18 @@ export async function findMedia({ directory, name, extensions = null, maxResults
   }
   await walk(dirPath, true);
   paths.sort();
+  // require_unique (CutVoke project_lookup + requireUnique idea,
+  // lượt 217): the caller wants exactly one file — a lookup that
+  // feeds a pipeline step must not silently pick the first of many.
+  // The check runs on the TOTAL, not the capped page: max_results=1
+  // does not make an ambiguous name unique.
+  if (requireUnique && paths.length === 0) {
+    throw new MediaKitError(`find "${name.trim()}" in ${dirPath}: no match — broaden the name or drop require_unique`, "NOT_FOUND");
+  }
+  if (requireUnique && paths.length > 1) {
+    const shown = paths.slice(0, 5).map((p) => `  - ${p}`).join("\n");
+    throw new MediaKitError(`find "${name.trim()}" in ${dirPath}: ${paths.length} matches, expected exactly 1 — narrow the name or drop require_unique\n${shown}${paths.length > 5 ? `\n  …and ${paths.length - 5} more` : ""}`, "AMBIGUOUS_MATCH");
+  }
 
   const matches = [];
   for (const p of paths.slice(0, max)) {
@@ -1176,6 +1195,7 @@ export async function findMedia({ directory, name, extensions = null, maxResults
     operation: "find", directory: dirPath, name: name.trim(), extensions: exts,
     matches, total_matches: paths.length, returned_matches: matches.length,
     truncated: paths.length > max,
+    ...(requireUnique ? { require_unique: true } : {}),
     ...(skippedDirectories ? { skipped_directories: skippedDirectories } : {}),
   };
 }
@@ -14070,12 +14090,13 @@ export function findPhraseMatches(words, phraseWords) {
   return out;
 }
 
-export async function searchWords({ wordsFile, query, padBefore = 0.5, padAfter = 0.5, maxMatches = 10, contextWords = 5 }) {
+export async function searchWords({ wordsFile, query, padBefore = 0.5, padAfter = 0.5, maxMatches = 10, contextWords = 5, requireUnique = false }) {
   const wordsPath = await requireInput(wordsFile, "words file");
   const padB = num(padBefore, "pad_before", { min: 0, max: 5 });
   const padA = num(padAfter, "pad_after", { min: 0, max: 5 });
   const maxM = num(maxMatches, "max_matches", { min: 1, max: 100, integer: true });
   const ctxW = num(contextWords, "context_words", { min: 0, max: 20, integer: true });
+  if (typeof requireUnique !== "boolean") throw new MediaKitError("require_unique must be a boolean", "INVALID_ARG");
   if (typeof query !== "string" || !query.trim()) {
     throw new MediaKitError("search_words needs a query phrase — e.g. --query \"welcome back\"", "INVALID_ARG");
   }
@@ -14092,6 +14113,20 @@ export async function searchWords({ wordsFile, query, padBefore = 0.5, padAfter 
   const words = normalizeTranscriptWords(rawWords, "words file", "search_words");
   const found = findPhraseMatches(words, phraseWords);
   const totalMatches = found.length;
+  // require_unique (same contract as find, lượt 217): a phrase that
+  // feeds a cut must occur exactly once — two hits is a choice the
+  // agent has to make, not a default to the first one. Checked on
+  // the total, before max_matches caps the page.
+  if (requireUnique && totalMatches === 0) {
+    throw new MediaKitError(`search_words "${query}" in ${wordsPath}: no match — broaden the query or drop require_unique`, "NOT_FOUND");
+  }
+  if (requireUnique && totalMatches > 1) {
+    const shown = found.slice(0, 5).map((m) => {
+      const text = words.slice(m.word_start_index, m.word_end_index + 1).map((w) => w.word).join(" ");
+      return `  - ${words[m.word_start_index].start.toFixed(2)}–${words[m.word_end_index].end.toFixed(2)}s "${text}"`;
+    }).join("\n");
+    throw new MediaKitError(`search_words "${query}" in ${wordsPath}: ${totalMatches} matches, expected exactly 1 — narrow the query or drop require_unique\n${shown}${totalMatches > 5 ? `\n  …and ${totalMatches - 5} more` : ""}`, "AMBIGUOUS_MATCH");
+  }
   const truncated = totalMatches > maxM;
   const matches = found.slice(0, maxM).map((m, k) => {
     const first = words[m.word_start_index];
@@ -14135,6 +14170,7 @@ export async function searchWords({ wordsFile, query, padBefore = 0.5, padAfter 
     match_count: totalMatches,
     returned_matches: matches.length,
     truncated,
+    ...(requireUnique ? { require_unique: true } : {}),
     matches,
     cut_list: cutList,
   };
@@ -19867,12 +19903,13 @@ export const BATCH_OPERATIONS = {
   // the transcript re-serves the old matches.
   search_words: {
     probeOnly: true,
-    args: ["query", "words_dir", "pad_before", "pad_after", "max_matches", "context_words"],
+    args: ["query", "words_dir", "pad_before", "pad_after", "max_matches", "context_words", "require_unique"],
     run: (input, output, a) => searchWords({
       wordsFile: cutWordsFileFor(input, a.words_dir),
       query: a.query,
       padBefore: a.pad_before ?? 0.5, padAfter: a.pad_after ?? 0.5,
       maxMatches: a.max_matches ?? 10, contextWords: a.context_words ?? 5,
+      requireUnique: a.require_unique ?? false,
     }),
     extraHash: async (input, a) => hashSidecar(cutWordsFileFor(input, a.words_dir)),
   },
@@ -20584,12 +20621,13 @@ export const MANIFEST_STEPS = {
   // lượt 123: ENOENT on step-00-search_words.mp4).
   search_words: {
     probeOnly: true,
-    args: ["words_file", "query", "pad_before", "pad_after", "max_matches", "context_words"],
+    args: ["words_file", "query", "pad_before", "pad_after", "max_matches", "context_words", "require_unique"],
     run: (input, output, a) => searchWords({
       wordsFile: a.words_file,
       query: a.query,
       padBefore: a.pad_before ?? 0.5, padAfter: a.pad_after ?? 0.5,
       maxMatches: a.max_matches ?? 10, contextWords: a.context_words ?? 5,
+      requireUnique: a.require_unique ?? false,
     }),
   },
   // Same override for hook: one words file for the one input (the

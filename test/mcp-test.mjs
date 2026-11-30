@@ -9076,6 +9076,38 @@ const findBadRes = await client.callTool({
 const findBadJson = JSON.parse(findBadRes.content[0].text);
 checkOk(findBadRes.isError === true && /not found/.test(findBadJson.error ?? ""), "find errors on a missing directory", JSON.stringify(findBadJson));
 
+// require_unique (lượt 217, CutVoke project_lookup + requireUnique):
+// exactly one match passes and echoes the flag; 2+ refuse with
+// AMBIGUOUS_MATCH listing the paths; 0 refuse with NOT_FOUND. The
+// check is on the TOTAL, so max_results=1 must not hide ambiguity.
+const findUniqueRes = await client.callTool({
+  name: "find",
+  arguments: { directory: path.join(root, "test"), name: "deep-clip", require_unique: true },
+});
+const findUniqueJson = JSON.parse(findUniqueRes.content[0].text);
+checkOk(findUniqueRes.isError !== true && findUniqueJson.total_matches === 1 && findUniqueJson.require_unique === true && findUniqueJson.matches[0]?.path.endsWith("test/nested/deep-clip.mp4"), "find --require-unique passes on exactly one match and echoes require_unique", JSON.stringify(findUniqueJson.matches));
+const findAmbRes = await client.callTool({
+  name: "find",
+  arguments: { directory: path.join(root, "test"), name: "content", require_unique: true },
+});
+const findAmbJson = JSON.parse(findAmbRes.content[0].text);
+checkOk(findAmbRes.isError === true && findAmbJson.code === "AMBIGUOUS_MATCH" && /6 matches/.test(findAmbJson.error ?? "") && /content-black\.mp4/.test(findAmbJson.error ?? "") && /and 1 more/.test(findAmbJson.error ?? ""), "find --require-unique refuses 6 matches with AMBIGUOUS_MATCH listing the first 5 paths + 'and 1 more' (sorted: content-video-only.mp4 is 6th, so it is the unlisted one)", (findAmbJson.error ?? "").slice(0, 200));
+const findAmbCapRes = await client.callTool({
+  name: "find",
+  arguments: { directory: path.join(root, "test"), name: "content", require_unique: true, max_results: 1 },
+});
+const findAmbCapJson = JSON.parse(findAmbCapRes.content[0].text);
+checkOk(findAmbCapRes.isError === true && findAmbCapJson.code === "AMBIGUOUS_MATCH", "find --require-unique still refuses when max_results=1 — the check is on the total, not the capped page", JSON.stringify(findAmbCapJson.code));
+const findUniqNoneRes = await client.callTool({
+  name: "find",
+  arguments: { directory: path.join(root, "test"), name: "zzz-no-such-file", require_unique: true },
+});
+const findUniqNoneJson = JSON.parse(findUniqNoneRes.content[0].text);
+checkOk(findUniqNoneRes.isError === true && findUniqNoneJson.code === "NOT_FOUND", "find --require-unique refuses 0 matches with NOT_FOUND (plain find returns an empty list)", JSON.stringify(findUniqNoneJson.code));
+let findUniqCliBad = null;
+try { await execFileAsync(process.execPath, [path.join(root, "bin/mediakit.js"), "find", path.join(root, "test"), "--name", "content", "--require-unique"]); } catch (e) { findUniqCliBad = e; }
+checkOk(findUniqCliBad !== null && /AMBIGUOUS_MATCH/.test((findUniqCliBad.stdout ?? "") + (findUniqCliBad.stderr ?? "")), "CLI find --require-unique exits non-zero with AMBIGUOUS_MATCH on an ambiguous name", ((findUniqCliBad?.stderr ?? "") + (findUniqCliBad?.stdout ?? "")).slice(0, 200));
+
 // svg_animate: code-driven SVG animation, no browser. Fixture has a
 // ball (orange circle at 200,360), a box (teal rect at 900,280) and a
 // dot (yellow circle at 640,120); background is dark navy 0F172A.
@@ -10946,6 +10978,21 @@ checkOk(swCapRes.isError !== true && swCapJson.match_count === 2 && swCapJson.re
 const swMergeRes = await client.callTool({ name: "search_words", arguments: { words_file: swWords, query: "the", pad_before: 1, pad_after: 1 } });
 const swMergeJson = JSON.parse(swMergeRes.content[0].text);
 checkOk(swMergeRes.isError !== true && swMergeJson.match_count === 3 && JSON.stringify(swMergeJson.cut_list) === JSON.stringify([{ start: 0, end: 1.4, duration: 1.4 }, { start: 2, end: 6.4, duration: 4.4 }]), "search_words cut_list merges overlapping windows ([2.0,4.3]+[4.0,6.4] → [2.0,6.4])", JSON.stringify(swMergeJson.cut_list));
+// require_unique (lượt 217, same contract as find): one hit passes
+// and echoes the flag; a repeated phrase refuses AMBIGUOUS_MATCH
+// with the hit windows listed; no hit refuses NOT_FOUND.
+const swUniqueRes = await client.callTool({ name: "search_words", arguments: { words_file: swWords, query: "lazy dog", require_unique: true } });
+const swUniqueJson = JSON.parse(swUniqueRes.content[0].text);
+checkOk(swUniqueRes.isError !== true && swUniqueJson.match_count === 1 && swUniqueJson.require_unique === true && swUniqueJson.matches[0]?.start === 3.4, "search_words --require-unique passes on one hit ('lazy dog' at 3.4s) and echoes require_unique", JSON.stringify(swUniqueJson.matches));
+const swAmbRes = await client.callTool({ name: "search_words", arguments: { words_file: swWords, query: "quick brown fox", require_unique: true } });
+const swAmbJson = JSON.parse(swAmbRes.content[0].text);
+checkOk(swAmbRes.isError === true && swAmbJson.code === "AMBIGUOUS_MATCH" && /2 matches/.test(swAmbJson.error ?? "") && /0\.50–1\.80s "quick brown fox"/.test(swAmbJson.error ?? ""), "search_words --require-unique refuses 2 hits with AMBIGUOUS_MATCH listing the first window", (swAmbJson.error ?? "").slice(0, 200));
+const swUniqNoneRes = await client.callTool({ name: "search_words", arguments: { words_file: swWords, query: "not here", require_unique: true } });
+const swUniqNoneJson = JSON.parse(swUniqNoneRes.content[0].text);
+checkOk(swUniqNoneRes.isError === true && swUniqNoneJson.code === "NOT_FOUND", "search_words --require-unique refuses 0 hits with NOT_FOUND (plain search returns an empty list)", JSON.stringify(swUniqNoneJson.code));
+const swUniqCli = await execFileAsync(process.execPath, [path.join(root, "bin/mediakit.js"), "search-words", "--words-file", swWords, "--query", "lazy dog", "--require-unique"]);
+const swUniqCliJson = JSON.parse(swUniqCli.stdout);
+checkOk(swUniqCliJson.match_count === 1 && swUniqCliJson.require_unique === true, "CLI search-words --require-unique passes on one hit", swUniqCli.stdout.slice(0, 120));
 // findPhraseMatches is pure: a 2-word phrase inside "ha ha ha"
 // matches once (non-overlapping scan), a 1-word phrase 3 times.
 const haWords = [0, 1, 2].map((i) => ({ start: i, end: i + 0.5, word: "ha" }));
@@ -14934,6 +14981,8 @@ const explainSynth = (code, message, extra = {}, ctx = {}) => explainError(Objec
 checkOk(explainSynth("INVALID_ARG", "invalid arguments for trim: start: Number must be greater than or equal to 0").fixes?.[0]?.kind === "fix-arg" && /start: Number must be greater than or equal to 0/.test(explainSynth("INVALID_ARG", "invalid arguments for trim: start: Number must be greater than or equal to 0").fixes?.[0]?.label ?? ""), "INVALID_ARG explains itself as fix-arg naming the bad argument", "trim start");
 checkOk(explainSynth("LICENSE_DENIED", "download refused by license policy (env): license \"X\" is not in the allow list [CC0]").kind === "fix-arg" && /--license/.test(explainSynth("LICENSE_DENIED", "x").fixes?.[0]?.label ?? ""), "LICENSE_DENIED explains itself as fix-arg pointing at --license", "license");
 checkOk(explainSynth("VFR_SOURCE", "trim stream copy refused: x is variable frame rate").kind === "switch" && explainSynth("VFR_SOURCE", "x").fixes?.[0]?.tool === "trim" && explainSynth("VFR_SOURCE", "x").fixes?.[0]?.args?.mode === "auto", "VFR_SOURCE explains itself: switch to trim mode auto (re-encode instead of a drifting copy)", "vfr");
+checkOk(explainSynth("AMBIGUOUS_MATCH", "find \"x\": 6 matches, expected exactly 1").kind === "fix-arg" && /Narrow the name\/query/.test(explainSynth("AMBIGUOUS_MATCH", "x").fixes?.[0]?.label ?? ""), "AMBIGUOUS_MATCH explains itself as fix-arg: narrow the name/query or drop require_unique", "ambiguous");
+checkOk(explainSynth("NOT_FOUND", "find \"x\": no match").kind === "fix-arg" && /broaden/.test(explainSynth("NOT_FOUND", "x").fixes?.[0]?.label ?? ""), "NOT_FOUND explains itself as fix-arg: broaden the name/query", "notfound");
 checkOk(explainSynth("ASR_NOT_INSTALLED", "no ASR engine").kind === "check-env" && explainSynth("ASR_NOT_INSTALLED", "no ASR engine").fixes?.[0]?.tool === "doctor", "ASR_NOT_INSTALLED explains itself as check-env via doctor", "asr");
 checkOk(explainSynth("DIALOGUE_CHANGED", "dialogue changed").kind === "fix-arg" && /--expected-key/.test(explainSynth("DIALOGUE_CHANGED", "dialogue changed").fixes?.[0]?.label ?? ""), "DIALOGUE_CHANGED explains itself as fix-arg pointing at --expected-key", "dialogue");
 checkOk(explainSynth("ALIGN_VIOLATION", "2 violations").kind === "fix-arg", "ALIGN_VIOLATION explains itself as fix-arg", "align");

@@ -802,8 +802,8 @@ const COMMANDS = {
     ],
   },
   "search-words": {
-    usage: "mediakit search-words --words-file <words.json> --query \"<phrase>\" [--pad-before 0.5] [--pad-after 0.5] [--max-matches 10] [--context-words 5]",
-    desc: "Find a phrase in a transcript and return where it is said (probe-only, writes no file): give a words file (the JSON transcribe --word-timestamps prints — save its stdout — or a hand-written {words:[{start,end,word}]}), the same file cut-words cuts by, and a --query phrase. Matching is on normalized words (case-insensitive, punctuation ignored — 'Hello,' matches 'hello'), contiguous only: a phrase split by another word is not a match, and ASR mis-hearings are not fuzzy-matched. Every match returns its word indices, start/end/duration, the matched text with context words on each side, and a padded cut window (default 0.5s each side); cut_list merges the windows into the ready-to-cut list. Search the phrase, then cut the window it returns — never guess timestamps. Also a batch operation (one words file per clip, the cut-words convention) and a manifest probe-only step.",
+    usage: "mediakit search-words --words-file <words.json> --query \"<phrase>\" [--pad-before 0.5] [--pad-after 0.5] [--max-matches 10] [--context-words 5] [--require-unique]",
+    desc: "Find a phrase in a transcript and return where it is said (probe-only, writes no file): give a words file (the JSON transcribe --word-timestamps prints — save its stdout — or a hand-written {words:[{start,end,word}]}), the same file cut-words cuts by, and a --query phrase. Matching is on normalized words (case-insensitive, punctuation ignored — 'Hello,' matches 'hello'), contiguous only: a phrase split by another word is not a match, and ASR mis-hearings are not fuzzy-matched. Every match returns its word indices, start/end/duration, the matched text with context words on each side, and a padded cut window (default 0.5s each side); cut_list merges the windows into the ready-to-cut list. Search the phrase, then cut the window it returns — never guess timestamps. --require-unique refuses unless exactly one match (0 hits → NOT_FOUND, 2+ → AMBIGUOUS_MATCH listing the hits) — use it when the hit feeds a cut. Also a batch operation (one words file per clip, the cut-words convention) and a manifest probe-only step.",
     args: [],
     options: [
       ["--words-file", "Transcript JSON with a words array (required) — the stdout of `transcribe --word-timestamps` saved to a file"],
@@ -812,6 +812,7 @@ const COMMANDS = {
       ["--pad-after", "Seconds after each match's last word in its cut window (default 0.5)"],
       ["--max-matches", "Max matches to return, 1-100 (default 10); match_count is the true total even when truncated"],
       ["--context-words", "Words of context on each side of the match (default 5)"],
+      ["--require-unique", "Require exactly one match: 0 hits throws NOT_FOUND, 2+ throws AMBIGUOUS_MATCH listing the hits"],
     ],
   },
   mix: {
@@ -1067,13 +1068,14 @@ const COMMANDS = {
     ],
   },
   find: {
-    usage: "mediakit find <directory> --name <text> [--extensions mp4,mov] [--max-results 20]",
-    desc: "Find media files by name, recursively. Returns each match with probe info (duration, dimensions). Probe-only, writes no file.",
+    usage: "mediakit find <directory> --name <text> [--extensions mp4,mov] [--max-results 20] [--require-unique]",
+    desc: "Find media files by name, recursively. Returns each match with probe info (duration, dimensions). Probe-only, writes no file. --require-unique refuses unless exactly one file matches (0 hits → NOT_FOUND, 2+ → AMBIGUOUS_MATCH listing the paths) — use it when the lookup feeds a pipeline step.",
     args: [{ name: "directory", required: true }],
     options: [
       ["--name", "Substring to match in the filename (case-insensitive, required)"],
       ["--extensions", "Comma-separated extensions to include (default: common video/audio/image/caption)"],
       ["--max-results", "Max matches to return with probe info (default 20)"],
+      ["--require-unique", "Require exactly one match: 0 hits throws NOT_FOUND, 2+ throws AMBIGUOUS_MATCH listing the paths"],
     ],
   },
   "svg-animate": {
@@ -2411,6 +2413,7 @@ async function main() {
           padAfter: numOpt(opts, "pad_after") ?? 0.5,
           maxMatches: numOpt(opts, "max_matches") ?? 10,
           contextWords: numOpt(opts, "context_words") ?? 5,
+          requireUnique: opts.require_unique === true,
         });
         break;
       }
@@ -2742,6 +2745,7 @@ async function main() {
           directory: needInput("directory"), name: opts.name,
           extensions: opts.extensions ?? null,
           maxResults: numOpt(opts, "max_results") ?? 20,
+          requireUnique: opts.require_unique === true,
         });
         break;
       }

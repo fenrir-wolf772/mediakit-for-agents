@@ -3624,7 +3624,7 @@
       "family": "inspect",
       "tier": "READ",
       "summary": "Find a phrase in a transcript and return where it is said (probe-only, writes no file): give a words file (the JSON transcribe --word-timestamps prints — save…",
-      "description": "Find a phrase in a transcript and return where it is said (probe-only, writes no file): give a words file (the JSON transcribe --word-timestamps prints — save its stdout — or a hand-written {words:[{start,end,word}]}), the same file cut_words cuts by, and a query phrase. Matching is on normalized words (case-insensitive, punctuation ignored — 'Hello,' matches 'hello'), contiguous only: a phrase split by another word is not a match, and ASR mis-hearings are not fuzzy-matched — a missed phrase means the transcript says something else. Every match returns its word indices, start/end/duration, the matched text with context_before/context_after (default 5 words each side), and a padded cut window (default 0.5s each side); cut_list merges the windows into the ready-to-cut list (overlapping windows become one cut). Use it before trim: search the phrase, then cut the window it returns — never guess timestamps. max_matches caps the returned matches (default 10); when more exist, truncated=true and match_count is the true total.",
+      "description": "Find a phrase in a transcript and return where it is said (probe-only, writes no file): give a words file (the JSON transcribe --word-timestamps prints — save its stdout — or a hand-written {words:[{start,end,word}]}), the same file cut_words cuts by, and a query phrase. Matching is on normalized words (case-insensitive, punctuation ignored — 'Hello,' matches 'hello'), contiguous only: a phrase split by another word is not a match, and ASR mis-hearings are not fuzzy-matched — a missed phrase means the transcript says something else. Every match returns its word indices, start/end/duration, the matched text with context_before/context_after (default 5 words each side), and a padded cut window (default 0.5s each side); cut_list merges the windows into the ready-to-cut list (overlapping windows become one cut). Use it before trim: search the phrase, then cut the window it returns — never guess timestamps. max_matches caps the returned matches (default 10); when more exist, truncated=true and match_count is the true total. require_unique=true refuses unless exactly one match: 0 hits throws NOT_FOUND, 2+ throws AMBIGUOUS_MATCH listing the hits — use it when the hit feeds a cut, so a repeated phrase cannot silently cut the first occurrence.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3665,6 +3665,11 @@
             "maximum": 20,
             "default": 5,
             "description": "Words of context on each side of the match, for reading the hit in place (default 5)"
+          },
+          "require_unique": {
+            "type": "boolean",
+            "default": false,
+            "description": "Require exactly one match: 0 matches throws NOT_FOUND, 2+ throws AMBIGUOUS_MATCH listing the hits (default false — return all matches)"
           }
         },
         "required": [
@@ -3680,7 +3685,7 @@
       "family": "inspect",
       "tier": "READ",
       "summary": "Find media files by filename, recursively under a directory (case-insensitive substring match).",
-      "description": "Find media files by filename, recursively under a directory (case-insensitive substring match). Returns each match with probe info (duration, dimensions, codecs) so the agent can pick the right file without guessing paths. Skips .git, node_modules and hidden folders; does not follow symlinked directories.",
+      "description": "Find media files by filename, recursively under a directory (case-insensitive substring match). Returns each match with probe info (duration, dimensions, codecs) so the agent can pick the right file without guessing paths. Skips .git, node_modules and hidden folders; does not follow symlinked directories. require_unique=true refuses unless exactly one file matches: 0 hits throws NOT_FOUND, 2+ throws AMBIGUOUS_MATCH listing the paths — use it when the lookup feeds a pipeline step, so an ambiguous name cannot silently take the first file.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3704,6 +3709,11 @@
             "maximum": 100,
             "default": 20,
             "description": "Max matches to return with probe info; the result still reports total_matches"
+          },
+          "require_unique": {
+            "type": "boolean",
+            "default": false,
+            "description": "Require exactly one match: 0 matches throws NOT_FOUND, 2+ throws AMBIGUOUS_MATCH listing the paths (default false — return all matches)"
           }
         },
         "required": [
@@ -7824,5 +7834,5 @@
       }
     }
   ],
-  "spec_hash": "2916447081f8178e4fc7c6704e29c95dd12b76cecb285715aa4a86f231a055b7"
+  "spec_hash": "62bc0cc20653db9638dfb5113fc9fcf8a95c114889bccdd50725e64631768337"
 }
