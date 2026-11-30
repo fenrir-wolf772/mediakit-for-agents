@@ -115,6 +115,22 @@ counters in `probe_cache`.
   keyframe, exact when it does not. The result reports `method_used`
   (copy/encode), `copy_attempt` and `duration_error_ms`. It refuses
   `snap_to_keyframe`, `snap_to_beat` and `smart_cut`.
+- **Edit list on a stream-copy cut**: ffmpeg keeps the MP4 edit list
+  by default — the pre-roll keyframe is stored at negative pts and
+  the list hides it, so the picture starts at the requested start
+  even when the previous keyframe is earlier. The result reports the
+  measured `edit_list`, `stored_preroll_seconds` and `start_snapped`.
+  Set `edit_list: false` (`--no-edit-list`) to drop the list
+  (`-avoid_negative_ts make_zero`): the picture then starts at the
+  previous keyframe — for players/editors that ignore edit lists.
+  Mode `auto` falls back to a re-encode when the start would snap
+  (the reason names the edit list). `edit_list` refuses mode
+  `encode` and `smart_cut` (those starts are already exact), and
+  only `.mp4`/`.mov`/`.m4v` outputs carry edit lists — other
+  containers report `edit_list: null` and the pre-roll is visible.
+  `smart_cut` needs no VFR guard: its head is re-encoded and its
+  tail copies timestamps verbatim, so it lands exactly on VFR too
+  (measured on a 2-keyframe VFR fixture: split path, frames verify).
 
 ### 3. Reframe in one step — don't crop then resize by hand
 To turn 16:9 into 9:16: `reframe --mode crop` (default 1080×1920).

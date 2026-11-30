@@ -16,7 +16,7 @@ import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -771,6 +771,159 @@ checkOk(doctorDiskCliJson.workspace?.low === true && doctorDiskCliJson.workspace
 let trimVfrCliBad = null;
 try { await execFileAsync(process.execPath, [path.join(root, "bin/mediakit.js"), "trim", path.join(root, "test/vfr-source.mp4"), "--start", "0", "--duration", "2", "--mode", "copy", "-o", path.join(root, "outputs/mcp-trim-vfr-cli.mp4")]); } catch (e) { trimVfrCliBad = e; }
 checkOk(trimVfrCliBad !== null && trimVfrCliBad.code === 2 && /VFR_SOURCE/.test(trimVfrCliBad.stderr ?? "") && /variable frame rate/.test(trimVfrCliBad.stderr ?? ""), "CLI trim --mode copy on a VFR source exits 2 with the VFR_SOURCE refusal", (trimVfrCliBad?.stderr ?? "").split("\n")[0] ?? "");
+
+// MP4 edit list for stream-copy trim (idea: kajisho5/ffmpeg-skill
+// cut.py, lượt 218): ffmpeg 8.1.2 stores the pre-roll keyframe at
+// negative pts and the edit list hides it, so the default copy's
+// picture starts at the requested start — measured, not assumed.
+checkOk(editListStartSnapped({ editList: true, storedPrerollSeconds: 1, frameDurationSeconds: 1 / 30 }) === false, "editListStartSnapped: an edit list hides any pre-roll, so the start never snaps", "");
+checkOk(editListStartSnapped({ editList: false, storedPrerollSeconds: 1, frameDurationSeconds: 1 / 30 }) === true, "editListStartSnapped: without an edit list a 1s pre-roll snaps the start to the keyframe", "");
+checkOk(editListStartSnapped({ editList: false, storedPrerollSeconds: 0.01, frameDurationSeconds: 1 / 30 }) === false, "editListStartSnapped: pre-roll inside one frame does not count as a snap", "");
+checkOk(editListStartSnapped({ editList: null, storedPrerollSeconds: 1, frameDurationSeconds: 1 / 30 }) === true, "editListStartSnapped: a container with no edit lists (mkv) snaps like edit_list off", "");
+checkOk(editListStartSnapped({ editList: false, storedPrerollSeconds: 1, frameDurationSeconds: null }) === true, "editListStartSnapped: with unknown fps any pre-roll snaps", "");
+// Default copy 1-2s on source.mp4 (keyframes [0, 8.333]): the edit
+// list is stored (first packet pts -1.0s), the picture starts at
+// the requested 1s, duration 1.167s, frames verify.
+const trimElRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-editlist.mp4"),
+    start: 1,
+    duration: 1,
+    mode: "copy",
+  },
+});
+const trimElJson = JSON.parse(trimElRes.content[0].text);
+checkOk(trimElRes.isError !== true && trimElJson.edit_list === true && trimElJson.stored_preroll_seconds === 1 && trimElJson.start_snapped === false && near(trimElJson.duration_actual, 1.167, 0.05) && trimElJson.cut_verified === true, "trim mode copy keeps the MP4 edit list by default (1-2s: edit_list true, 1s pre-roll hidden, picture starts at the cut, 1.167s)", JSON.stringify({ edit: trimElJson.edit_list, preroll: trimElJson.stored_preroll_seconds, snapped: trimElJson.start_snapped, dur: trimElJson.duration_actual }));
+// --no-edit-list: -avoid_negative_ts make_zero, the picture starts
+// at the keyframe (2.09s of visible pre-roll) and the frame check
+// says so.
+const trimNoElRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-noeditlist.mp4"),
+    start: 1,
+    duration: 1,
+    mode: "copy",
+    edit_list: false,
+  },
+});
+const trimNoElJson = JSON.parse(trimNoElRes.content[0].text);
+checkOk(trimNoElRes.isError !== true && trimNoElJson.edit_list === false && trimNoElJson.stored_preroll_seconds === 1 && trimNoElJson.start_snapped === true && near(trimNoElJson.duration_actual, 2.09, 0.05) && trimNoElJson.cut_verified === false, "trim mode copy --no-edit-list starts the picture at the keyframe (1-2s: edit_list false, 1s pre-roll visible, 2.09s, frames do not verify)", JSON.stringify({ edit: trimNoElJson.edit_list, snapped: trimNoElJson.start_snapped, dur: trimNoElJson.duration_actual, verified: trimNoElJson.cut_verified }));
+// A cut starting exactly on a keyframe stores no pre-roll: there
+// is nothing for an edit list to hide.
+const trimElKfRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-editlist-kf.mp4"),
+    start: 0,
+    duration: 1,
+    mode: "copy",
+  },
+});
+const trimElKfJson = JSON.parse(trimElKfRes.content[0].text);
+checkOk(trimElKfRes.isError !== true && trimElKfJson.edit_list === false && trimElKfJson.stored_preroll_seconds === 0 && trimElKfJson.start_snapped === false && near(trimElKfJson.duration_actual, 1.067, 0.05) && trimElKfJson.cut_verified === true, "trim mode copy on a keyframe stores no edit list (0-1s: edit_list false, 0s pre-roll, nothing snapped)", JSON.stringify({ edit: trimElKfJson.edit_list, preroll: trimElKfJson.stored_preroll_seconds }));
+// .mkv has no edit lists: the same cut reports edit_list null with
+// the reason, and the pre-roll is visible (2.189s).
+const trimElMkvRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-editlist.mkv"),
+    start: 1,
+    duration: 1,
+    mode: "copy",
+    edit_list: false,
+  },
+});
+const trimElMkvJson = JSON.parse(trimElMkvRes.content[0].text);
+checkOk(trimElMkvRes.isError !== true && trimElMkvJson.edit_list === null && trimElMkvJson.stored_preroll_seconds === 1 && trimElMkvJson.start_snapped === true && near(trimElMkvJson.duration_actual, 2.189, 0.05) && /edit lists only exist/.test(trimElMkvJson.edit_list_note ?? ""), "trim mode copy to .mkv reports edit_list null (no edit lists in Matroska) with 1s visible pre-roll", JSON.stringify({ edit: trimElMkvJson.edit_list, dur: trimElMkvJson.duration_actual, note: trimElMkvJson.edit_list_note }));
+// Mode auto + edit_list false: the copy cannot hold the cut (its
+// picture starts a second early), so auto falls back to a
+// re-encode and says the edit list is the reason — not the duration.
+const trimAutoNoElRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-auto-noeditlist.mp4"),
+    start: 1,
+    duration: 1,
+    mode: "auto",
+    edit_list: false,
+  },
+});
+const trimAutoNoElJson = JSON.parse(trimAutoNoElRes.content[0].text);
+checkOk(trimAutoNoElRes.isError !== true && trimAutoNoElJson.method_used === "encode" && near(trimAutoNoElJson.duration_actual, 1, 0.05) && trimAutoNoElJson.cut_verified === true && trimAutoNoElJson.copy_attempt?.edit_list === false && trimAutoNoElJson.copy_attempt?.start_snapped === true && trimAutoNoElJson.copy_attempt?.duration_error_ms > 1000 && /edit list off/.test(trimAutoNoElJson.copy_attempt?.fallback_reason ?? ""), "trim mode auto + edit_list false falls back to a re-encode (copy starts at the keyframe, reason names the edit list)", JSON.stringify({ method: trimAutoNoElJson.method_used, reason: trimAutoNoElJson.copy_attempt?.fallback_reason }));
+// edit_list refuses a re-encode (the start is already exact) and
+// a dry run prints the make_zero command without measuring.
+const trimElEncRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-editlist-enc.mp4"),
+    start: 1,
+    duration: 1,
+    mode: "encode",
+    edit_list: false,
+  },
+});
+const trimElEncJson = JSON.parse(trimElEncRes.content[0].text);
+checkOk(trimElEncRes.isError === true && /edit_list/.test(trimElEncJson.error ?? ""), "trim mode encode refuses edit_list (a re-encode starts exactly, there is no pre-roll to hide)", JSON.stringify(trimElEncJson));
+const trimElDryRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-editlist-dry.mp4"),
+    start: 1,
+    duration: 1,
+    mode: "copy",
+    edit_list: false,
+    dry_run: true,
+  },
+});
+const trimElDryJson = JSON.parse(trimElDryRes.content[0].text);
+checkOk(trimElDryRes.isError !== true && trimElDryJson.dry_run === true && trimElDryJson.edit_list === null && /dry run/.test(trimElDryJson.edit_list_note ?? "") && Array.isArray(trimElDryJson.commands) && trimElDryJson.commands.length === 1 && /-avoid_negative_ts make_zero/.test(trimElDryJson.commands[0]), "trim mode copy --no-edit-list dry-run prints the make_zero command and reports edit_list null (nothing measured yet)", JSON.stringify(trimElDryJson.commands));
+const trimElDryDefRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-editlist-drydef.mp4"),
+    start: 1,
+    duration: 1,
+    mode: "copy",
+    dry_run: true,
+  },
+});
+const trimElDryDefJson = JSON.parse(trimElDryDefRes.content[0].text);
+checkOk(trimElDryDefRes.isError !== true && trimElDryDefJson.dry_run === true && Array.isArray(trimElDryDefJson.commands) && trimElDryDefJson.commands.length === 1 && !/-avoid_negative_ts/.test(trimElDryDefJson.commands[0]), "trim mode copy dry-run by default prints no avoid_negative_ts flag (the edit list stays)", JSON.stringify(trimElDryDefJson.commands));
+// CLI --no-edit-list reports the same measurement.
+const trimElCliJson = await runCliJson(["trim", path.join(root, "test/source.mp4"), "--start", "1", "--duration", "1", "--mode", "copy", "--no-edit-list", "-o", path.join(root, "outputs/mcp-trim-editlist-cli.mp4")]);
+checkOk(trimElCliJson.edit_list === false && trimElCliJson.start_snapped === true && trimElCliJson.stored_preroll_seconds === 1, "CLI trim --mode copy --no-edit-list reports edit_list false + start_snapped true", JSON.stringify({ edit: trimElCliJson.edit_list, snapped: trimElCliJson.start_snapped }));
+let trimElCliBad = null;
+try { await execFileAsync(process.execPath, [path.join(root, "bin/mediakit.js"), "trim", path.join(root, "test/source.mp4"), "--start", "1", "--duration", "1", "--mode", "encode", "--no-edit-list", "-o", path.join(root, "outputs/mcp-trim-editlist-cli-bad.mp4")]); } catch (e) { trimElCliBad = e; }
+checkOk(trimElCliBad !== null && trimElCliBad.code === 2 && /edit_list/.test(trimElCliBad.stderr ?? ""), "CLI trim --mode encode --no-edit-list exits 2 with the edit_list refusal", (trimElCliBad?.stderr ?? "").split("\n")[0] ?? "");
+// smart_cut needs no VFR guard (follow-up lượt 216): the head is
+// re-encoded and the tail copies timestamps verbatim from the same
+// source, so the cut lands exactly on VFR too. Fixture
+// test/vfr-source-2kf.mp4 has keyframes at [0, 5] and still reads
+// VFR (median 0.0667s, max deviation 0.0333s) — the 1-9s cut takes
+// the real split path (head 4s re-encoded, tail copied).
+const trimVfrScRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/vfr-source-2kf.mp4"),
+    output: path.join(root, "outputs/mcp-trim-vfr-smartcut.mp4"),
+    start: 1,
+    duration: 8,
+    stream_copy: true,
+    smart_cut: true,
+  },
+});
+const trimVfrScJson = JSON.parse(trimVfrScRes.content[0].text);
+checkOk(trimVfrScRes.isError !== true && trimVfrScJson.mode === "smart-cut" && trimVfrScJson.next_keyframe === 5 && trimVfrScJson.head_reencoded_seconds === 4 && near(trimVfrScJson.duration_actual, 8.1, 0.1) && trimVfrScJson.cut_verified === true, "smart_cut on a VFR source lands exactly via the split path (head 4s re-encoded, tail copied, frames verify; +0.1s tail overshoot is the known -frames:v cap counting nominal fps)", JSON.stringify({ mode: trimVfrScJson.mode, dur: trimVfrScJson.duration_actual, verified: trimVfrScJson.cut_verified }));
 
 const reframeRes = await client.callTool({
   name: "reframe",

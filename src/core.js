@@ -1680,7 +1680,99 @@ export async function detectVfr({ input, maxFrames = TRIM_VFR_MAX_FRAMES } = {})
   return detectVfrFromFrameTimes(times);
 }
 
-export async function trim({ input, output, start = 0, duration = null, end = null, streamCopy = false, snapToKeyframe = false, smartCut = false, snapToBeat = false, snapBeatMethod = "grid", edgeBuffer = 0, dryRun = false, checkFrames = true, mode = undefined, autoTolerance = 0.1 }) {
+// MP4 edit list (idea: kajisho5/ffmpeg-skill cut.py, lượt 218): a
+// stream-copy trim whose start is not on a keyframe keeps the
+// pre-roll keyframe in the file at negative pts, and the MP4 edit
+// list hides it — so the picture starts at the requested start even
+// though the first stored frame is earlier. ffmpeg 8.1.2 does this
+// by default (measured lượt 218 on test/source.mp4, keyframes
+// [0, 8.333]: copy 1-2s stores its first video packet at pts
+// -1.0s, presents 32 frames from exactly 1.0s, and the frame at
+// output t=0 matches the source frame at 1.05s pixel-for-pixel;
+// -avoid_negative_ts make_zero instead presents 62 frames from the
+// keyframe, picture = source at 0.05s). Only .mp4/.mov/.m4v carry
+// edit lists — a .mkv copy of the same cut presents all 62 frames
+// (duration 2.189s), so its picture starts at the keyframe.
+export const EDIT_LIST_EXTS = ["mp4", "mov", "m4v"];
+export const EDIT_LIST_PTS_EPSILON_SECONDS = 0.001;
+// First video packet pts of a file: negative means an edit list /
+// negative-pts pre-roll is stored (the picture starts later than
+// the first stored frame). -read_intervals "-3600%+#1" reads exactly
+// one packet — the interval start is far enough in the past that a
+// deep pre-roll (a keyframe seconds before the cut) is still the
+// first packet returned, and only one line is ever parsed, so a
+// long file does not dump its whole packet list.
+export async function firstVideoPacketPts({ input }) {
+  const inPath = await requireInput(input);
+  const { stdout } = await run(FFPROBE, [
+    "-v", "error", "-select_streams", "v:0",
+    "-read_intervals", "-3600%+#1",
+    "-show_entries", "packet=pts_time", "-of", "default=nw=1:nk=1", inPath,
+  ]);
+  const first = stdout.trim().split("\n").filter(Boolean)[0];
+  const v = first === undefined ? NaN : parseFloat(first);
+  return Number.isFinite(v) ? v : null;
+}
+// Pure decision: does the picture actually start away from the
+// requested start? Only when the pre-roll is visible — i.e. no edit
+// list hides it (edit_list false, or null on a container that has
+// no edit lists) — and the pre-roll is more than one frame long.
+// With an edit list the picture starts exactly where asked, so
+// start_snapped is false however deep the stored pre-roll is.
+export function editListStartSnapped({ editList, storedPrerollSeconds, frameDurationSeconds }) {
+  if (editList === true) return false;
+  if (!(storedPrerollSeconds > 0)) return false;
+  if (!(frameDurationSeconds > 0)) return true;
+  return storedPrerollSeconds > frameDurationSeconds;
+}
+// Measure an edit list from a written trim output: whether one is
+// stored (first video packet at negative pts), how much pre-roll
+// the cut carries (requested start minus previous keyframe), and
+// whether the picture starts snapped to that keyframe. Returns
+// nulls (never throws) when there is no video to measure or the
+// probe fails — the caller reports the note instead of inventing a
+// verdict. `editListContainer` is false for .mkv/.webm and friends:
+// no edit list exists there, so the pre-roll is always visible.
+export async function measureEditList({ outPath, requestedStart, previousKeyframe, fps, editListContainer, hasVideo = true }) {
+  const preroll = (previousKeyframe === null || previousKeyframe === undefined || !Number.isFinite(requestedStart))
+    ? null
+    : Math.max(0, +(requestedStart - previousKeyframe).toFixed(3));
+  const frameDur = fps ? 1 / fps : null;
+  if (!hasVideo) {
+    return {
+      edit_list: null,
+      stored_preroll_seconds: null,
+      start_snapped: null,
+      edit_list_note: "audio-only input has no video frames, so there is no picture start to measure",
+    };
+  }
+  if (!editListContainer) {
+    return {
+      edit_list: null,
+      stored_preroll_seconds: preroll,
+      start_snapped: editListStartSnapped({ editList: null, storedPrerollSeconds: preroll, frameDurationSeconds: frameDur }),
+      edit_list_note: "edit lists only exist in .mp4/.mov/.m4v outputs — this container stores the cut from the previous keyframe, so the picture starts there",
+    };
+  }
+  let firstPts = null;
+  try { firstPts = await firstVideoPacketPts({ input: outPath }); } catch { firstPts = null; }
+  if (firstPts === null) {
+    return {
+      edit_list: null,
+      stored_preroll_seconds: preroll,
+      start_snapped: null,
+      edit_list_note: "could not read the first video packet, so edit-list presence is unknown — check cut_verified for whether the picture starts where asked",
+    };
+  }
+  const editList = firstPts < -EDIT_LIST_PTS_EPSILON_SECONDS;
+  return {
+    edit_list: editList,
+    stored_preroll_seconds: preroll,
+    start_snapped: editListStartSnapped({ editList, storedPrerollSeconds: preroll, frameDurationSeconds: frameDur }),
+  };
+}
+
+export async function trim({ input, output, start = 0, duration = null, end = null, streamCopy = false, snapToKeyframe = false, smartCut = false, snapToBeat = false, snapBeatMethod = "grid", edgeBuffer = 0, dryRun = false, checkFrames = true, mode = undefined, autoTolerance = 0.1, editList = undefined }) {
   const TRIM_MODES = ["encode", "copy", "auto"];
   // mode (idea: kajisho5/ffmpeg-skill cut.py hybrid + video-editor-mcp
   // trim auto, lượt 214): "encode" re-encodes (the old default),
@@ -1695,8 +1787,34 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
   if (effMode === "auto" && snapToKeyframe) throw new MediaKitError("mode \"auto\" and snap_to_keyframe cannot be combined (auto verifies the exact cut; snapping already moves it onto keyframes — use mode \"copy\" with snap_to_keyframe instead)", "INVALID_ARG");
   if (effMode === "auto" && smartCut) throw new MediaKitError("mode \"auto\" and smart_cut cannot be combined (smart_cut already lands the start exactly by re-encoding the head)", "INVALID_ARG");
   if (effMode === "auto" && snapToBeat) throw new MediaKitError("mode \"auto\" and snap_to_beat cannot be combined (auto verifies the exact cut; snapping already moves it onto beats — use mode \"encode\" with snap_to_beat instead)", "INVALID_ARG");
+  // edit_list only applies to stream-copy cuts (idea:
+  // kajisho5/ffmpeg-skill cut.py --no-edit-list, lượt 218): a
+  // re-encode already starts exactly at the requested time, and
+  // smart_cut lands the start exactly by re-encoding the head —
+  // there is no pre-roll for an edit list to hide, so an explicit
+  // flag would be silently meaningless. Absent (undefined) means
+  // "keep the edit list", which is ffmpeg's default; only an
+  // explicit false changes the command (to -avoid_negative_ts
+  // make_zero, the picture then starts at the previous keyframe).
+  if (editList !== undefined && editList !== null && typeof editList !== "boolean") throw new MediaKitError(`edit_list must be true or false, got: ${editList}`, "INVALID_ARG");
+  if (editList !== undefined && editList !== null && effMode === "encode") throw new MediaKitError(`edit_list ${editList} needs a stream-copy trim (mode "copy" or "auto") — a re-encode cut already starts exactly at the requested time, so there is no pre-roll for an edit list to hide`, "INVALID_ARG");
+  if (editList !== undefined && editList !== null && smartCut) throw new MediaKitError(`edit_list ${editList} cannot combine with smart_cut (smart_cut already lands the start exactly by re-encoding the head — there is no pre-roll for an edit list to hide)`, "INVALID_ARG");
   const inPath = await requireInput(input);
   const outPath = await prepareOutput(output, [inPath]);
+  const editListEff = editList ?? true;
+  const editListExt = path.extname(outPath).slice(1).toLowerCase();
+  const editListContainer = EDIT_LIST_EXTS.includes(editListExt);
+  // One builder for every stream-copy command (plain copy + auto
+  // attempt): edit_list=false adds -avoid_negative_ts make_zero so
+  // the cut starts at the previous keyframe instead of hiding the
+  // pre-roll behind an edit list. Only on .mp4/.mov/.m4v outputs —
+  // other muxers take no such option.
+  const copyArgsFor = (sA, dA) => {
+    const a = ["-y", "-ss", String(sA), "-i", inPath, "-t", String(dA), "-c", "copy"];
+    if (editListEff === false && editListContainer) a.push("-avoid_negative_ts", "make_zero");
+    a.push(outPath);
+    return a;
+  };
   let s = parseTime(start, "start");
   let dur = null;
   if (duration !== null && duration !== undefined) dur = parseTime(duration, "duration");
@@ -1834,8 +1952,9 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
   // check_frames=false the decision is duration-only.
   if (effMode === "auto") {
     const tolMs = num(autoTolerance, "auto_tolerance", { min: 0.01, max: 1 }) * 1000;
-    const copyArgs = ["-y", "-ss", String(sActual), "-i", inPath, "-t", String(durActual), "-c", "copy", outPath];
+    const copyArgs = copyArgsFor(sActual, durActual);
     const encodeArgs = ["-y", "-i", inPath, "-ss", String(sActual), "-t", String(durActual), outPath];
+    const editListDry = { edit_list: null, edit_list_note: "dry run: edit-list presence is measured from the written file, so a dry run reports null" };
     const baseAuto = {
       operation: "trim", input: inPath, output: outPath,
       start: sActual, duration_seconds: durActual, stream_copy: false, mode: "auto",
@@ -1849,12 +1968,14 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
       if (vfrInfo?.vfr) {
         return {
           ...baseAuto, dry_run: true, method_used: null,
+          ...editListDry,
           commands: [formatCommand(encodeArgs)],
           note: "Dry run: no file written. The source is variable frame rate, so the stream-copy attempt is skipped and only the re-encode runs — the copy command is not listed.",
         };
       }
       return {
         ...baseAuto, dry_run: true, method_used: null,
+        ...editListDry,
         commands: [formatCommand(copyArgs), formatCommand(encodeArgs)],
         note: "Dry run: no file written. Auto mode tries the stream copy first (first command) and re-encodes only if the copy misses the requested window — the second command runs only then.",
       };
@@ -1869,7 +1990,7 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
       const meta = await probe(outPath);
       return withCheckFrames({
         ...baseAuto, stream_copy: false, method_used: "encode",
-        copy_attempt: { vfr: true, duration_error_ms: null, duration_ok: false, cut_verified: null, fallback_reason: reason },
+        copy_attempt: { vfr: true, duration_error_ms: null, duration_ok: false, cut_verified: null, edit_list: null, edit_list_note: "no stream-copy attempt ran (VFR source), so nothing was measured", fallback_reason: reason },
         duration_error_ms: Number.isFinite(meta.duration_seconds) ? Math.round((meta.duration_seconds - durActual) * 1000) : null,
         ...info, duration_actual: meta.duration_seconds,
       }, { inPath, outPath, requestedStart: s, checkFrames, outMeta: meta });
@@ -1888,14 +2009,25 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
     const copyCheck = checkFrames
       ? await checkTrimFrames({ inPath, outPath, requestedStart: s, durationActual: copyMeta.duration_seconds, outMeta: copyMeta })
       : null;
+    // The edit-list measurement is the third leg of the keep
+    // decision: with edit_list off (or a container that has no edit
+    // lists) the copy's picture starts at the previous keyframe, so
+    // the copy cannot hold the requested start even when its
+    // duration happens to fit — and it closes the frame check's
+    // blind spot on static content, where a slipped start still
+    // verifies (measured lượt 218: the 1-2s copy with edit_list off
+    // runs 2.09s and its head frame is the keyframe's, not the cut's).
+    const editInfo = await measureEditList({ outPath, requestedStart: sActual, previousKeyframe: prevKf, fps: copyMeta.video?.fps ?? null, editListContainer, hasVideo: !!copyMeta.video });
     const durOk = copyDurErrMs !== null && Math.abs(copyDurErrMs) <= tolMs;
     const framesOk = !copyMeta.video || !checkFrames || copyCheck?.cut_verified === true;
+    const snapped = editInfo.start_snapped === true;
     const copyAttempt = {
       duration_error_ms: copyDurErrMs, duration_ok: durOk,
       cut_verified: copyCheck?.cut_verified ?? null,
+      ...editInfo,
       ...(prevKf !== null ? { previous_keyframe: prevKf, start_moved_seconds: +(sActual - prevKf).toFixed(3) } : {}),
     };
-    if (durOk && framesOk) {
+    if (durOk && framesOk && !snapped) {
       return {
         ...baseAuto, stream_copy: true, method_used: "copy",
         copy_attempt: copyAttempt, duration_error_ms: copyDurErrMs,
@@ -1903,9 +2035,14 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
         ...(copyCheck ?? {}),
       };
     }
-    const reason = !durOk
-      ? `stream-copy duration missed the requested ${durActual}s by ${copyDurErrMs === null ? "an unmeasured amount" : `${copyDurErrMs}ms`} (tolerance ${tolMs}ms)`
-      : "stream-copy frames did not verify against the requested cut (the start slipped to the previous keyframe)";
+    const snapReason = !editListContainer
+      ? `this .${editListExt} output carries no edit list: the stream copy starts at the previous keyframe (${prevKf ?? "?"}s), ${editInfo.stored_preroll_seconds ?? "?"}s before the requested start — the picture would start early, so it was re-encoded instead`
+      : `edit list off: the stream copy starts at the previous keyframe (${prevKf ?? "?"}s), ${editInfo.stored_preroll_seconds ?? "?"}s before the requested start — the picture would start early, so it was re-encoded instead`;
+    const reason = snapped
+      ? snapReason
+      : !durOk
+        ? `stream-copy duration missed the requested ${durActual}s by ${copyDurErrMs === null ? "an unmeasured amount" : `${copyDurErrMs}ms`} (tolerance ${tolMs}ms)`
+        : "stream-copy frames did not verify against the requested cut (the start slipped to the previous keyframe)";
     await run(FFMPEG, encodeArgs);
     const info = await fileInfo(outPath);
     const meta = await probe(outPath);
@@ -1920,12 +2057,13 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
   // -ss after -i = accurate seek (re-encode path); with stream copy we
   // put -ss before -i for fast keyframe seek.
   const args = effMode === "copy"
-    ? ["-y", "-ss", String(sActual), "-i", inPath, "-t", String(durActual), "-c", "copy", outPath]
+    ? copyArgsFor(sActual, durActual)
     : ["-y", "-i", inPath, "-ss", String(sActual), "-t", String(durActual), outPath];
   if (dryRun) {
     return {
       operation: "trim", dry_run: true, input: inPath, output: outPath,
       start: sActual, duration_seconds: durActual, stream_copy: effMode === "copy", mode: effMode,
+      ...(effMode === "copy" ? { edit_list: null, edit_list_note: "dry run: edit-list presence is measured from the written file, so a dry run reports null" } : {}),
       ...(snapToKeyframe ? {
         requested_start: reqS, requested_end: +reqE.toFixed(3),
         snapped, keyframe_start: kfStart, keyframe_end: kfEnd,
@@ -1945,6 +2083,21 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
   await run(FFMPEG, args);
   const info = await fileInfo(outPath);
   const meta = await probe(outPath);
+  // Edit-list measurement for a plain stream copy (the encode path
+  // refuses the flag, so it never reaches here with editList set):
+  // the previous keyframe is measured against the ACTUAL cut start
+  // (sActual — after any snap/buffer), not the requested one.
+  let editInfo = null;
+  if (effMode === "copy") {
+    let prevKf = null;
+    if (meta.video) {
+      try {
+        const kf = await listKeyframes({ input: inPath });
+        prevKf = [...kf.keyframe_timestamps].reverse().find((t) => t <= sActual + 1e-6) ?? 0;
+      } catch { prevKf = null; }
+    }
+    editInfo = await measureEditList({ outPath, requestedStart: sActual, previousKeyframe: prevKf, fps: meta.video?.fps ?? null, editListContainer, hasVideo: !!meta.video });
+  }
   // The check compares against the REQUESTED start, so a snap that
   // moved the cut shows up as mismatched frames. An edge buffer is
   // different: the widened start IS the requested cut, so a
@@ -1953,6 +2106,7 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
     operation: "trim", input: inPath, output: outPath,
     start: sActual, duration_seconds: durActual, stream_copy: effMode === "copy", mode: effMode,
     ...(vfrInfo ? { vfr: vfrInfo } : {}),
+    ...(editInfo ?? {}),
     ...(snapToKeyframe ? {
       requested_start: reqS, requested_end: +reqE.toFixed(3),
       snapped, keyframe_start: kfStart, keyframe_end: kfEnd,
@@ -19746,8 +19900,8 @@ export const BATCH_OPERATIONS = {
     run: (input, output, a) => fitDuration({ input, output, duration: a.duration, method: a.method ?? "speed", maxFps: a.max_fps ?? null }),
   },
   trim: {
-    args: ["start", "end", "duration", "stream_copy", "mode", "auto_tolerance", "snap_to_keyframe", "snap_to_beat", "snap_beat_method", "smart_cut", "edge_buffer", "check_frames"],
-    run: (input, output, a) => trim({ input, output, start: a.start ?? 0, duration: a.duration ?? null, end: a.end ?? null, streamCopy: a.stream_copy ?? false, mode: a.mode ?? undefined, autoTolerance: a.auto_tolerance ?? 0.1, snapToKeyframe: a.snap_to_keyframe ?? false, snapToBeat: a.snap_to_beat ?? false, snapBeatMethod: a.snap_beat_method ?? "grid", smartCut: a.smart_cut ?? false, edgeBuffer: a.edge_buffer ?? 0, checkFrames: a.check_frames ?? true }),
+    args: ["start", "end", "duration", "stream_copy", "mode", "auto_tolerance", "snap_to_keyframe", "snap_to_beat", "snap_beat_method", "smart_cut", "edge_buffer", "check_frames", "edit_list"],
+    run: (input, output, a) => trim({ input, output, start: a.start ?? 0, duration: a.duration ?? null, end: a.end ?? null, streamCopy: a.stream_copy ?? false, mode: a.mode ?? undefined, autoTolerance: a.auto_tolerance ?? 0.1, snapToKeyframe: a.snap_to_keyframe ?? false, snapToBeat: a.snap_to_beat ?? false, snapBeatMethod: a.snap_beat_method ?? "grid", smartCut: a.smart_cut ?? false, edgeBuffer: a.edge_buffer ?? 0, checkFrames: a.check_frames ?? true, editList: a.edit_list ?? undefined }),
   },
   silence: {
     args: ["profile", "threshold_db", "min_duration", "margin", "min_keep", "min_cut"],
