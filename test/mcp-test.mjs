@@ -16,7 +16,7 @@ import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -594,6 +594,29 @@ const trimEbBigText = trimEbBigRes.content[0].text;
 // result is a plain-text MCP validation error, not JSON — parse it
 // as text (the same trap as the mux offset-9999 assert, lượt 16).
 checkOk(trimEbBigRes.isError === true && /edge_buffer/.test(trimEbBigText), "trim --edge-buffer 2 (over the 1s cap) refuses", trimEbBigText.slice(0, 200));
+// workspaceDiskInfo + VFR detector, pure (lượt 216, CutVoke
+// check_disk_budget + ffmpeg-skill packet-timing ideas): bavail is
+// the free space (not bfree — reserved root blocks do not count), a
+// missing path falls back to its parent, an unreadable chain reports
+// error instead of throwing; CFR intervals deviate ~0, a dropped
+// frame doubles an interval.
+const diskLow = workspaceDiskInfo("/x", { statfs: () => ({ bsize: 4096, blocks: 1000, bavail: 10, bfree: 10 }) });
+checkOk(diskLow.low === true && diskLow.free_bytes === 40960 && diskLow.total_bytes === 4096000 && diskLow.free_human === "40.0 KB" && diskLow.min_free_bytes === 1024 ** 3, "workspaceDiskInfo reports free bytes from bavail and flags low below the 1 GiB default", JSON.stringify(diskLow));
+const diskOk = workspaceDiskInfo("/x", { statfs: () => ({ bsize: 4096, blocks: 1000000, bavail: 900000, bfree: 900000 }) });
+checkOk(diskOk.low === false && diskOk.free_bytes === 3686400000 && diskOk.path === "/x", "workspaceDiskInfo reports low=false when free space clears the threshold", JSON.stringify(diskOk));
+const diskMissing = workspaceDiskInfo("/no/such/path/at/all", { statfs: () => { throw new Error("ENOENT"); } });
+checkOk(diskMissing.error !== undefined && diskMissing.free_bytes === undefined, "workspaceDiskInfo on an unreadable path reports error instead of throwing", JSON.stringify(diskMissing));
+const diskParent = workspaceDiskInfo("/no/such/deep/path", { statfs: (p) => { if (p === "/no") return { bsize: 4096, blocks: 1000, bavail: 500, bfree: 500 }; throw new Error("ENOENT"); } });
+checkOk(diskParent.path === "/no" && diskParent.free_bytes === 2048000 && diskParent.low === true, "workspaceDiskInfo falls back to the first readable parent when the path itself does not exist", JSON.stringify(diskParent));
+const vfrCfrTimes = Array.from({ length: 120 }, (_, i) => i / 30);
+const vfrCfr = detectVfrFromFrameTimes(vfrCfrTimes);
+checkOk(vfrCfr.vfr === false && vfrCfr.frames_sampled === 120 && vfrCfr.max_deviation_seconds === 0 && vfrCfr.median_interval_seconds === 0.0333, "detectVfrFromFrameTimes: a constant 30fps grid is not VFR (max deviation 0)", JSON.stringify(vfrCfr));
+const vfrAltTimes = []; { let t = 0; for (let i = 0; i < 120; i++) { vfrAltTimes.push(t); t += (i % 2 === 0) ? 1 / 30 : 2 / 30; } }
+const vfrAlt = detectVfrFromFrameTimes(vfrAltTimes);
+checkOk(vfrAlt.vfr === true && vfrAlt.max_deviation_seconds === 0.0333 && vfrAlt.threshold_seconds === 0.0083, "detectVfrFromFrameTimes: alternating 1/30 + 1/15 intervals are VFR (max deviation 0.0333s over the 0.0083s threshold)", JSON.stringify(vfrAlt));
+checkOk(detectVfrFromFrameTimes([0, 0.033]).vfr === false && detectVfrFromFrameTimes([0, 0.033]).reason === "too_few_frames", "detectVfrFromFrameTimes refuses to judge fewer than 3 frames", "too_few_frames");
+checkOk(detectVfrFromFrameTimes([0.5, 0.5, 0.5, 0.5]).vfr === false && detectVfrFromFrameTimes([0.5, 0.5, 0.5, 0.5]).reason === "non_monotonic_timestamps", "detectVfrFromFrameTimes refuses identical timestamps (median interval 0)", "non_monotonic");
+
 // trim --mode auto (video-editor-mcp trim auto + ffmpeg-skill
 // hybrid, lượt 215): the source has keyframes at [0, 8.333], so a
 // cut at 0 lands on a keyframe and the copy is kept, while a cut at
@@ -690,6 +713,64 @@ checkOk(trimAutoCliJson.mode === "auto" && trimAutoCliJson.method_used === "copy
 let trimAutoCliBad = null;
 try { await execFileAsync(process.execPath, [path.join(root, "bin/mediakit.js"), "trim", path.join(root, "test/source.mp4"), "--start", "0", "--duration", "2", "--mode", "bogus", "-o", path.join(root, "outputs/mcp-trim-auto-cli-bad.mp4")]); } catch (e) { trimAutoCliBad = e; }
 checkOk(trimAutoCliBad !== null && trimAutoCliBad.code === 2 && /mode must be one of/.test(trimAutoCliBad.stderr ?? ""), "CLI trim --mode bogus exits 2 with the mode error", (trimAutoCliBad?.stderr ?? "").split("\n")[0] ?? "");
+// VFR guard for trim copy/auto (lượt 216, ffmpeg-skill packet
+// timing): test/vfr-source.mp4 drops every 3rd frame of source.mp4,
+// so its intervals alternate 1/30 + 1/15 — copy refuses, auto
+// re-encodes and says why, dry-run lists only the encode command.
+const trimVfrCopyRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/vfr-source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-vfr-copy.mp4"),
+    start: 0,
+    duration: 2,
+    mode: "copy",
+  },
+});
+const trimVfrCopyJson = JSON.parse(trimVfrCopyRes.content[0].text);
+checkOk(trimVfrCopyRes.isError === true && trimVfrCopyJson.code === "VFR_SOURCE" && /variable frame rate/.test(trimVfrCopyJson.error ?? "") && trimVfrCopyJson.explain?.kind === "switch" && trimVfrCopyJson.explain?.fixes?.[0]?.tool === "trim" && trimVfrCopyJson.explain?.fixes?.[0]?.args?.mode === "auto", "trim mode copy refuses a VFR source with VFR_SOURCE + a switch fix to mode auto", JSON.stringify({ code: trimVfrCopyJson.code, explain: trimVfrCopyJson.explain }));
+const trimVfrAutoRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/vfr-source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-vfr-auto.mp4"),
+    start: 0,
+    duration: 2,
+    mode: "auto",
+  },
+});
+const trimVfrAutoJson = JSON.parse(trimVfrAutoRes.content[0].text);
+checkOk(trimVfrAutoRes.isError !== true && trimVfrAutoJson.method_used === "encode" && trimVfrAutoJson.vfr?.vfr === true && trimVfrAutoJson.vfr?.frames_sampled === 119 && trimVfrAutoJson.copy_attempt?.vfr === true && /variable frame rate/.test(trimVfrAutoJson.copy_attempt?.fallback_reason ?? "") && near(trimVfrAutoJson.duration_actual, 1.967, 0.05), "trim mode auto on a VFR source skips the copy attempt and re-encodes (method encode, vfr true, fallback reason named)", JSON.stringify({ method: trimVfrAutoJson.method_used, vfr: trimVfrAutoJson.vfr, dur: trimVfrAutoJson.duration_actual }));
+const trimVfrDryRes = await client.callTool({
+  name: "trim",
+  arguments: {
+    input: path.join(root, "test/vfr-source.mp4"),
+    output: path.join(root, "outputs/mcp-trim-vfr-dry.mp4"),
+    start: 0,
+    duration: 2,
+    mode: "auto",
+    dry_run: true,
+  },
+});
+const trimVfrDryJson = JSON.parse(trimVfrDryRes.content[0].text);
+checkOk(trimVfrDryRes.isError !== true && trimVfrDryJson.dry_run === true && Array.isArray(trimVfrDryJson.commands) && trimVfrDryJson.commands.length === 1 && !/-c copy/.test(trimVfrDryJson.commands[0]) && trimVfrDryJson.vfr?.vfr === true, "trim mode auto dry-run on a VFR source lists only the re-encode command (no copy attempt)", JSON.stringify(trimVfrDryJson.commands));
+// The same guard on a CFR source measures vfr:false and the copy runs.
+checkOk(trimModeCopyJson.vfr?.vfr === false && trimModeCopyJson.vfr?.frames_sampled === 119 && trimModeCopyJson.vfr?.median_interval_seconds === 0.0333, "trim mode copy on CFR source.mp4 reports vfr:false with the measured median interval", JSON.stringify(trimModeCopyJson.vfr));
+// doctor workspace disk (lượt 216, CutVoke check_disk_budget): the
+// real filesystem reports positive free/total bytes and low=false at
+// the default 1 GiB threshold; a 1 TiB threshold flips low=true
+// without failing doctor.ok.
+const doctorDiskRes = await client.callTool({ name: "doctor", arguments: {} });
+const doctorDiskJson = JSON.parse(doctorDiskRes.content[0].text);
+checkOk(doctorDiskJson.ok === true && typeof doctorDiskJson.workspace?.path === "string" && doctorDiskJson.workspace?.free_bytes > 0 && doctorDiskJson.workspace?.total_bytes >= doctorDiskJson.workspace?.free_bytes && doctorDiskJson.workspace?.low === false && doctorDiskJson.workspace?.min_free_bytes === 1024 ** 3, "doctor reports workspace disk space (free/total bytes, low=false at the 1 GiB default)", JSON.stringify(doctorDiskJson.workspace));
+const doctorDiskLowRes = await client.callTool({ name: "doctor", arguments: { min_free_bytes: 1099511627776 } });
+const doctorDiskLowJson = JSON.parse(doctorDiskLowRes.content[0].text);
+checkOk(doctorDiskLowJson.ok === true && doctorDiskLowJson.workspace?.low === true && doctorDiskLowJson.workspace?.min_free_bytes === 1099511627776, "doctor with min_free_bytes 1 TiB reports workspace.low=true but ok stays true", JSON.stringify(doctorDiskLowJson.workspace));
+const doctorDiskCliJson = await runCliJson(["doctor", "--min-free-bytes", "1099511627776"]);
+checkOk(doctorDiskCliJson.workspace?.low === true && doctorDiskCliJson.workspace?.min_free_bytes === 1099511627776, "CLI doctor --min-free-bytes 1 TiB reports workspace.low=true", JSON.stringify(doctorDiskCliJson.workspace));
+let trimVfrCliBad = null;
+try { await execFileAsync(process.execPath, [path.join(root, "bin/mediakit.js"), "trim", path.join(root, "test/vfr-source.mp4"), "--start", "0", "--duration", "2", "--mode", "copy", "-o", path.join(root, "outputs/mcp-trim-vfr-cli.mp4")]); } catch (e) { trimVfrCliBad = e; }
+checkOk(trimVfrCliBad !== null && trimVfrCliBad.code === 2 && /VFR_SOURCE/.test(trimVfrCliBad.stderr ?? "") && /variable frame rate/.test(trimVfrCliBad.stderr ?? ""), "CLI trim --mode copy on a VFR source exits 2 with the VFR_SOURCE refusal", (trimVfrCliBad?.stderr ?? "").split("\n")[0] ?? "");
 
 const reframeRes = await client.callTool({
   name: "reframe",
@@ -14852,6 +14933,7 @@ checkOk(probeMissingJson.explain?.kind === "switch" && probeMissingJson.explain?
 const explainSynth = (code, message, extra = {}, ctx = {}) => explainError(Object.assign(new Error(message), { code, ...extra }), ctx);
 checkOk(explainSynth("INVALID_ARG", "invalid arguments for trim: start: Number must be greater than or equal to 0").fixes?.[0]?.kind === "fix-arg" && /start: Number must be greater than or equal to 0/.test(explainSynth("INVALID_ARG", "invalid arguments for trim: start: Number must be greater than or equal to 0").fixes?.[0]?.label ?? ""), "INVALID_ARG explains itself as fix-arg naming the bad argument", "trim start");
 checkOk(explainSynth("LICENSE_DENIED", "download refused by license policy (env): license \"X\" is not in the allow list [CC0]").kind === "fix-arg" && /--license/.test(explainSynth("LICENSE_DENIED", "x").fixes?.[0]?.label ?? ""), "LICENSE_DENIED explains itself as fix-arg pointing at --license", "license");
+checkOk(explainSynth("VFR_SOURCE", "trim stream copy refused: x is variable frame rate").kind === "switch" && explainSynth("VFR_SOURCE", "x").fixes?.[0]?.tool === "trim" && explainSynth("VFR_SOURCE", "x").fixes?.[0]?.args?.mode === "auto", "VFR_SOURCE explains itself: switch to trim mode auto (re-encode instead of a drifting copy)", "vfr");
 checkOk(explainSynth("ASR_NOT_INSTALLED", "no ASR engine").kind === "check-env" && explainSynth("ASR_NOT_INSTALLED", "no ASR engine").fixes?.[0]?.tool === "doctor", "ASR_NOT_INSTALLED explains itself as check-env via doctor", "asr");
 checkOk(explainSynth("DIALOGUE_CHANGED", "dialogue changed").kind === "fix-arg" && /--expected-key/.test(explainSynth("DIALOGUE_CHANGED", "dialogue changed").fixes?.[0]?.label ?? ""), "DIALOGUE_CHANGED explains itself as fix-arg pointing at --expected-key", "dialogue");
 checkOk(explainSynth("ALIGN_VIOLATION", "2 violations").kind === "fix-arg", "ALIGN_VIOLATION explains itself as fix-arg", "align");

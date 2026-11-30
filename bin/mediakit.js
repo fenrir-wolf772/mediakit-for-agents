@@ -1449,11 +1449,12 @@ const COMMANDS = {
     ],
   },
   doctor: {
-    usage: "mediakit doctor [--smoke]",
-    desc: "Read-only preflight: ffmpeg/ffprobe versions, available filters/encoders, and which tools that enables. --smoke also runs a real end-to-end render (generate → trim → loudness → verify) and reports whether this machine can actually render, not just which filters exist — plus a path-guard matrix (space/unicode/`..`-inside/nested paths render; output-overwrites-input and workdir escapes are refused, sandbox cases skipped when no workdir is set).",
+    usage: "mediakit doctor [--smoke] [--min-free-bytes <n>]",
+    desc: "Read-only preflight: ffmpeg/ffprobe versions, available filters/encoders, and which tools that enables; plus workspace disk space (free/total bytes, low=true below --min-free-bytes, default 1 GiB). --smoke also runs a real end-to-end render (generate → trim → loudness → verify) and reports whether this machine can actually render, not just which filters exist — plus a path-guard matrix (space/unicode/`..`-inside/nested paths render; output-overwrites-input and workdir escapes are refused, sandbox cases skipped when no workdir is set).",
     args: [],
     options: [
       ["--smoke", "Run a real end-to-end render chain (generate → trim → loudness → verify) after the static checks, plus a path-guard matrix; a failed smoke fails doctor"],
+      ["--min-free-bytes", "Warn threshold for the workspace disk report in bytes (default 1073741824 = 1 GiB)"],
     ],
   },
   audit: {
@@ -3155,7 +3156,7 @@ async function main() {
         break;
       }
       case "doctor":
-        result = await core.doctor({ smoke: opts.smoke === true });
+        result = await core.doctor({ smoke: opts.smoke === true, ...(numOpt(opts, "min_free_bytes") !== undefined ? { minFreeBytes: numOpt(opts, "min_free_bytes") } : {}) });
         break;
       case "audit": {
         if (opts.status !== undefined && opts.status !== "ok" && opts.status !== "error") fail(`--status must be "ok" or "error", got: ${opts.status}`);

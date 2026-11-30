@@ -66,7 +66,10 @@ video or audio file, and instead of writing one-off ffmpeg shell commands.
   the ducking actually measured — before claiming the bed sits right.
 - **First run on a new machine, or a tool fails oddly**: `doctor` —
   read-only preflight; a tool listed `available: false` will fail at
-  runtime because its ffmpeg filter/encoder is missing.
+  runtime because its ffmpeg filter/encoder is missing. It also
+  reports workspace disk space (`workspace`: free/total bytes, `low`
+  below `--min-free-bytes`, default 1 GiB) — check it before a long
+  render, not after the disk fills mid-encode.
 
 ## How to call the tools
 
@@ -415,6 +418,13 @@ result reports `mode` (`smart-cut` / `keyframe-exact` /
 `--snap-beat` is the musical cousin (see §57): it snaps to beats
 instead of keyframes, works with or without `--stream-copy`, and
 refuses `--snap` and `--smart-cut`.
+A VFR guard samples the first 120 frame timestamps before any
+stream copy (`copy` or `auto`): intervals deviating from the median
+by more than max(25% of the median, 5ms) mean variable frame rate —
+`copy` refuses with `VFR_SOURCE` (re-run with `--mode auto`, which
+skips the copy and re-encodes, or plain re-encode) and `auto`
+records the reason in `copy_attempt.fallback_reason`; the result
+carries the measurement in `vfr`. Encode mode needs no guard.
 `--edge-buffer` (0–1s, default 0, Outtake's 0.1s clip-edge buffer)
 widens the requested window by that much on both sides, clamped to
 the file edges, so a cut never lands exactly on a word or action

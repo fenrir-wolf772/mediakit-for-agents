@@ -8,7 +8,7 @@ import { execFile, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { access, appendFile, chmod, copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
-import { constants as fsConstants, createReadStream, createWriteStream } from "node:fs";
+import { constants as fsConstants, createReadStream, createWriteStream, statfsSync } from "node:fs";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import os from "node:os";
@@ -339,6 +339,9 @@ export function explainError(err, { tool = null, args = null } = {}) {
     }
     case "LICENSE_DENIED":
       fixes.push({ kind: "fix-arg", label: "Declare a permitted license (--license <label> from the policy allow list) or adjust the license policy file, then re-issue the call" });
+      break;
+    case "VFR_SOURCE":
+      fixes.push({ kind: "switch", tool: "trim", args: { mode: "auto" }, label: "The source is variable frame rate, so a stream-copy cut would drift off the requested window — re-run trim with mode \"auto\" (falls back to re-encode) or mode \"encode\"" });
       break;
     case "ASR_NOT_INSTALLED":
       fixes.push({ kind: "check-env", tool: "doctor", label: "Run doctor to see ASR engine status and install hints (faster-whisper or whisper.cpp)" });
@@ -1599,6 +1602,64 @@ async function smartCutTrim({ inPath, outPath, s, dur, dryRun = false, checkFram
   }, { inPath, outPath, requestedStart: s, checkFrames, outMeta: out });
 }
 
+// Variable-frame-rate guard (ffmpeg-skill's "sample packet timing"
+// rule, lượt 216): a stream-copy cut trusts the source's timestamps,
+// so on a VFR source the cut drifts — frames land early/late and the
+// duration slips. Sample the first TRIM_VFR_MAX_FRAMES frame
+// timestamps with ffprobe and compare each interval to the median:
+// a constant frame rate deviates only by container rounding (~1ms),
+// while a dropped frame doubles an interval. The threshold sits
+// between the two with margin on both sides (calibrated lượt 216 on
+// ffmpeg 8.1.2: CFR test/source.mp4 max deviation 0.0000s, VFR
+// select-drop fixture test/vfr-source.mp4 max deviation 0.0333s =
+// 1.00x median).
+export const TRIM_VFR_MAX_FRAMES = 120;
+export const TRIM_VFR_DEVIATION_RATIO = 0.25;
+export const TRIM_VFR_MIN_DEVIATION_SECONDS = 0.005;
+export function detectVfrFromFrameTimes(times) {
+  const ts = (times ?? []).filter((t) => Number.isFinite(t)).slice(0, TRIM_VFR_MAX_FRAMES);
+  if (ts.length < 3) return { vfr: false, frames_sampled: ts.length, reason: "too_few_frames" };
+  const intervals = [];
+  for (let i = 1; i < ts.length; i++) intervals.push(ts[i] - ts[i - 1]);
+  const sorted = [...intervals].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  if (!(median > 0)) return { vfr: false, frames_sampled: ts.length, reason: "non_monotonic_timestamps" };
+  const maxDeviation = Math.max(...intervals.map((d) => Math.abs(d - median)));
+  const threshold = Math.max(TRIM_VFR_DEVIATION_RATIO * median, TRIM_VFR_MIN_DEVIATION_SECONDS);
+  return {
+    vfr: maxDeviation > threshold, frames_sampled: ts.length,
+    median_interval_seconds: +median.toFixed(4),
+    max_deviation_seconds: +maxDeviation.toFixed(4),
+    threshold_seconds: +threshold.toFixed(4),
+  };
+}
+export async function detectVfr({ input, maxFrames = TRIM_VFR_MAX_FRAMES } = {}) {
+  const inPath = await requireInput(input);
+  const meta = await probe(inPath);
+  if (!meta.video) return { vfr: false, frames_sampled: 0, reason: "no_video" };
+  const n = num(maxFrames, "max_frames", { min: 3, max: 1000, integer: true });
+  // -read_intervals "%+#N" reads only the first N packets — a full
+  // show_frames on an hour-long file would dump 100k+ lines for a
+  // guard that only needs the head of the file. The head is the
+  // honest limit of this guard: VFR that only starts later in the
+  // file is not caught, and the result says so via frames_sampled.
+  const { stdout } = await run(FFPROBE, [
+    "-v", "error", "-select_streams", "v:0",
+    "-read_intervals", `%+#${n}`,
+    "-show_entries", "frame=pts_time", "-of", "default=nw=1:nk=1", inPath,
+  ]);
+  const times = stdout.trim().split("\n").filter(Boolean).map(Number);
+  // Drop the last sampled timestamp: -read_intervals cuts the packet
+  // stream mid-GOP, and the frame just before the cutoff is skipped
+  // (measured lượt 216 on CFR test/source.mp4: the final interval is
+  // a false 0.0667–0.1333s gap at every N tested — 30/60/90/120/200 —
+  // while every earlier interval is exactly 0.0333s). The remaining
+  // intervals still carry the VFR signal (a dropped frame doubles an
+  // interval anywhere in the sample, not just at the end).
+  times.pop();
+  return detectVfrFromFrameTimes(times);
+}
+
 export async function trim({ input, output, start = 0, duration = null, end = null, streamCopy = false, snapToKeyframe = false, smartCut = false, snapToBeat = false, snapBeatMethod = "grid", edgeBuffer = 0, dryRun = false, checkFrames = true, mode = undefined, autoTolerance = 0.1 }) {
   const TRIM_MODES = ["encode", "copy", "auto"];
   // mode (idea: kajisho5/ffmpeg-skill cut.py hybrid + video-editor-mcp
@@ -1724,6 +1785,23 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
     beatMethod = grid.grid_method;
   }
 
+  // VFR guard (lượt 216): a stream copy trusts the source's
+  // timestamps, so on a VFR source the cut drifts. Copy mode refuses
+  // outright — the caller asked for a copy, and silently re-encoding
+  // would violate the request; auto mode skips the copy attempt and
+  // re-encodes (recorded in copy_attempt below). Encode mode needs no
+  // guard (re-encoding re-times the frames), and audio-only input has
+  // no video timebase to drift, so detectVfr reports no_video there.
+  // Runs before both dry-run returns, so a dry run refuses exactly
+  // like a real run.
+  let vfrInfo = null;
+  if (effMode !== "encode") {
+    vfrInfo = await detectVfr({ input: inPath });
+    if (vfrInfo.vfr && effMode === "copy") {
+      throw new MediaKitError(`trim stream copy refused: ${inPath} is variable frame rate (median frame interval ${vfrInfo.median_interval_seconds}s, max deviation ${vfrInfo.max_deviation_seconds}s across the first ${vfrInfo.frames_sampled} frames) — a stream-copy cut would drift off the requested window; use mode "auto" (re-encodes when the copy cannot hold) or "encode" instead`, "VFR_SOURCE");
+    }
+  }
+
   // Auto mode: try the stream copy first, verify it, re-encode only
   // when it misses. The copy attempt writes straight to outPath (the
   // fallback re-encode overwrites it with -y, so no temp file and no
@@ -1741,17 +1819,40 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
     const baseAuto = {
       operation: "trim", input: inPath, output: outPath,
       start: sActual, duration_seconds: durActual, stream_copy: false, mode: "auto",
+      ...(vfrInfo ? { vfr: vfrInfo } : {}),
       ...(eb > 0 ? {
         requested_start: reqS, requested_end: +reqE.toFixed(3),
         edge_buffer: eb, edge_buffer_applied: edgeApplied,
       } : {}),
     };
     if (dryRun) {
+      if (vfrInfo?.vfr) {
+        return {
+          ...baseAuto, dry_run: true, method_used: null,
+          commands: [formatCommand(encodeArgs)],
+          note: "Dry run: no file written. The source is variable frame rate, so the stream-copy attempt is skipped and only the re-encode runs — the copy command is not listed.",
+        };
+      }
       return {
         ...baseAuto, dry_run: true, method_used: null,
         commands: [formatCommand(copyArgs), formatCommand(encodeArgs)],
         note: "Dry run: no file written. Auto mode tries the stream copy first (first command) and re-encodes only if the copy misses the requested window — the second command runs only then.",
       };
+    }
+    // VFR source: the copy attempt is skipped outright (its duration
+    // and frame checks would only measure the drift after the fact) —
+    // go straight to the re-encode and say why in copy_attempt.
+    if (vfrInfo?.vfr) {
+      const reason = `source is variable frame rate (median frame interval ${vfrInfo.median_interval_seconds}s, max deviation ${vfrInfo.max_deviation_seconds}s across the first ${vfrInfo.frames_sampled} frames) — the stream-copy attempt was skipped, re-encoded instead`;
+      await run(FFMPEG, encodeArgs);
+      const info = await fileInfo(outPath);
+      const meta = await probe(outPath);
+      return withCheckFrames({
+        ...baseAuto, stream_copy: false, method_used: "encode",
+        copy_attempt: { vfr: true, duration_error_ms: null, duration_ok: false, cut_verified: null, fallback_reason: reason },
+        duration_error_ms: Number.isFinite(meta.duration_seconds) ? Math.round((meta.duration_seconds - durActual) * 1000) : null,
+        ...info, duration_actual: meta.duration_seconds,
+      }, { inPath, outPath, requestedStart: s, checkFrames, outMeta: meta });
     }
     await run(FFMPEG, copyArgs);
     const copyInfo = await fileInfo(outPath);
@@ -1831,6 +1932,7 @@ export async function trim({ input, output, start = 0, duration = null, end = nu
   return withCheckFrames({
     operation: "trim", input: inPath, output: outPath,
     start: sActual, duration_seconds: durActual, stream_copy: effMode === "copy", mode: effMode,
+    ...(vfrInfo ? { vfr: vfrInfo } : {}),
     ...(snapToKeyframe ? {
       requested_start: reqS, requested_end: +reqE.toFixed(3),
       snapped, keyframe_start: kfStart, keyframe_end: kfEnd,
@@ -14043,6 +14145,35 @@ export async function searchWords({ wordsFile, query, padBefore = 0.5, padAfter 
 // ffmpeg/ffprobe can actually do on this machine, and which mediakit
 // tools that enables. Never writes anything.
 
+// Workspace disk space (CutVoke diagnostics.check_disk_budget idea,
+// lượt 216): doctor reports how much room the workspace filesystem
+// has left, so a render that needs gigabytes fails fast with a number
+// instead of dying mid-encode. bavail (not bfree) is the free space a
+// normal process can actually use — reserved root blocks do not count.
+// A path that does not exist yet falls back to its parent (CutVoke's
+// rule — a not-yet-created output dir lives on the parent's
+// filesystem); a path whose whole chain is unreadable reports `error`
+// and never fails doctor.ok — disk info is advisory, not a broken
+// toolchain.
+export const DOCTOR_MIN_FREE_BYTES = 1024 ** 3; // 1 GiB
+export function workspaceDiskInfo(dirPath, { statfs = statfsSync, minFreeBytes = DOCTOR_MIN_FREE_BYTES } = {}) {
+  const minFree = num(minFreeBytes, "min_free_bytes", { min: 0, integer: true });
+  const target = path.resolve(dirPath);
+  let stats = null;
+  let resolved = target;
+  for (let p = target; ; p = path.dirname(p)) {
+    try { stats = statfs(p); resolved = p; break; } catch { if (p === path.dirname(p)) break; }
+  }
+  if (!stats) return { path: target, error: `cannot read disk usage for ${target} or any parent` };
+  const freeBytes = stats.bavail * stats.bsize;
+  const totalBytes = stats.blocks * stats.bsize;
+  return {
+    path: resolved, free_bytes: freeBytes, total_bytes: totalBytes,
+    free_human: humanSize(freeBytes), total_human: humanSize(totalBytes),
+    min_free_bytes: minFree, low: freeBytes < minFree,
+  };
+}
+
 const DOCTOR_FILTERS = [
   "silencedetect", "loudnorm", "subtitles", "ass", "scale", "crop",
   "cropdetect", "blackdetect", "freezedetect", "gblur", "trim", "atrim", "concat", "select", "tile", "pad", "overlay",
@@ -14750,7 +14881,8 @@ async function runDoctorSmoke(tools) {
   return { ran: true, ok, seconds: +((Date.now() - started) / 1000).toFixed(2), steps, ...(pathGuards ? { path_guards: pathGuards } : {}) };
 }
 
-export async function doctor({ smoke = false } = {}) {
+export async function doctor({ smoke = false, minFreeBytes = DOCTOR_MIN_FREE_BYTES } = {}) {
+  const minFree = num(minFreeBytes, "min_free_bytes", { min: 0, integer: true });
   const { stdout: ffmpegVer } = await run(FFMPEG, ["-version"]);
   const { stdout: ffprobeVer } = await run(FFPROBE, ["-version"]);
   const ffmpegVersion = (ffmpegVer.match(/ffmpeg version (\S+)/) || [])[1] ?? null;
@@ -14883,6 +15015,12 @@ export async function doctor({ smoke = false } = {}) {
     // os.tmpdir() older than 24h — informational only, never fails
     // ok; run clean_temp to delete them.
     temp_hygiene: await tempHygieneStatus(),
+    // Workspace disk (lượt 216): free/total bytes on the filesystem
+    // the workspace lives on — the sandbox workdir when set, else the
+    // process cwd. A broken workdir falls back to the cwd (its error
+    // is already reported in sandbox above); disk info is advisory
+    // and never fails ok, even when the whole chain is unreadable.
+    workspace: workspaceDiskInfo(sandbox.error ? process.cwd() : (sandbox.workdir ?? process.cwd()), { minFreeBytes: minFree }),
     audit,
     jobs_dir: jobsDir,
     voice_venv: voiceVenv,
