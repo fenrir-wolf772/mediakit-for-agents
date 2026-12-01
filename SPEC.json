@@ -6804,11 +6804,20 @@
       "name": "align_voice",
       "family": "text",
       "tier": "READ",
-      "summary": "Align an assemble film's shot durations to its voice: split the voice across the shots that speak, in proportion to each shot's dialogue characters…",
-      "description": "Align an assemble film's shot durations to its voice: split the voice across the shots that speak, in proportion to each shot's dialogue characters (whitespace-free count, like agent-storyboard's estimateTiming), then snap each interior boundary to the middle of the nearest pause within snap_window_ms (default 600) so a cut never clips a word. Dialogue comes from each shot's `dialogue` field, overridden per shot by a --lines file [{shot, dialogue}]; shots with no dialogue keep their durations. Durations are whole frames at the film fps and each spoken run's frame sum is preserved, so the aligned film still tiles lead + voice + tail exactly. Plan mode (default) writes nothing and reports the dialogue_key (sha256 over [[shot id, dialogue]] in film order), per-shot durations/deltas/snap info, and violations (motion-gate, text layer past the new duration, transition too long, hook past the shot). Apply mode (--apply + --output) writes the aligned film — never over the input — embeds the dialogue it aligned from, re-validates the written file, and refuses when there are violations or when --expected-key differs from the computed key (dialogue changed or shots reordered — re-run without it to re-align).",
+      "summary": "Align an assemble film's shot durations to its voice.",
+      "description": "Align an assemble film's shot durations to its voice. Two modes. Split (default): split the voice across the shots that speak, in proportion to each shot's dialogue characters (whitespace-free count, like agent-storyboard's estimateTiming), then snap each interior boundary to the middle of the nearest pause within snap_window_ms (default 600) so a cut never clips a word. Dialogue comes from each shot's `dialogue` field, overridden per shot by a --lines file [{shot, dialogue}]; shots with no dialogue keep their durations. Durations are whole frames at the film fps and each spoken run's frame sum is preserved, so the aligned film still tiles lead + voice + tail exactly. Stretch (mode=stretch, idea: Storia Studio's director — voice longer than the film stretches every scene by one ratio): when the voice file is LONGER than the film's shots cover, scale every shot by the same ratio (largest-remainder frame split, frame sum exact) so the film grows to fit the voice — the input film is expected to be invalid by tiling, so stretch only probes the voice and the raw shot durations, and --apply re-validates the written film. Stretch takes no --lines/--expected-key and ignores dialogue; it refuses when the voice is not longer than the film (use split then). Plan mode (default) writes nothing and reports the dialogue_key (split) or ratio (stretch), per-shot durations/deltas/snap info, and violations (motion-gate, text layer past the new duration, transition too long, hook past the shot). Apply mode (--apply + --output) writes the aligned film — never over the input — embeds the dialogue it aligned from (split), re-validates the written file, and refuses when there are violations or when --expected-key differs from the computed key (dialogue changed or shots reordered — re-run without it to re-align).",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "split",
+              "stretch"
+            ],
+            "default": "split",
+            "description": "split (default): fit the voice inside the film by re-splitting spoken runs; stretch: grow every shot by one ratio so the film fits a voice longer than it"
+          },
           "film_path": {
             "type": "string",
             "minLength": 1,
@@ -7838,5 +7847,5 @@
       }
     }
   ],
-  "spec_hash": "026b4356d77b3952e55a7daa02488d54462b940a96a01cde4bcffbeb34b570d4"
+  "spec_hash": "ecb00c5c488ac67524514f93411763740de23067dc1b1fdc2498f16e37fa8e65"
 }

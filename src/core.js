@@ -25817,7 +25817,176 @@ export function estimateVoiceAlignment(spoken, totalMs, silenceMidpointsMs, { sn
   });
 }
 
-export async function alignVoice({ filmPath, linesPath = null, thresholdDb = -40, minSilenceSeconds = 0.25, snapWindowMs = ALIGN_VOICE_SNAP_WINDOW_MS, apply = false, outputPath = null, expectedKey = null } = {}) {
+export function stretchFilmToVoice({ shots, fps, leadSeconds = 0, tailSeconds = 0, voiceDurationSeconds }) {
+  // Pure counterpart to estimateVoiceAlignment, for the opposite
+  // problem (idea: Mairon31/storia_studio directorAssembler — when
+  // the TTS voice runs longer than the planned scenes, scale every
+  // scene duration by voiceDur/totalDuration instead of trimming
+  // the voice). The film is expected to be INVALID here: its shots
+  // tile less than lead + voice + tail, so validateAssembleManifest
+  // would refuse it. Every shot grows by the same ratio (largest-
+  // remainder frame split, so the frame sum is exact and no shot
+  // drops below its current frames); lead/tail are not stretched,
+  // they are fixed bookends. Throws unless the voice is strictly
+  // longer than the film — shrinking is a different job (split
+  // mode fits the voice inside the film).
+  if (!Array.isArray(shots) || !shots.length) throw new MediaKitError("align_voice --mode stretch needs at least one shot", "INVALID_ARG");
+  const fpsNum = num(fps, "fps", { min: 1, max: 120, integer: true });
+  const lead = num(leadSeconds, "lead", { min: 0, max: 600 });
+  const tail = num(tailSeconds, "tail", { min: 0, max: 600 });
+  const voice = num(voiceDurationSeconds, "voice duration", { min: 0.001, max: 3600 });
+  const framed = shots.map((s, i) => {
+    if (!s || typeof s !== "object" || Array.isArray(s) || typeof s.id !== "string" || !s.id.trim()) {
+      throw new MediaKitError(`align_voice --mode stretch: shot ${i + 1} needs an id`, "INVALID_ARG");
+    }
+    const dur = num(s.duration, `shot ${i + 1} (${s.id.trim()}) duration`, { min: 0.5, max: 600 });
+    return { id: s.id.trim(), duration: dur, frames: Math.round(dur * fpsNum) };
+  });
+  const currentFrames = framed.reduce((a, s) => a + s.frames, 0);
+  const totalSeconds = +(lead + voice + tail).toFixed(3);
+  const targetFrames = Math.round(totalSeconds * fpsNum);
+  if (targetFrames <= currentFrames) {
+    throw new MediaKitError(`align_voice --mode stretch: the voice (${voice}s) is not longer than the film (${(currentFrames / fpsNum).toFixed(3)}s at ${fpsNum}fps) — stretch only grows shots; use the default split mode to fit the voice inside the film`, "INVALID_ARG");
+  }
+  const ratio = targetFrames / currentFrames;
+  // Largest-remainder split: floor each scaled length, then hand
+  // the leftover frames to the shots with the largest fractional
+  // parts (ties: earlier shot first — deterministic). Every shot
+  // keeps at least floor(frames * ratio) >= its current frames,
+  // so no shot can collapse to 0, and the sum is exact.
+  const exact = framed.map((s) => s.frames * ratio);
+  const next = exact.map((x) => Math.floor(x));
+  let leftover = targetFrames - next.reduce((a, b) => a + b, 0);
+  const order = exact.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let k = 0; k < leftover; k++) next[order[k % order.length][1]]++;
+  return {
+    ratio: +ratio.toFixed(6),
+    current_frames: currentFrames,
+    target_frames: targetFrames,
+    current_seconds: +(currentFrames / fpsNum).toFixed(3),
+    target_seconds: +(targetFrames / fpsNum).toFixed(3),
+    voice_duration_seconds: voice,
+    shots: framed.map((s, i) => ({
+      id: s.id,
+      frames: next[i],
+      previous_frames: s.frames,
+      previous_duration_seconds: s.duration,
+      duration_seconds: +(next[i] / fpsNum).toFixed(3),
+      delta_seconds: +((next[i] - s.frames) / fpsNum).toFixed(3),
+    })),
+  };
+}
+
+async function alignVoiceStretch({ filmAbs, doc, linesPath, expectedKey, apply, outputPath }) {
+  // Stretch mode (idea: Mairon31/storia_studio directorAssembler —
+  // voice longer than the film stretches every scene by one ratio).
+  // The input film is expected to be INVALID by tiling: its shots
+  // cover less than lead + voice + tail, so validateAssembleManifest
+  // would refuse it — this path only probes the voice and the raw
+  // shot durations, and --apply re-validates the written film, so
+  // a stretched film that still fails (bad source, bad text layer)
+  // fails loudly at the end instead of silently. Dialogue is not
+  // used here at all: every shot grows by the same ratio, spoken
+  // or not. Violations cover what the raw manifest can check
+  // (motion-gate, transition length, hook window); text layers are
+  // caught by the re-validate on --apply.
+  if (linesPath !== undefined && linesPath !== null) {
+    throw new MediaKitError("align_voice --mode stretch does not take --lines (it scales every shot by one ratio — dialogue is not used)", "INVALID_ARG");
+  }
+  if (expectedKey !== undefined && expectedKey !== null) {
+    throw new MediaKitError("align_voice --mode stretch does not take --expected-key (there is no dialogue key in stretch mode)", "INVALID_ARG");
+  }
+  if (!doc.voice || typeof doc.voice !== "object" || Array.isArray(doc.voice) || typeof doc.voice.path !== "string" || !doc.voice.path.trim()) {
+    throw new MediaKitError("align_voice --mode stretch needs a voice {path, lead?, tail?} — the voice is the master clock", "INVALID_ARG");
+  }
+  const manifestDir = path.dirname(filmAbs);
+  const voicePath = await requireInput(path.isAbsolute(doc.voice.path) ? doc.voice.path : path.join(manifestDir, doc.voice.path), "voice file");
+  const voiceMeta = await probe(voicePath);
+  if (!voiceMeta.audio) throw new MediaKitError(`align_voice --mode stretch: voice ${doc.voice.path} has no audio stream`, "INVALID_ARG");
+  if (!Number.isFinite(voiceMeta.duration_seconds)) throw new MediaKitError("align_voice --mode stretch: could not measure the voice duration", "PROBE_FAILED");
+  const preset = await resolveAssemblePreset(doc.preset ?? null);
+  const fps = assembleOptNum(doc.fps ?? preset?.fps ?? 30, 30, "fps", { min: 1, max: 120, integer: true });
+  const lead = assembleOptNum(doc.voice.lead, 0, "voice.lead", { min: 0, max: 600 });
+  const tail = assembleOptNum(doc.voice.tail, 0, "voice.tail", { min: 0, max: 600 });
+  const stretched = stretchFilmToVoice({ shots: doc.shots, fps, leadSeconds: lead, tailSeconds: tail, voiceDurationSeconds: voiceMeta.duration_seconds });
+  const violations = [];
+  doc.shots.forEach((raw, idx) => {
+    const dur = stretched.shots[idx].duration_seconds;
+    const label = `shot ${idx + 1} (${stretched.shots[idx].id})`;
+    if ((raw.kind === "image" && !raw.zoom) || raw.kind === "color") {
+      if (dur > ASSEMBLE_MOTION_GATE_SECONDS) {
+        violations.push({ shot: stretched.shots[idx].id, kind: "motion-gate", message: `${label}: a ${raw.kind === "image" ? "still image without zoom" : "solid color card"} may last at most ${ASSEMBLE_MOTION_GATE_SECONDS}s, got ${dur.toFixed(3)}s after stretching (split the shot, or add a zoom)` });
+      }
+    }
+    if (raw.transition !== undefined && raw.transition !== null) {
+      const tDur = num(raw.transition.duration, `${label} transition.duration`, { min: 0.1, max: 10 });
+      const prevDur = idx > 0 ? stretched.shots[idx - 1].duration_seconds : null;
+      if (prevDur !== null && tDur > Math.min(prevDur, dur)) {
+        violations.push({ shot: stretched.shots[idx].id, kind: "transition", message: `${label}: transition ${tDur}s is longer than the shorter adjacent shot after stretching (${Math.min(prevDur, dur).toFixed(3)}s) — shorten the transition or lengthen the shots` });
+      }
+    }
+  });
+  if (doc.hook !== undefined && doc.hook !== null && typeof doc.hook === "object" && !Array.isArray(doc.hook)) {
+    const hookShotIdx = stretched.shots.findIndex((s) => s.id === doc.hook.shot);
+    if (hookShotIdx >= 0 && typeof doc.hook.end_seconds === "number" && doc.hook.end_seconds > stretched.shots[hookShotIdx].duration_seconds + 1e-9) {
+      violations.push({ shot: doc.hook.shot, kind: "hook", message: `hook window ends at ${doc.hook.end_seconds}s, past the new duration of shot ${doc.hook.shot} (${stretched.shots[hookShotIdx].duration_seconds.toFixed(3)}s) — move the hook slot, or lengthen the dialogue` });
+    }
+  }
+  // Rows in the split-mode shape, so one consumer reads both modes.
+  let cursor = 0;
+  const rows = stretched.shots.map((s) => {
+    const row = { id: s.id, dialogue_chars: 0, start_seconds: +(cursor / fps).toFixed(3), end_seconds: +((cursor + s.frames) / fps).toFixed(3), duration_seconds: s.duration_seconds, frames: s.frames, previous_duration_seconds: s.previous_duration_seconds, delta_seconds: s.delta_seconds, snapped: false, snap_delta_ms: 0, silence: null };
+    cursor += s.frames;
+    return row;
+  });
+  const result = {
+    operation: "align_voice",
+    mode: "stretch",
+    film: filmAbs,
+    voice: voicePath,
+    voice_duration_seconds: stretched.voice_duration_seconds,
+    film_seconds: stretched.current_seconds,
+    new_total_seconds: stretched.target_seconds,
+    lead_seconds: lead,
+    tail_seconds: tail,
+    fps,
+    total_seconds: stretched.target_seconds,
+    total_frames: stretched.target_frames,
+    ratio: stretched.ratio,
+    dialogue_key: null,
+    silence: null,
+    snap_window_ms: null,
+    unspoken_shots: [],
+    shots: rows,
+    violations,
+    applied: false,
+    output: null,
+  };
+  if (!apply) return result;
+  if (violations.length) {
+    throw new MediaKitError(`align_voice: refusing to apply — ${violations.length} violation(s): ${violations.map((v) => v.message).join(" | ")}`, "ALIGN_VIOLATION");
+  }
+  if (!outputPath) {
+    throw new MediaKitError("align_voice --apply needs --output <aligned-film.json> (the input film is never overwritten in place)", "INVALID_ARG");
+  }
+  const outAbs = await prepareOutput(outputPath, [filmAbs]);
+  const next = JSON.parse(JSON.stringify(doc));
+  next.shots.forEach((shot, idx) => { shot.duration = stretched.shots[idx].duration_seconds; });
+  const partial = `${outAbs}.partial-${process.pid}-${randomBytes(4).toString("hex")}`;
+  try {
+    await writeFile(partial, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    await rename(partial, outAbs);
+  } catch (e) {
+    await rm(partial, { force: true }).catch(() => {});
+    throw e;
+  }
+  // Prove the written film validates: the frame math above claims
+  // exactness, but the file on disk is the evidence.
+  await validateAssembleManifest(next, outAbs);
+  return { ...result, applied: true, output: outAbs };
+}
+
+export async function alignVoice({ filmPath, linesPath = null, thresholdDb = -40, minSilenceSeconds = 0.25, snapWindowMs = ALIGN_VOICE_SNAP_WINDOW_MS, apply = false, outputPath = null, expectedKey = null, mode = "split" } = {}) {
   const filmAbs = await requireInput(filmPath, "film manifest");
   let doc;
   try {
@@ -25830,6 +25999,13 @@ export async function alignVoice({ filmPath, linesPath = null, thresholdDb = -40
   }
   if (!Array.isArray(doc.shots) || !doc.shots.length) {
     throw new MediaKitError("align_voice: film manifest needs a shots array", "INVALID_ARG");
+  }
+  const modeNorm = typeof mode === "string" ? mode.trim().toLowerCase() : "";
+  if (modeNorm !== "split" && modeNorm !== "stretch") {
+    throw new MediaKitError(`align_voice mode must be split or stretch, got: ${mode}`, "INVALID_ARG");
+  }
+  if (modeNorm === "stretch") {
+    return alignVoiceStretch({ filmAbs, doc, linesPath, expectedKey, apply, outputPath });
   }
   // --lines file (optional): [{shot, dialogue}] — overrides the
   // film's own `dialogue` field for the shots it names. Unknown shot
@@ -26016,6 +26192,7 @@ export async function alignVoice({ filmPath, linesPath = null, thresholdDb = -40
   }
   const result = {
     operation: "align_voice",
+    mode: "split",
     film: filmAbs,
     voice: film.voice.path,
     voice_duration_seconds: voiceDuration,

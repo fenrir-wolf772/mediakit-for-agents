@@ -30,12 +30,30 @@
 // Unknown names still fall back to inOut, as before.
 const { ease: EASE } = require("./fx.cjs");
 
+// Framing presets (idea: Mairon31/storia_studio directorAssembler —
+// closeup/extreme_closeup zoom 1.18, medium 1.05, wide 1.0, zoom
+// drifts +0.06 across the shot on easeInOut). cam.shot({framing})
+// fills zoom from the preset unless an explicit zoom is given —
+// scenes stop hand-writing the same three zoom pairs.
+const FRAMING_ZOOM = {
+  wide: [1.0, 1.06],
+  medium: [1.05, 1.11],
+  closeup: [1.18, 1.24],
+  extreme_closeup: [1.18, 1.24],
+};
+
+function framingZoom(name) {
+  const z = FRAMING_ZOOM[name];
+  if (!z) throw new Error(`unknown camera framing "${name}" (expected one of ${Object.keys(FRAMING_ZOOM).join(", ")})`);
+  return [...z];
+}
+
 function shot(o) {
   return {
     t0: o.t0, t1: o.t1,
     from: o.from || [0.5, 0.5],
     to: o.to || o.from || [0.5, 0.5],
-    zoom: o.zoom || [1, 1],
+    zoom: o.zoom || (o.framing ? framingZoom(o.framing) : [1, 1]),
     ease: EASE[o.ease] || EASE.inOut,
     shake: o.shake || null, // {amp (fraction of W), freq (Hz)}
   };
@@ -80,4 +98,4 @@ function apply(ctx, W, H, tr) {
   ctx.translate(-tr.cx * W, -tr.cy * H);
 }
 
-module.exports = { shot, at, apply, EASE };
+module.exports = { shot, at, apply, EASE, FRAMING_ZOOM, framingZoom };

@@ -1321,11 +1321,12 @@ const COMMANDS = {
     ],
   },
   "align-voice": {
-    usage: "mediakit align-voice <film.json> [--lines <lines.json>] [--threshold-db -40] [--min-silence 0.25] [--snap-window-ms 600] [--apply -o <aligned-film.json>] [--expected-key <hex>]",
+    usage: "mediakit align-voice <film.json> [--mode split|stretch] [--lines <lines.json>] [--threshold-db -40] [--min-silence 0.25] [--snap-window-ms 600] [--apply -o <aligned-film.json>] [--expected-key <hex>]",
     desc: "Align an assemble film's shot durations to its voice: split the voice across the shots that speak, in proportion to each shot's dialogue characters, then snap each interior boundary to the middle of the nearest pause within --snap-window-ms (default 600) so a cut never clips a word. Dialogue comes from each shot's `dialogue` field, overridden per shot by --lines [{shot, dialogue}]; shots with no dialogue keep their durations. Plan mode (default) writes nothing and reports the dialogue_key, per-shot durations/deltas/snap info, and violations. --apply writes the aligned film (never over the input) and embeds the dialogue it aligned from; it refuses when there are violations or when --expected-key differs from the computed key.",
     args: [{ name: "manifest", required: true }],
     options: [
-      ["--lines", "JSON file [{shot, dialogue}] — overrides the film's `dialogue` field for the shots it names"],
+      ["--mode", "split (default): fit the voice inside the film by re-splitting spoken runs; stretch: grow every shot by one ratio so the film fits a voice longer than it"],
+      ["--lines", "JSON file [{shot, dialogue}] — overrides the film's `dialogue` field for the shots it names (split mode only)"],
       ["--threshold-db", "Silence threshold in dBFS for pause detection (default -40)"],
       ["--min-silence", "Shortest pause that counts as a snap target, in seconds (default 0.25)"],
       ["--snap-window-ms", "Snap window in milliseconds (default 600)"],
@@ -3040,6 +3041,7 @@ async function main() {
       case "align-voice": {
         if (!positional[0]) fail("missing manifest file: mediakit align-voice <film.json>");
         result = await core.alignVoice({
+          mode: opts.mode ?? "split",
           filmPath: positional[0],
           linesPath: opts.lines ?? null,
           thresholdDb: numOpt(opts, "threshold_db") ?? -40,

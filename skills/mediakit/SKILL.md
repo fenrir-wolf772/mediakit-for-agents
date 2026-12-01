@@ -2320,6 +2320,21 @@ Measured on the fixture (9s voice, two ~2s pauses, three 10-char
 lines): boundaries snap to 3.033s (+19ms) and 6.533s (+513ms),
 frames 91/105/74 = 270 exactly.
 
+The opposite problem — the voice is LONGER than the film's shots
+cover — is `--mode stretch` (Storia Studio's director rule: a
+voice longer than the planned scenes stretches every scene by the
+same ratio, never trims the voice). Stretch scales every shot by
+one ratio (`voice / film`, largest-remainder frame split so the
+frame sum is exact; lead/tail are fixed bookends), ignores dialogue
+entirely (no `--lines` / `--expected-key`), and refuses when the
+voice is not longer than the film. The input film is expected to be
+invalid by tiling — stretch only probes the voice and the raw shot
+durations, and `--apply` re-validates the written film. Measured on
+the fixture (3x2s shots, 9s voice): ratio 1.5, 90/90/90 frames,
+6s → 9s, and `assemble validate` passes on the stretched film. A
+still image stretched past the 2.5s motion gate is a violation and
+`--apply` refuses, same as split mode.
+
 ### 58f. Know the blast radius before you act — safety tiers + `estimate_conversion`
 
 An agent that cannot tell a probe from a write will eventually
