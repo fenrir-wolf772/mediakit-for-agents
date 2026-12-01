@@ -265,7 +265,7 @@ defaults, unknown names fail validate. Each template also declares
 `faceSafe` + `timingHint` (only `rings` keeps the frame center clear;
 title-card/slide-in/spring-in are hook cards, bounce is a core beat),
 and `readiness` (`ready` — a shipped film verified its cuts;
-`preview` — renders but unverified: title-card, slide-in; `draft` —
+`preview` — renders but unverified: slide-in; `draft` —
 never shipped). `list-templates` shows only ready templates by
 default (`--readiness all` to see the whole shelf), and `diagnose`
 warns when a template is used in the wrong slot or role, or when a

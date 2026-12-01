@@ -4703,16 +4703,16 @@ checkOk(descOpBadRes.isError === true && descOpBadJson.code === "INVALID_ARG" &&
 // list_templates over MCP + CLI (lượt 163). Readiness (lượt 164,
 // idea: 01sy/remotion-template-library's readiness levels): the
 // shelf shows only ready templates by default — preview ones
-// (title-card, slide-in) need readiness all/preview to appear.
+// (slide-in) need readiness all/preview to appear.
 const listTplRes = await client.callTool({ name: "list_templates", arguments: { category: "card", readiness: "all" } });
 const listTplJson = JSON.parse(listTplRes.content[0].text);
 checkOk(listTplJson.total_templates === 5 && listTplJson.matching === 2 && listTplJson.templates?.map((t) => t.id).join(",") === "slide-in,spring-in" && listTplJson.categories?.find((c) => c.name === "card")?.count === 2, "MCP list_templates category=card + readiness=all returns the 2 card templates", JSON.stringify(listTplJson.templates?.map((t) => t.id)));
 const listTplDefaultRes = await client.callTool({ name: "list_templates", arguments: {} });
 const listTplDefaultJson = JSON.parse(listTplDefaultRes.content[0].text);
-checkOk(listTplDefaultJson.total_templates === 5 && listTplDefaultJson.matching === 3 && listTplDefaultJson.templates?.map((t) => t.id).join(",") === "bounce,rings,spring-in" && listTplDefaultJson.templates?.every((t) => t.readiness === "ready") && listTplDefaultJson.readiness_counts?.find((r) => r.level === "ready")?.count === 3 && listTplDefaultJson.readiness_counts?.find((r) => r.level === "preview")?.count === 2 && listTplDefaultJson.readiness_counts?.find((r) => r.level === "draft")?.count === 0 && listTplDefaultJson.filters?.readiness === "ready", "MCP list_templates with no args hides the 2 preview templates (3 ready shown, counts 3/2/0, filter echoes ready)", JSON.stringify({ matching: listTplDefaultJson.matching, counts: listTplDefaultJson.readiness_counts }));
+checkOk(listTplDefaultJson.total_templates === 5 && listTplDefaultJson.matching === 4 && listTplDefaultJson.templates?.map((t) => t.id).join(",") === "bounce,rings,spring-in,title-card" && listTplDefaultJson.templates?.every((t) => t.readiness === "ready") && listTplDefaultJson.readiness_counts?.find((r) => r.level === "ready")?.count === 4 && listTplDefaultJson.readiness_counts?.find((r) => r.level === "preview")?.count === 1 && listTplDefaultJson.readiness_counts?.find((r) => r.level === "draft")?.count === 0 && listTplDefaultJson.filters?.readiness === "ready", "MCP list_templates with no args hides the 1 preview template (4 ready shown, counts 4/1/0, filter echoes ready)", JSON.stringify({ matching: listTplDefaultJson.matching, counts: listTplDefaultJson.readiness_counts }));
 const listTplPreviewRes = await client.callTool({ name: "list_templates", arguments: { readiness: "preview" } });
 const listTplPreviewJson = JSON.parse(listTplPreviewRes.content[0].text);
-checkOk(listTplPreviewJson.matching === 2 && listTplPreviewJson.templates?.map((t) => t.id).join(",") === "slide-in,title-card" && listTplPreviewJson.filters?.readiness === "preview", "MCP list_templates readiness=preview returns slide-in + title-card", JSON.stringify(listTplPreviewJson.templates?.map((t) => t.id)));
+checkOk(listTplPreviewJson.matching === 1 && listTplPreviewJson.templates?.map((t) => t.id).join(",") === "slide-in" && listTplPreviewJson.filters?.readiness === "preview", "MCP list_templates readiness=preview returns slide-in only", JSON.stringify(listTplPreviewJson.templates?.map((t) => t.id)));
 const listTplDraftRes = await client.callTool({ name: "list_templates", arguments: { readiness: "draft" } });
 const listTplDraftJson = JSON.parse(listTplDraftRes.content[0].text);
 checkOk(listTplDraftJson.matching === 0 && listTplDraftJson.templates?.length === 0 && listTplDraftJson.total_templates === 5, "MCP list_templates readiness=draft returns 0 (no draft template yet, catalog still 5)", JSON.stringify(listTplDraftJson.matching));
@@ -4727,7 +4727,7 @@ const listTplOneJson = JSON.parse(listTplOneRes.content[0].text);
 checkOk(listTplOneJson.template?.id === "bounce" && listTplOneJson.template?.readiness === "ready" && listTplOneJson.template?.example_shot?.kind === "canvas_scene" && listTplOneJson.template?.example_shot?.duration === 4 && listTplOneJson.template?.example_shot?.params?.bounces === 3 && listTplOneJson.template?.params?.apex?.default === 0.12 && typeof listTplOneJson.template?.prompt === "string" && /floor line at 0.62H/.test(listTplOneJson.template.prompt), "MCP list_templates template=bounce returns the detail + example shot (duration 4 = midpoint of 2-6, bounces 3, apex 0.12) + directing prompt + readiness ready", JSON.stringify(listTplOneJson.template?.example_shot));
 const listTplTitleRes = await client.callTool({ name: "list_templates", arguments: { template: "title-card" } });
 const listTplTitleJson = JSON.parse(listTplTitleRes.content[0].text);
-checkOk(listTplTitleJson.template?.id === "title-card" && listTplTitleJson.template?.readiness === "preview", "MCP list_templates template=title-card detail carries readiness preview", JSON.stringify(listTplTitleJson.template?.readiness));
+checkOk(listTplTitleJson.template?.id === "title-card" && listTplTitleJson.template?.readiness === "ready", "MCP list_templates template=title-card detail carries readiness ready (promoted luot 226: its cuts were verified in the report film)", JSON.stringify(listTplTitleJson.template?.readiness));
 const listTplBadRes = await client.callTool({ name: "list_templates", arguments: { category: "nope" } });
 const listTplBadJson = JSON.parse(listTplBadRes.content[0].text);
 checkOk(listTplBadRes.isError === true && listTplBadJson.code === "INVALID_ARG" && /title, motion, card, ambient/.test(listTplBadJson.error ?? ""), "MCP list_templates with an unknown category fails INVALID_ARG + the category list", JSON.stringify(listTplBadJson));
@@ -4736,7 +4736,7 @@ const listTplCliJson = JSON.parse(listTplCli.stdout);
 checkOk(listTplCliJson.matching === 1 && listTplCliJson.templates?.[0]?.id === "rings", "CLI list-templates --face-safe returns only rings", JSON.stringify(listTplCliJson.templates?.map((t) => t.id)));
 const listTplCliPreview = await execFileAsync("node", [path.join(root, "bin/mediakit.js"), "list-templates", "--readiness", "preview"]);
 const listTplCliPreviewJson = JSON.parse(listTplCliPreview.stdout);
-checkOk(listTplCliPreviewJson.matching === 2 && listTplCliPreviewJson.templates?.map((t) => t.id).join(",") === "slide-in,title-card", "CLI list-templates --readiness preview returns slide-in + title-card", JSON.stringify(listTplCliPreviewJson.templates?.map((t) => t.id)));
+checkOk(listTplCliPreviewJson.matching === 1 && listTplCliPreviewJson.templates?.map((t) => t.id).join(",") === "slide-in", "CLI list-templates --readiness preview returns slide-in only", JSON.stringify(listTplCliPreviewJson.templates?.map((t) => t.id)));
 
 // validate_template_package over MCP + CLI (lượt 165, idea:
 // 01sy/remotion-template-library's 3-layer template-package
@@ -7914,8 +7914,15 @@ checkOk(resize1080Json.dimensions === "1280x720" && resize1080Json.scaled_down =
 // resize no-op fast path (lượt 225, ý Thunderbirdslabs change_aspect_ratio):
 // target dims already equal the source display dims → stream-copy, not
 // re-encode. The 720p preset result above must be the copy path.
+// Size is a sanity check, NOT an equality: a stream-copy rewrites the
+// container, so the file size may differ by a few bytes across ffmpeg
+// versions — CI L225 proved it (apt ffmpeg remuxed 243,932 → 243,931,
+// one byte; local ffmpeg 8.1.2 happened to match exactly). The real
+// proof that the video was copied, not re-encoded, is the framemd5
+// assert below (identical decoded frames) plus method_used copy.
 const sourceSize = statSync(path.join(root, "test/source.mp4")).size;
-checkOk(resize720Json.no_op === true && resize720Json.method_used === "copy" && resize720Json.size_bytes === sourceSize, "resize preset 720p on a 1280x720 source stream-copies (no_op, byte-identical size)", JSON.stringify({ no_op: resize720Json.no_op, method_used: resize720Json.method_used, size_bytes: resize720Json.size_bytes }));
+const sizeTolerance = Math.max(1024, Math.round(sourceSize * 0.01));
+checkOk(resize720Json.no_op === true && resize720Json.method_used === "copy" && Math.abs(resize720Json.size_bytes - sourceSize) <= sizeTolerance, "resize preset 720p on a 1280x720 source stream-copies (no_op, size within 1% of source — container rewrite may differ by ffmpeg version)", JSON.stringify({ no_op: resize720Json.no_op, method_used: resize720Json.method_used, size_bytes: resize720Json.size_bytes, source_size: sourceSize, tolerance: sizeTolerance }));
 const resize720Streams = await probeStreams(path.join(root, "outputs/mcp-resize-720p.mp4"));
 checkOk(resize720Streams?.streams?.some((s) => s.codec_type === "video" && s.codec_name === "h264"), "resize no-op keeps the source video codec (h264, not re-encoded)", JSON.stringify(resize720Streams?.streams?.map((s) => s.codec_name)));
 const resize720Md5 = await framemd5(path.join(root, "outputs/mcp-resize-720p.mp4"));
@@ -12970,13 +12977,13 @@ const pfSfxJson = JSON.parse(pfSfxRes.content[0].text);
 checkOk(pfSfxJson.ready_to_render === false && pfSfxJson.errors?.length === 1 && /^sfx_overruns_film/.test(pfSfxJson.errors[0] ?? "") && /17\.5/.test(pfSfxJson.errors[0] ?? "") && Object.fromEntries((pfSfxJson.checks ?? []).map((c) => [c.name, c.status])).plan_blockers === "fail", "assemble preflight blocks a 9s SFX at 8.5s in a 9s film: ready false, sfx_overruns_film ending 17.5s", JSON.stringify(pfSfxJson.errors));
 // A preview-readiness template: renders, but the gate warns.
 const pfTplDoc = JSON.parse(await readFile(pfStage.manifestPath, "utf8"));
-pfTplDoc.shots[0].template = "title-card";
+pfTplDoc.shots[0].template = "slide-in";
 const pfTplPath = path.join(pfStage.dir, "film-tpl.json");
 await writeFile(pfTplPath, JSON.stringify(pfTplDoc), "utf8");
 const pfTplRes = await client.callTool({ name: "assemble", arguments: { manifest_path: pfTplPath, mode: "preflight" } });
 const pfTplJson = JSON.parse(pfTplRes.content[0].text);
 const pfTplByName = Object.fromEntries((pfTplJson.checks ?? []).map((c) => [c.name, c]));
-checkOk(pfTplJson.ready_to_render === true && pfTplJson.warnings?.length === 2 && pfTplByName.templates?.status === "warn" && /title-card.*preview/.test(pfTplByName.templates?.detail ?? ""), "assemble preflight with a preview template: ready stays true, templates warns (title-card is preview, not ready)", JSON.stringify({ warnings: pfTplJson.warnings?.length, detail: pfTplByName.templates?.detail }));
+checkOk(pfTplJson.ready_to_render === true && pfTplJson.warnings?.length === 2 && pfTplByName.templates?.status === "warn" && /slide-in.*preview/.test(pfTplByName.templates?.detail ?? ""), "assemble preflight with a preview template: ready stays true, templates warns (slide-in is preview, not ready)", JSON.stringify({ warnings: pfTplJson.warnings?.length, detail: pfTplByName.templates?.detail }));
 const pfCli = await runCliJson(["assemble", pfStage.manifestPath, "--mode", "preflight"]);
 checkOk(pfCli.mode === "preflight" && pfCli.ready_to_render === true && Array.isArray(pfCli.checks) && pfCli.checks.length === 9, "CLI assemble --mode preflight returns the same gate (9 checks)", JSON.stringify({ mode: pfCli.mode, ready: pfCli.ready_to_render, checks: pfCli.checks?.length }));
 const pfBadModeText = await callExpectThrow("assemble", { manifest_path: pfStage.manifestPath, mode: "bogus" });
@@ -14128,18 +14135,22 @@ checkOk(diagStampBadCli.stamp?.used === false && diagStampBadCli.stamp?.reason =
 const diagBounceStage = await stageAssembleManifest("assemble-template.json");
 const diagBounceDoc = JSON.parse(await readFile(diagBounceStage.manifestPath, "utf8"));
 diagBounceDoc.shots[0].text = [{ text: "BOUNCE TITLE", position: "top" }];
+// The fixture's second shot is title-card — promoted to ready in luot
+// 226, so the preview-template warning now comes from slide-in instead.
+diagBounceDoc.shots[1].template = "slide-in";
 await writeFile(diagBounceStage.manifestPath, JSON.stringify(diagBounceDoc), "utf8");
 const diagBounceRes = await client.callTool({ name: "diagnose", arguments: { manifest_path: diagBounceStage.manifestPath } });
 const diagBounceJson = JSON.parse(diagBounceRes.content[0].text);
-checkOk(diagBounceJson.verdict === "warn" && diagBounceJson.warnings === 2 && diagBounceJson.checks?.some((c) => c.id === "text_layer" && c.severity === "warn" && /bounce apex 0.12 reaches 0.075H/.test(c.message) && /ends 0.127H/.test(c.message)) && diagBounceJson.checks?.some((c) => c.id === "template_readiness" && c.severity === "warn" && /title-card" is preview/.test(c.message)), "diagnose warns when the default bounce apex reaches into a top text band (0.075H vs band ends 0.127H) — and the film's preview title-card shot adds the second warning", JSON.stringify(diagBounceJson.checks?.filter((c) => c.id === "text_layer" || c.id === "template_readiness")));
+checkOk(diagBounceJson.verdict === "warn" && diagBounceJson.warnings === 2 && diagBounceJson.checks?.some((c) => c.id === "text_layer" && c.severity === "warn" && /bounce apex 0.12 reaches 0.075H/.test(c.message) && /ends 0.127H/.test(c.message)) && diagBounceJson.checks?.some((c) => c.id === "template_readiness" && c.severity === "warn" && /slide-in" is preview/.test(c.message)), "diagnose warns when the default bounce apex reaches into a top text band (0.075H vs band ends 0.127H) — and the film's preview slide-in shot adds the second warning", JSON.stringify(diagBounceJson.checks?.filter((c) => c.id === "text_layer" || c.id === "template_readiness")));
 const diagBounceApexStage = await stageAssembleManifest("assemble-template.json");
 const diagBounceApexDoc = JSON.parse(await readFile(diagBounceApexStage.manifestPath, "utf8"));
 diagBounceApexDoc.shots[0].text = [{ text: "BOUNCE TITLE", position: "top" }];
 diagBounceApexDoc.shots[0].params.apex = 0.35;
+diagBounceApexDoc.shots[1].template = "slide-in";
 await writeFile(diagBounceApexStage.manifestPath, JSON.stringify(diagBounceApexDoc), "utf8");
 const diagBounceApexRes = await client.callTool({ name: "diagnose", arguments: { manifest_path: diagBounceApexStage.manifestPath } });
 const diagBounceApexJson = JSON.parse(diagBounceApexRes.content[0].text);
-checkOk(diagBounceApexJson.verdict === "warn" && diagBounceApexJson.warnings === 1 && !diagBounceApexJson.checks?.some((c) => c.id === "text_layer" && c.severity === "warn") && diagBounceApexJson.checks?.some((c) => c.id === "template_readiness" && c.severity === "warn" && /title-card" is preview/.test(c.message)), "diagnose clears the apex warning with bounce apex 0.35 (ball clears the top text band) — the only warning left is the preview title-card template", JSON.stringify({ verdict: diagBounceApexJson.verdict, warnings: diagBounceApexJson.warnings }));
+checkOk(diagBounceApexJson.verdict === "warn" && diagBounceApexJson.warnings === 1 && !diagBounceApexJson.checks?.some((c) => c.id === "text_layer" && c.severity === "warn") && diagBounceApexJson.checks?.some((c) => c.id === "template_readiness" && c.severity === "warn" && /slide-in" is preview/.test(c.message)), "diagnose clears the apex warning with bounce apex 0.35 (ball clears the top text band) — the only warning left is the preview slide-in template", JSON.stringify({ verdict: diagBounceApexJson.verdict, warnings: diagBounceApexJson.warnings }));
 // Template fit in diagnose (lượt 162, idea: mcp-video-editor's
 // effects catalog): a hook-timed card on a payoff role, a core-timed
 // beat as the hook, a non-face-safe template under a center text
@@ -14167,9 +14178,14 @@ checkOk(diagFitPassJson.verdict === "pass" && diagFitPassJson.warnings === 0 && 
 // roles and no center text, so template_fit passes and only
 // template_readiness differs.
 const diagReadyStage = await stageAssembleManifest("assemble-template-readiness.json");
+// The fixture's s1 is title-card — promoted to ready in luot 226, so
+// the preview-template warning now comes from slide-in instead.
+const diagReadyDoc = JSON.parse(await readFile(diagReadyStage.manifestPath, "utf8"));
+diagReadyDoc.shots[0].template = "slide-in";
+await writeFile(diagReadyStage.manifestPath, JSON.stringify(diagReadyDoc), "utf8");
 const diagReadyRes = await client.callTool({ name: "diagnose", arguments: { manifest_path: diagReadyStage.manifestPath } });
 const diagReadyJson = JSON.parse(diagReadyRes.content[0].text);
-checkOk(diagReadyJson.verdict === "warn" && diagReadyJson.warnings === 1 && diagReadyJson.checks?.some((c) => c.id === "template_readiness" && c.severity === "warn" && /s1 template "title-card" is preview/.test(c.message) && /check the cut before shipping/.test(c.message)) && diagReadyJson.checks?.some((c) => c.id === "template_fit" && c.severity === "pass"), "diagnose warns once on template_readiness for the preview title-card shot (bounce is ready, template_fit passes)", JSON.stringify(diagReadyJson.checks?.filter((c) => c.id === "template_fit" || c.id === "template_readiness")));
+checkOk(diagReadyJson.verdict === "warn" && diagReadyJson.warnings === 1 && diagReadyJson.checks?.some((c) => c.id === "template_readiness" && c.severity === "warn" && /s1 template "slide-in" is preview/.test(c.message) && /check the cut before shipping/.test(c.message)) && diagReadyJson.checks?.some((c) => c.id === "template_fit" && c.severity === "pass"), "diagnose warns once on template_readiness for the preview slide-in shot (bounce is ready, template_fit passes)", JSON.stringify(diagReadyJson.checks?.filter((c) => c.id === "template_fit" || c.id === "template_readiness")));
 // The readiness parser is pure: all three levels pass through,
 // anything else (a typo, a missing field, a non-string) fails
 // PRESET_LIBRARY_INVALID — a bad registry fails loudly at load
