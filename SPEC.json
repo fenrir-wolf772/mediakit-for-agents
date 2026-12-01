@@ -2411,7 +2411,7 @@
       "family": "edit",
       "tier": "WRITE",
       "summary": "Change container or codec.",
-      "description": "Change container or codec. Omit video_codec/audio_codec to stream-copy that stream. crf 23 is a good default for H.264. gop (frames) or gop_seconds sets an exact keyframe interval on re-encode (scene-cut keyframes disabled for libx264/libx265/mpeg4); the result measures the keyframes on the output file. A GOP is required for keyframe-snapped stream-copy cuts. encoder picks the video encoder: \"auto\" probes for the first working hardware encoder of the codec family and falls back to software when none works (the fallback is reported in encoder_fallback, never silent); a named hardware encoder (h264_nvenc, hevc_qsv, h264_vaapi, ...) must probe-usable or the call fails. The result reports encoder_used and verifies the output codec on disk (codec_verified). Multi-attribute (misbahsy/video-audio-mcp's convert_video_properties idea): width/height/fps/video_bitrate_kbps/audio_bitrate_kbps/audio_sample_rate/audio_channels set several properties in one call — each applies only when given; video properties need a video re-encode, audio properties an audio re-encode (the audio codec defaults to the container's when audio_codec is omitted); video_bitrate_kbps runs ABR and replaces CRF. The result reports before/after (probe-measured) plus a changes list. Set dry_run=true to print the exact ffmpeg command and write no file.",
+      "description": "Change container or codec. Omit video_codec/audio_codec to stream-copy that stream. crf 23 is a good default for H.264. gop (frames) or gop_seconds sets an exact keyframe interval on re-encode (scene-cut keyframes disabled for libx264/libx265/mpeg4); the result measures the keyframes on the output file. A GOP is required for keyframe-snapped stream-copy cuts. encoder picks the video encoder: \"auto\" probes for the first working hardware encoder of the codec family and falls back to software when none works (the fallback is reported in encoder_fallback, never silent); a named hardware encoder (h264_nvenc, hevc_qsv, h264_vaapi, ...) must probe-usable or the call fails. The result reports encoder_used and verifies the output codec on disk (codec_verified). Multi-attribute (misbahsy/video-audio-mcp's convert_video_properties idea): width/height/fps/video_bitrate_kbps/audio_bitrate_kbps/audio_sample_rate/audio_channels set several properties in one call — each applies only when given; video properties need a video re-encode, audio properties an audio re-encode (the audio codec defaults to the container's when audio_codec is omitted); video_bitrate_kbps runs ABR and replaces CRF. The result reports before/after (probe-measured) plus a changes list. export_preset names one verified export contract instead of assembling knobs by hand: \"prores\" writes ProRes HQ (prores_ks, profile 3, yuv422p10le, pcm_s16le) to .mov and refuses every knob it owns (video/audio codec, crf, preset, gop, encoder, ABR bitrates). Set dry_run=true to print the exact ffmpeg command and write no file.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2431,6 +2431,7 @@
               "vp9",
               "av1",
               "mpeg4",
+              "prores_ks",
               "copy"
             ]
           },
@@ -2447,6 +2448,13 @@
           "preset": {
             "type": "string",
             "default": "medium"
+          },
+          "export_preset": {
+            "type": "string",
+            "enum": [
+              "prores"
+            ],
+            "description": "Named export contract (OpenCut's preset idea): \"prores\" = ProRes HQ (prores_ks, profile 3, yuv422p10le, pcm_s16le) to .mov; refuses video_codec/audio_codec/crf/preset/gop/encoder/ABR bitrates"
           },
           "gop": {
             "type": "integer",
@@ -4402,7 +4410,7 @@
       "family": "inspect",
       "tier": "READ",
       "summary": "Detect scene changes / hard cuts in a video (probe-only, writes no file).",
-      "description": "Detect scene changes / hard cuts in a video (probe-only, writes no file). Returns the cut timestamps plus the segments between them — trim on these boundaries instead of guessing. detector ffmpeg (default) is ffmpeg's scene metric; detector content scores each frame change in hue/sat/luma separately (PySceneDetect ContentDetector idea) and catches hue-only cuts the ffmpeg metric misses, with min_scene_len merging too-short scenes and a flash filter dropping 1-frame blips. fades=true adds fade in/out detection (dark core + measured ramp). Lower threshold = more sensitive; defaults differ per detector (ffmpeg 0.3, content 0.05).",
+      "description": "Detect scene changes / hard cuts in a video (probe-only, writes no file). Returns the cut timestamps plus the segments between them — trim on these boundaries instead of guessing. Each cut also carries its raw integer PTS in scene_changes_detailed ({time_seconds, pts, time_base}), so a caller can seek/trim on the exact frame instead of a rounded float second. detector ffmpeg (default) is ffmpeg's scene metric; detector content scores each frame change in hue/sat/luma separately (PySceneDetect ContentDetector idea) and catches hue-only cuts the ffmpeg metric misses, with min_scene_len merging too-short scenes and a flash filter dropping 1-frame blips. fades=true adds fade in/out detection (dark core + measured ramp). Lower threshold = more sensitive; defaults differ per detector (ffmpeg 0.3, content 0.05).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7853,5 +7861,5 @@
       }
     }
   ],
-  "spec_hash": "ea45cf79697ac530d3277a163eb9225007b450dcf3901651615a8a08353fc474"
+  "spec_hash": "15b20db7115339bb66e5a648b695a6fbaff1ee7efc771a0c17e1199d5184e34d"
 }

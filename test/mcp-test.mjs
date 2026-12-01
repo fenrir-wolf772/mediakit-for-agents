@@ -4338,6 +4338,81 @@ const convertVbrEncRes = await client.callTool({
 });
 const convertVbrEncJson = JSON.parse(convertVbrEncRes.content[0].text);
 checkOk(convertVbrEncRes.isError === true && /does not combine with --encoder/.test(convertVbrEncJson.error ?? ""), "convert --video-bitrate-kbps + --encoder is refused", JSON.stringify(convertVbrEncJson));
+
+// convert --export-preset prores (lượt 222, OpenCut's named-preset
+// idea): one name decides the whole master contract — prores_ks,
+// profile 3 (HQ), yuv422p10le, pcm_s16le, .mov — instead of the
+// caller assembling codec/profile/pix_fmt/audio by hand. Fixture
+// test/scenes-source.mp4 is 640x360 10.039s, so the encode is fast.
+const convertProresRes = await client.callTool({
+  name: "convert",
+  arguments: {
+    input: path.join(root, "test/scenes-source.mp4"),
+    output: path.join(root, "outputs/mcp-convert-prores.mov"),
+    export_preset: "prores",
+  },
+});
+const convertProresJson = JSON.parse(convertProresRes.content[0].text);
+console.log("convert prores call:", JSON.stringify({ video_codec: convertProresJson.video_codec, audio_codec: convertProresJson.audio_codec, verified: convertProresJson.codec_verified, applied: convertProresJson.export_preset_applied }));
+checkOk(convertProresJson.video_codec === "prores_ks" && convertProresJson.audio_codec === "pcm_s16le" && convertProresJson.codec_verified === true && convertProresJson.codec_name === "prores" && convertProresJson.export_preset === "prores" && convertProresJson.crf_applied === null && near(convertProresJson.duration_seconds, 10.039, 0.05), "convert --export-preset prores encodes prores_ks + pcm_s16le, verifies as prores, crf null", JSON.stringify(convertProresJson).slice(0, 300));
+checkOk(JSON.stringify(convertProresJson.export_preset_applied) === JSON.stringify({ preset: "prores", video_codec: "prores_ks", profile: 3, pix_fmt: "yuv422p10le", audio_codec: "pcm_s16le", container: "mov" }), "convert prores reports the applied preset contract exactly (profile 3, yuv422p10le, .mov)", JSON.stringify(convertProresJson.export_preset_applied));
+// Independent: probe on disk confirms HQ profile + 10-bit pix_fmt +
+// PCM audio (probe now reports video.profile too).
+const proresProbeRes = await client.callTool({ name: "probe", arguments: { input: path.join(root, "outputs/mcp-convert-prores.mov") } });
+const proresProbeJson = JSON.parse(proresProbeRes.content[0].text);
+checkOk(proresProbeJson.video?.codec === "prores" && proresProbeJson.video?.profile === "HQ" && proresProbeJson.video?.pixel_format === "yuv422p10le" && proresProbeJson.audio?.codec === "pcm_s16le", "probe on disk confirms prores HQ / yuv422p10le / pcm_s16le", JSON.stringify({ video: proresProbeJson.video, audio: proresProbeJson.audio }));
+// Dry-run prints the exact command and writes nothing; no -crf.
+const convertProresDryRes = await client.callTool({
+  name: "convert",
+  arguments: { input: path.join(root, "test/scenes-source.mp4"), output: path.join(root, "outputs/mcp-convert-prores-dry.mov"), export_preset: "prores", dry_run: true },
+});
+const convertProresDryJson = JSON.parse(convertProresDryRes.content[0].text);
+checkOk(convertProresDryJson.dry_run === true && convertProresDryJson.export_preset === "prores" && convertProresDryJson.commands?.length === 1 && convertProresDryJson.commands[0].includes("-c:v prores_ks") && convertProresDryJson.commands[0].includes("-profile:v 3") && convertProresDryJson.commands[0].includes("-pix_fmt yuv422p10le") && convertProresDryJson.commands[0].includes("-c:a pcm_s16le") && !convertProresDryJson.commands[0].includes("-crf") && !existsSync(path.join(root, "outputs/mcp-convert-prores-dry.mov")), "convert prores dry-run prints the exact HQ command (no -crf) and writes no file", convertProresDryJson.commands?.[0] ?? "");
+// CLI: the same preset through the command line.
+const convertProresCliJson = await runCliJson(["convert", path.join(root, "test/scenes-source.mp4"), "-o", path.join(root, "outputs/mcp-convert-prores-cli.mov"), "--export-preset", "prores"]);
+checkOk(convertProresCliJson.export_preset === "prores" && convertProresCliJson.video_codec === "prores_ks" && convertProresCliJson.codec_verified === true, "CLI convert --export-preset prores encodes and verifies", JSON.stringify(convertProresCliJson).slice(0, 200));
+// Direct --video-codec prores_ks gets the same HQ settings (profile
+// 3 + 10-bit) without the preset wrapper — the preset only adds the
+// audio default + container rule + conflict refusals.
+const convertProresDirectRes = await client.callTool({
+  name: "convert",
+  arguments: { input: path.join(root, "test/scenes-source.mp4"), output: path.join(root, "outputs/mcp-convert-prores-direct.mov"), video_codec: "prores_ks" },
+});
+const convertProresDirectJson = JSON.parse(convertProresDirectRes.content[0].text);
+checkOk(convertProresDirectJson.video_codec === "prores_ks" && convertProresDirectJson.codec_verified === true && convertProresDirectJson.codec_name === "prores" && convertProresDirectJson.export_preset === null && convertProresDirectJson.crf_applied === null, "direct --video-codec prores_ks encodes HQ too, with no preset attached", JSON.stringify(convertProresDirectJson).slice(0, 200));
+const proresDirectProbeRes = await client.callTool({ name: "probe", arguments: { input: path.join(root, "outputs/mcp-convert-prores-direct.mov") } });
+const proresDirectProbeJson = JSON.parse(proresDirectProbeRes.content[0].text);
+checkOk(proresDirectProbeJson.video?.profile === "HQ" && proresDirectProbeJson.video?.pixel_format === "yuv422p10le", "direct prores_ks also lands profile HQ / yuv422p10le on disk", JSON.stringify(proresDirectProbeJson.video));
+// Refusals: wrong container, and every knob the preset owns.
+const convertProresMp4Text = await callExpectThrow("convert", { input: path.join(root, "test/source.mp4"), output: path.join(root, "outputs/mcp-convert-prores-bad.mp4"), export_preset: "prores" });
+checkOk(/writes \.mov/.test(convertProresMp4Text), "convert --export-preset prores refuses a .mp4 output (it writes .mov)", convertProresMp4Text.slice(0, 200));
+const convertProresCodecText = await callExpectThrow("convert", { input: path.join(root, "test/source.mp4"), output: path.join(root, "outputs/mcp-convert-prores-bad2.mov"), export_preset: "prores", video_codec: "libx264" });
+checkOk(/does not combine with --video-codec/.test(convertProresCodecText), "convert --export-preset prores refuses --video-codec", convertProresCodecText.slice(0, 200));
+const convertProresCrfText = await callExpectThrow("convert", { input: path.join(root, "test/source.mp4"), output: path.join(root, "outputs/mcp-convert-prores-bad3.mov"), export_preset: "prores", crf: 18 });
+checkOk(/does not combine with --crf/.test(convertProresCrfText), "convert --export-preset prores refuses --crf", convertProresCrfText.slice(0, 200));
+const convertProresGopText = await callExpectThrow("convert", { input: path.join(root, "test/source.mp4"), output: path.join(root, "outputs/mcp-convert-prores-bad4.mov"), export_preset: "prores", gop: 60 });
+checkOk(/does not combine with --gop/.test(convertProresGopText), "convert --export-preset prores refuses --gop", convertProresGopText.slice(0, 200));
+const convertProresUnknownText = await callExpectThrow("convert", { input: path.join(root, "test/source.mp4"), output: path.join(root, "outputs/mcp-convert-prores-bad5.mov"), export_preset: "h264" });
+checkOk(/Invalid enum value/.test(convertProresUnknownText) && /prores/.test(convertProresUnknownText), "convert --export-preset with an unknown name is refused at schema validation", convertProresUnknownText.slice(0, 200));
+// Batch + manifest pass-through: batch must name the output .mov
+// (the preset owns the container), manifest takes the .mov from its
+// own output path.
+await rm(path.join(root, "outputs/mcp-batch-prores-in"), { recursive: true, force: true });
+await rm(path.join(root, "outputs/mcp-batch-prores-out"), { recursive: true, force: true });
+await mkdir(path.join(root, "outputs/mcp-batch-prores-in"), { recursive: true });
+await copyFile(path.join(root, "test/scenes-source.mp4"), path.join(root, "outputs/mcp-batch-prores-in/scenes-source.mp4"));
+const batchProresRes = await client.callTool({
+  name: "batch",
+  arguments: { operation: "convert", pattern: "*.mp4", input_dir: path.join(root, "outputs/mcp-batch-prores-in"), output_dir: path.join(root, "outputs/mcp-batch-prores-out"), args: { export_preset: "prores" } },
+});
+const batchProresJson = JSON.parse(batchProresRes.content[0].text);
+checkOk(batchProresJson.succeeded === 1 && batchProresJson.failed === 0 && batchProresJson.results[0].output?.endsWith("scenes-source-convert.mov") && batchProresJson.results[0].result?.codec_verified === true && batchProresJson.results[0].result?.export_preset === "prores", "batch convert --export-preset prores writes a .mov and verifies", JSON.stringify(batchProresJson.results.map((r) => r.output)));
+await rm(path.join(root, "outputs/.mediakit-manifest-cache"), { recursive: true, force: true });
+const proresManifestPath = path.join(root, "outputs/mcp-manifest-prores.json");
+await writeFile(proresManifestPath, JSON.stringify({ version: 1, input: path.join(root, "test/scenes-source.mp4"), output: path.join(root, "outputs/mcp-manifest-prores.mov"), steps: [{ tool: "convert", args: { export_preset: "prores" } }] }), "utf8");
+const proresManifestRes = await client.callTool({ name: "manifest", arguments: { manifest_path: proresManifestPath } });
+const proresManifestJson = JSON.parse(proresManifestRes.content[0].text);
+checkOk(proresManifestJson.steps_run === 1 && proresManifestJson.steps[0].status === "ok" && proresManifestJson.steps[0].result?.codec_verified === true && proresManifestJson.steps[0].result?.export_preset === "prores" && near(proresManifestJson.final.duration_seconds, 10.039, 0.05), "manifest convert step with export_preset prores runs and verifies (final 10.039s)", JSON.stringify(proresManifestJson.steps.map((s) => s.result?.export_preset)));
 // CLI dry-run prints the exact multi-attribute command.
 const convertMultiDryCli = await runCliJson(["convert", path.join(root, "test/source.mp4"), "-o", path.join(root, "outputs/mcp-convert-multi-dry.mp4"), "--video-codec", "libx264", "--width", "640", "--height", "360", "--fps", "24", "--video-bitrate-kbps", "1500", "--audio-bitrate-kbps", "128", "--audio-sample-rate", "44100", "--audio-channels", "1", "--dry-run"]);
 checkOk(convertMultiDryCli.dry_run === true && convertMultiDryCli.commands?.[0]?.includes("scale=640:360") && convertMultiDryCli.commands?.[0]?.includes("fps=24") && convertMultiDryCli.commands?.[0]?.includes("-b:v 1500k") && convertMultiDryCli.commands?.[0]?.includes("-b:a 128k") && convertMultiDryCli.commands?.[0]?.includes("-ar 44100") && convertMultiDryCli.commands?.[0]?.includes("-ac 1") && !existsSync(path.join(root, "outputs/mcp-convert-multi-dry.mp4")), "CLI convert multi-attribute --dry-run prints the exact scale/fps/bitrate command and writes no file", convertMultiDryCli.commands?.[0] ?? "");
@@ -5384,6 +5459,12 @@ const scenesRes = await client.callTool({
 const scenesJson = JSON.parse(scenesRes.content[0].text);
 console.log("scenes call: count", scenesJson.count, "| changes", scenesJson.scene_changes.join(","), "| segments", scenesJson.segments.map((s) => `${s.start}-${s.end}`).join(" "));
 checkOk(scenesJson.count === 1 && near(scenesJson.scene_changes[0], 5.033, 0.05), "scenes finds the 5.033s cut", JSON.stringify(scenesJson.scene_changes));
+// scenes raw PTS (lượt 222, dubnium0 follow-up): each cut also
+// carries its integer PTS in the stream time_base, so a caller can
+// cut on the exact frame. Fixture time_base is 1/15360 (verified
+// independently with ffprobe: frame pts 77307 at 5.033008s).
+checkOk(scenesJson.scene_changes_detailed?.length === 1 && scenesJson.scene_changes_detailed[0].time_seconds === 5.033 && scenesJson.scene_changes_detailed[0].pts === 77307 && scenesJson.scene_changes_detailed[0].time_base === "1/15360", "scenes ffmpeg returns the raw PTS 77307 @ 1/15360 for the 5.033s cut", JSON.stringify(scenesJson.scene_changes_detailed));
+checkOk(Math.abs(scenesJson.scene_changes_detailed[0].pts / 15360 - scenesJson.scene_changes_detailed[0].time_seconds) < 0.001, "scenes raw PTS recomputes to the reported time (77307/15360 = 5.033008)", JSON.stringify(scenesJson.scene_changes_detailed[0]));
 
 // scenes --detector content: hue/sat/luma split scoring. Fixture
 // test/scenes-hue.mp4 is red 5s -> dark green 5s (same luma): the
@@ -5399,12 +5480,14 @@ const scenesContentRes = await client.callTool({
 const scenesContentJson = JSON.parse(scenesContentRes.content[0].text);
 console.log("scenes content hue call: count", scenesContentJson.count, "| changes", scenesContentJson.scene_changes.join(","), "| candidates", scenesContentJson.candidates);
 checkOk(scenesContentJson.detector === "content" && scenesContentJson.threshold === 0.05 && scenesContentJson.count === 1 && near(scenesContentJson.scene_changes[0], 5, 0.05) && scenesContentJson.candidates === 1, "scenes content finds the hue-only cut at 5s (default threshold 0.05)", JSON.stringify(scenesContentJson.scene_changes));
+checkOk(scenesContentJson.scene_changes_detailed?.length === 1 && scenesContentJson.scene_changes_detailed[0].time_seconds === 5 && scenesContentJson.scene_changes_detailed[0].pts === 76800 && scenesContentJson.scene_changes_detailed[0].time_base === "1/15360", "scenes content returns the raw PTS too (76800 = 5s @ 1/15360)", JSON.stringify(scenesContentJson.scene_changes_detailed));
 const scenesHueFfmpegRes = await client.callTool({
   name: "scenes",
   arguments: { input: path.join(root, "test/scenes-hue.mp4") },
 });
 const scenesHueFfmpegJson = JSON.parse(scenesHueFfmpegRes.content[0].text);
 checkOk(scenesHueFfmpegJson.detector === "ffmpeg" && scenesHueFfmpegJson.threshold === 0.3 && scenesHueFfmpegJson.count === 0, "scenes ffmpeg misses the hue-only cut (luma-driven metric)", JSON.stringify(scenesHueFfmpegJson.scene_changes));
+checkOk(Array.isArray(scenesHueFfmpegJson.scene_changes_detailed) && scenesHueFfmpegJson.scene_changes_detailed.length === 0, "scenes with no cuts returns an empty detailed list, not a missing field", JSON.stringify(scenesHueFfmpegJson.scene_changes_detailed));
 
 // measure_pace (lượt 133, idea: marvtub/takes-public measure_pace):
 // the 20s fixture is 4x5s colour blocks by construction, so the

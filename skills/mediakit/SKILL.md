@@ -337,6 +337,15 @@ reports probe-measured `before`/`after` (dimensions, fps, bitrates,
 sample rate, channels) and a `changes` list — measure against those,
 never against the request alone; ABR on easy content undershoots the
 target, so allow a wide tolerance (50–150%) when you assert a bitrate.
+For a master file, name the preset instead of assembling knobs:
+`convert --export-preset prores` writes ProRes HQ (`prores_ks`,
+profile 3, `yuv422p10le`, `pcm_s16le`) to `.mov` and refuses every knob
+it owns (`--video-codec`, `--audio-codec`, `--crf`, `--preset`, `--gop`,
+`--encoder`, ABR bitrates) — a refused combination is an error, never a
+silently ignored flag. The result reports `export_preset` and the
+applied contract in `export_preset_applied`; `probe` confirms the
+master on disk (`codec: prores`, `profile: HQ`,
+`pixel_format: yuv422p10le`).
 
 ### 10. Measure bars before you crop; package last
 `cropdetect` samples frames across the whole file (not just the start,
@@ -424,7 +433,10 @@ separately and catches it (red → dark green, same luma: 0.183 vs the
 0.05 default). A 1-frame flash is not a scene: the content detector's
 flash filter drops both cuts of the blip. Add `--fades` when the film
 opens or closes on black — it reports the fade type, the full ramp
-(measured, ±1 frame) and the dark core separately.
+(measured, ±1 frame) and the dark core separately. Each cut also
+carries its raw integer PTS in `scene_changes_detailed`
+(`{time_seconds, pts, time_base}`) — cut on `pts` when the exact frame
+matters, not on the rounded `time_seconds`.
 
 ### 15. Stream-copy cuts must land on keyframes
 A lossless `--stream-copy` trim can only start/end on keyframes — ask

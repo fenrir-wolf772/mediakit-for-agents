@@ -1007,14 +1007,15 @@ export const TOOL_DEFS = [
   {
     name: "convert",
     tier: "WRITE",
-    description: "Change container or codec. Omit video_codec/audio_codec to stream-copy that stream. crf 23 is a good default for H.264. gop (frames) or gop_seconds sets an exact keyframe interval on re-encode (scene-cut keyframes disabled for libx264/libx265/mpeg4); the result measures the keyframes on the output file. A GOP is required for keyframe-snapped stream-copy cuts. encoder picks the video encoder: \"auto\" probes for the first working hardware encoder of the codec family and falls back to software when none works (the fallback is reported in encoder_fallback, never silent); a named hardware encoder (h264_nvenc, hevc_qsv, h264_vaapi, ...) must probe-usable or the call fails. The result reports encoder_used and verifies the output codec on disk (codec_verified). Multi-attribute (misbahsy/video-audio-mcp's convert_video_properties idea): width/height/fps/video_bitrate_kbps/audio_bitrate_kbps/audio_sample_rate/audio_channels set several properties in one call — each applies only when given; video properties need a video re-encode, audio properties an audio re-encode (the audio codec defaults to the container's when audio_codec is omitted); video_bitrate_kbps runs ABR and replaces CRF. The result reports before/after (probe-measured) plus a changes list. Set dry_run=true to print the exact ffmpeg command and write no file.",
+    description: "Change container or codec. Omit video_codec/audio_codec to stream-copy that stream. crf 23 is a good default for H.264. gop (frames) or gop_seconds sets an exact keyframe interval on re-encode (scene-cut keyframes disabled for libx264/libx265/mpeg4); the result measures the keyframes on the output file. A GOP is required for keyframe-snapped stream-copy cuts. encoder picks the video encoder: \"auto\" probes for the first working hardware encoder of the codec family and falls back to software when none works (the fallback is reported in encoder_fallback, never silent); a named hardware encoder (h264_nvenc, hevc_qsv, h264_vaapi, ...) must probe-usable or the call fails. The result reports encoder_used and verifies the output codec on disk (codec_verified). Multi-attribute (misbahsy/video-audio-mcp's convert_video_properties idea): width/height/fps/video_bitrate_kbps/audio_bitrate_kbps/audio_sample_rate/audio_channels set several properties in one call — each applies only when given; video properties need a video re-encode, audio properties an audio re-encode (the audio codec defaults to the container's when audio_codec is omitted); video_bitrate_kbps runs ABR and replaces CRF. The result reports before/after (probe-measured) plus a changes list. export_preset names one verified export contract instead of assembling knobs by hand: \"prores\" writes ProRes HQ (prores_ks, profile 3, yuv422p10le, pcm_s16le) to .mov and refuses every knob it owns (video/audio codec, crf, preset, gop, encoder, ABR bitrates). Set dry_run=true to print the exact ffmpeg command and write no file.",
     schema: {
     input: pathSchema,
     output: pathSchema,
-    video_codec: z.enum(["libx264", "libx265", "vp9", "av1", "mpeg4", "copy"]).optional(),
+    video_codec: z.enum(["libx264", "libx265", "vp9", "av1", "mpeg4", "prores_ks", "copy"]).optional(),
     audio_codec: z.string().optional().describe("e.g. aac, libmp3lame, copy"),
     crf: z.number().int().min(0).max(51).default(23),
     preset: z.string().default("medium"),
+    export_preset: z.enum(["prores"]).optional().describe("Named export contract (OpenCut's preset idea): \"prores\" = ProRes HQ (prores_ks, profile 3, yuv422p10le, pcm_s16le) to .mov; refuses video_codec/audio_codec/crf/preset/gop/encoder/ABR bitrates"),
     gop: z.number().int().min(1).max(10000).optional().describe("Keyframe interval in frames (needs a video re-encode; mutually exclusive with gop_seconds)"),
     gop_seconds: z.number().min(0.1).max(3600).optional().describe("Keyframe interval in seconds, converted to frames from the source fps (mutually exclusive with gop)"),
     encoder: z.enum(["auto", ...core.GPU_ENCODERS]).optional().describe("Hardware encoder: \"auto\" probes for the first working encoder of the codec family and falls back to software (reported, never silent); a named encoder must probe-usable or the call fails. Needs a video re-encode (pass video_codec); mpeg4 has no hardware encoder"),
@@ -1034,6 +1035,7 @@ export const TOOL_DEFS = [
     audioCodec: a.audio_codec ?? null,
     crf: a.crf,
     preset: a.preset,
+    exportPreset: a.export_preset ?? null,
     gop: a.gop ?? null,
     gopSeconds: a.gop_seconds ?? null,
     dryRun: a.dry_run,
@@ -1726,7 +1728,7 @@ export const TOOL_DEFS = [
   {
     name: "scenes",
     tier: "READ",
-    description: "Detect scene changes / hard cuts in a video (probe-only, writes no file). Returns the cut timestamps plus the segments between them — trim on these boundaries instead of guessing. detector ffmpeg (default) is ffmpeg's scene metric; detector content scores each frame change in hue/sat/luma separately (PySceneDetect ContentDetector idea) and catches hue-only cuts the ffmpeg metric misses, with min_scene_len merging too-short scenes and a flash filter dropping 1-frame blips. fades=true adds fade in/out detection (dark core + measured ramp). Lower threshold = more sensitive; defaults differ per detector (ffmpeg 0.3, content 0.05).",
+    description: "Detect scene changes / hard cuts in a video (probe-only, writes no file). Returns the cut timestamps plus the segments between them — trim on these boundaries instead of guessing. Each cut also carries its raw integer PTS in scene_changes_detailed ({time_seconds, pts, time_base}), so a caller can seek/trim on the exact frame instead of a rounded float second. detector ffmpeg (default) is ffmpeg's scene metric; detector content scores each frame change in hue/sat/luma separately (PySceneDetect ContentDetector idea) and catches hue-only cuts the ffmpeg metric misses, with min_scene_len merging too-short scenes and a flash filter dropping 1-frame blips. fades=true adds fade in/out detection (dark core + measured ramp). Lower threshold = more sensitive; defaults differ per detector (ffmpeg 0.3, content 0.05).",
     schema: {
     input: pathSchema,
     threshold: z.number().min(0).max(1).optional().describe("Scene sensitivity (0-1, lower = more sensitive). Default 0.3 for detector ffmpeg, 0.05 for detector content"),

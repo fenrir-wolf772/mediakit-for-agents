@@ -1031,6 +1031,7 @@ export async function probe(input) {
       display_height: displayHeight,
       fps: video.r_frame_rate ? evalFps(video.r_frame_rate) : null,
       pixel_format: video.pix_fmt ?? null,
+      profile: video.profile ?? null,
       time_base: video.time_base ?? null,
       bit_rate: numOrNull(video.bit_rate),
       // Per-stream duration (null when the container does not carry
@@ -11652,7 +11653,24 @@ export async function segment({ input, outputDir, segmentTime = 6, playlist = "i
 
 // ---------------------------------------------------------------- convert
 
-const VIDEO_CODECS = { libx264: "mp4", libx265: "mp4", vp9: "webm", av1: "mp4", mpeg4: "mp4", copy: null };
+const VIDEO_CODECS = { libx264: "mp4", libx265: "mp4", vp9: "webm", av1: "mp4", mpeg4: "mp4", prores_ks: "mov", copy: null };
+
+// Export presets (OpenCut's named-preset idea, lượt 222): one name
+// decides video codec + profile + pixel format + audio codec +
+// container, so a caller never assembles those knobs by hand and a
+// preset is one verified contract. A preset refuses every knob it
+// owns (video/audio codec, crf, gop, encoder, ABR bitrates) instead
+// of silently ignoring one; resize/fps/sample-rate/channels stay
+// allowed — they are orthogonal to the preset, not owned by it.
+const EXPORT_PRESETS = {
+  prores: {
+    videoCodec: "prores_ks",
+    profile: 3, // ProRes HQ
+    pixFmt: "yuv422p10le",
+    audioCodec: "pcm_s16le",
+    container: "mov",
+  },
+};
 
 // ---------------------------------------------------------------- convert
 // Change container/codec. --gop / --gop-seconds (beambuilder's
@@ -11665,7 +11683,7 @@ const VIDEO_CODECS = { libx264: "mp4", libx265: "mp4", vp9: "webm", av1: "mp4", 
 // so the GOP there is a maximum, not an exact spacing. The result
 // measures the keyframes on the output file (count + gap stats), so
 // the spacing is verified, not assumed.
-export async function convert({ input, output, videoCodec = null, audioCodec = null, crf = 23, preset = "medium", gop = null, gopSeconds = null, dryRun = false, encoder = null, width = null, height = null, fps = null, videoBitrateKbps = null, audioBitrateKbps = null, audioSampleRate = null, audioChannels = null }) {
+export async function convert({ input, output, videoCodec = null, audioCodec = null, crf = 23, preset = "medium", gop = null, gopSeconds = null, dryRun = false, encoder = null, width = null, height = null, fps = null, videoBitrateKbps = null, audioBitrateKbps = null, audioSampleRate = null, audioChannels = null, exportPreset = null }) {
   const inPath = await requireInput(input);
   const outPath = await prepareOutput(output, [inPath]);
   const c = num(crf, "crf", { min: 0, max: 51, integer: true });
@@ -11697,6 +11715,46 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
   if (vbrReq !== null && encReq !== null) {
     throw new MediaKitError("convert --video-bitrate-kbps does not combine with --encoder yet — the hardware path sets its own rate control; drop one of them", "INVALID_ARG");
   }
+  // Export preset (lượt 222, OpenCut's named-preset idea): one name
+  // resolves to codec + profile + pixel format + audio codec +
+  // container before anything else runs, so the rest of convert sees
+  // an ordinary request. Every knob the preset owns is refused when
+  // also given, instead of being silently ignored; resize/fps/
+  // sample-rate/channels stay allowed (orthogonal, not owned).
+  // --crf/--preset at their defaults (23/"medium") mean "not given".
+  let exportPresetApplied = null;
+  if (exportPreset !== null && exportPreset !== undefined) {
+    const presetDef = EXPORT_PRESETS[exportPreset];
+    if (!presetDef) throw new MediaKitError(`unknown export preset: ${exportPreset} (known: ${Object.keys(EXPORT_PRESETS).join(", ")})`, "INVALID_ARG");
+    const conflicts = [];
+    if (videoCodec) conflicts.push("--video-codec");
+    if (audioCodec) conflicts.push("--audio-codec");
+    if (crf !== 23) conflicts.push("--crf");
+    if (preset !== "medium") conflicts.push("--preset");
+    if (gop !== null && gop !== undefined) conflicts.push("--gop");
+    if (gopSeconds !== null && gopSeconds !== undefined) conflicts.push("--gop-seconds");
+    if (encoder) conflicts.push("--encoder");
+    if (videoBitrateKbps !== null && videoBitrateKbps !== undefined) conflicts.push("--video-bitrate-kbps");
+    if (audioBitrateKbps !== null && audioBitrateKbps !== undefined) conflicts.push("--audio-bitrate-kbps");
+    if (conflicts.length) throw new MediaKitError(`convert --export-preset ${exportPreset} does not combine with ${conflicts.join(", ")} — the preset owns the codec, profile, pixel format and audio codec`, "INVALID_ARG");
+    const outExt = path.extname(output).slice(1).toLowerCase();
+    if (outExt !== presetDef.container) throw new MediaKitError(`convert --export-preset ${exportPreset} writes .${presetDef.container} — got .${outExt || "(no extension)"}`, "INVALID_ARG");
+    videoCodec = presetDef.videoCodec;
+    audioCodec = presetDef.audioCodec;
+    exportPresetApplied = { preset: exportPreset, video_codec: presetDef.videoCodec, profile: presetDef.profile, pix_fmt: presetDef.pixFmt, audio_codec: presetDef.audioCodec, container: presetDef.container };
+  }
+  // Direct --video-codec prores_ks gets the same HQ encode settings
+  // as the preset (profile 3 + 10-bit); the knobs that do not apply
+  // to an intra-only codec (CRF, x264 preset, GOP, hardware encoder,
+  // ABR bitrate) are refused rather than passed and ignored.
+  if (videoCodec === "prores_ks") {
+    if (crf !== 23) throw new MediaKitError("convert --crf does not apply to prores_ks (the profile sets the quality) — drop --crf or use --export-preset prores", "INVALID_ARG");
+    if (preset !== "medium") throw new MediaKitError("convert --preset does not apply to prores_ks — drop --preset or use --export-preset prores", "INVALID_ARG");
+    if (gop !== null && gop !== undefined) throw new MediaKitError("convert --gop does not apply to prores_ks (ProRes is intra-only, every frame is a keyframe) — drop --gop", "INVALID_ARG");
+    if (gopSeconds !== null && gopSeconds !== undefined) throw new MediaKitError("convert --gop-seconds does not apply to prores_ks (ProRes is intra-only, every frame is a keyframe) — drop --gop-seconds", "INVALID_ARG");
+    if (encoder) throw new MediaKitError("convert --encoder does not apply to prores_ks (no hardware ProRes path here) — drop --encoder or use --export-preset prores", "INVALID_ARG");
+    if (videoBitrateKbps !== null && videoBitrateKbps !== undefined) throw new MediaKitError("convert --video-bitrate-kbps does not apply to prores_ks (ProRes is not ABR) — drop it or use --export-preset prores", "INVALID_ARG");
+  }
   // Audio properties without an explicit codec default to the
   // container's codec (mp4-family: aac, webm: libopus, mp3:
   // libmp3lame) — the caller names a bitrate, not a codec.
@@ -11710,7 +11768,7 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
   }
   const gopFramesReq = (gop === null || gop === undefined) ? null : num(gop, "gop", { min: 1, max: 10000, integer: true });
   const gopSecsReq = (gopSeconds === null || gopSeconds === undefined) ? null : num(gopSeconds, "gop_seconds", { min: 0.1, max: 3600 });
-  const meta = gopFramesReq !== null || gopSecsReq !== null || encReq !== null || needsVideoReencode || needsAudioReencode ? await probe(inPath) : null;
+  const meta = gopFramesReq !== null || gopSecsReq !== null || encReq !== null || needsVideoReencode || needsAudioReencode || exportPresetApplied !== null ? await probe(inPath) : null;
   let gopFrames = null;
   let gopSecondsOut = null;
   // Resolved encoder: { requested, used, fallback, fallbackReason }.
@@ -11726,6 +11784,9 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
     }
     if (needsAudioReencode && !meta.audio) {
       throw new MediaKitError("convert --audio-bitrate-kbps/--audio-sample-rate/--audio-channels need an audio stream in the input", "INVALID_ARG");
+    }
+    if (exportPresetApplied !== null && !meta.video) {
+      throw new MediaKitError(`convert --export-preset ${exportPresetApplied.preset} needs a video input`, "INVALID_ARG");
     }
     if (encReq !== null) {
       resolved = await resolveVideoEncoder({ videoCodec, encoder: encReq });
@@ -11773,9 +11834,12 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
       if (vfParts.length) args.push("-vf", vfParts.join(","));
       args.push("-c:v", videoCodec);
       if (videoCodec !== "copy") {
+        // ProRes HQ: profile + 10-bit pixel format are the quality
+        // knobs; -crf/-preset/-g do not apply (refused above).
+        if (videoCodec === "prores_ks") args.push("-profile:v", "3", "-pix_fmt", "yuv422p10le");
         // Bitrate mode replaces CRF (the encoder runs ABR, not
         // constant-quality) — the preset still applies either way.
-        if (vbrReq !== null) args.push("-b:v", `${vbrReq}k`, "-preset", preset);
+        else if (vbrReq !== null) args.push("-b:v", `${vbrReq}k`, "-preset", preset);
         else args.push("-crf", String(c), "-preset", preset);
         if (fpsReq !== null) args.push("-fps_mode", "cfr");
         if (gopFrames !== null) {
@@ -11833,7 +11897,9 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
       video_codec: videoCodecUsed, audio_codec: audioCodecUsed ?? "copy",
       gop_frames: gopFrames, gop_seconds: gopSecondsOut, keyframes: null,
       codec_verified: null, codec_name: null,
-      crf_applied: vbrReq !== null ? null : c,
+      crf_applied: (vbrReq !== null || videoCodec === "prores_ks") ? null : c,
+      export_preset: exportPresetApplied?.preset ?? null,
+      export_preset_applied: exportPresetApplied,
       before, after: null, changes: null, requested,
       ...encoderFields,
       commands: [formatCommand(args)],
@@ -11852,7 +11918,11 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
   let codecVerified = null;
   const codecName = out.video?.codec ?? null;
   if (videoCodec && videoCodec !== "copy") {
-    const expected = FAMILY_CODEC_NAME[SOFTWARE_CODEC_FAMILY[videoCodec]];
+    // prores_ks is not in SOFTWARE_CODEC_FAMILY (that map is the
+    // families with hardware encoders — doctor's working_by_family
+    // is exactly h264/hevc/av1/vp9); its ffprobe codec name is
+    // "prores", special-cased here instead of widening the map.
+    const expected = videoCodec === "prores_ks" ? "prores" : FAMILY_CODEC_NAME[SOFTWARE_CODEC_FAMILY[videoCodec]];
     codecVerified = codecName === expected;
     if (!codecVerified) {
       throw new MediaKitError(`convert wrote codec ${codecName ?? "none"} but ${videoCodec} encodes ${expected} — the output codec does not match the requested codec`, "VERIFY_FAILED");
@@ -11887,7 +11957,9 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
     video_codec: videoCodecUsed, audio_codec: audioCodecUsed ?? "copy",
     gop_frames: gopFrames, gop_seconds: gopSecondsOut, keyframes,
     codec_verified: codecVerified, codec_name: codecName,
-    crf_applied: vbrReq !== null ? null : c,
+    crf_applied: (vbrReq !== null || videoCodec === "prores_ks") ? null : c,
+    export_preset: exportPresetApplied?.preset ?? null,
+    export_preset_applied: exportPresetApplied,
     before, after, changes, requested,
     ...encoderFields,
     ...info, duration_seconds: out.duration_seconds,
@@ -14468,7 +14540,7 @@ const TOOL_REQUIREMENTS = {
   stabilize: { filters: ["vidstabdetect", "vidstabtransform"], encoders: ["libx264"] },
   sharpness: { filters: ["select", "scale", "convolution", "signalstats"] },
   segment: {},
-  convert: { encoders: ["libx264", "libx265", "libvpx-vp9", "libaom-av1", "mpeg4"] },
+  convert: { encoders: ["libx264", "libx265", "libvpx-vp9", "libaom-av1", "mpeg4", "prores_ks"] },
   normalize: { filters: ["scale", "fps", "format", "loudnorm"], encoders: ["libx264", "aac"] },
   compress: { filters: ["scale"], encoders: ["libx264", "aac"] },
   receipt: { filters: ["loudnorm"] },
@@ -16677,7 +16749,7 @@ async function frameColorStats(input) {
   const escaped = input.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
   const { stdout } = await run(FFPROBE, [
     "-v", "quiet", "-print_format", "json",
-    "-show_entries", "frame=best_effort_timestamp_time:frame_tags=lavfi.signalstats.YAVG,lavfi.signalstats.UAVG,lavfi.signalstats.VAVG",
+    "-show_entries", "frame=best_effort_timestamp,best_effort_timestamp_time:frame_tags=lavfi.signalstats.YAVG,lavfi.signalstats.UAVG,lavfi.signalstats.VAVG",
     "-f", "lavfi", `movie=${escaped},signalstats`,
   ]);
   let data;
@@ -16693,8 +16765,13 @@ async function frameColorStats(input) {
     const u = parseFloat(t["lavfi.signalstats.UAVG"]);
     const v = parseFloat(t["lavfi.signalstats.VAVG"]);
     const pts = parseFloat(f.best_effort_timestamp_time ?? NaN);
+    // Raw integer PTS in the stream's time_base (lượt 222: scenes
+    // also returns it, so a caller can cut on the exact frame) —
+    // null when ffprobe does not carry it, never a reason to drop
+    // the frame.
+    const ptsRaw = Number(f.best_effort_timestamp);
     if (!Number.isFinite(y) || !Number.isFinite(u) || !Number.isFinite(v) || !Number.isFinite(pts)) continue;
-    frames.push({ pts, y, u, v });
+    frames.push({ pts, pts_raw: Number.isFinite(ptsRaw) ? ptsRaw : null, y, u, v });
   }
   return frames;
 }
@@ -16786,6 +16863,14 @@ export async function detectScenes({
   }
 
   let changes, extra = {};
+  // Raw PTS per change (lượt 222, dubnium0 follow-up): the integer
+  // PTS in the stream's time_base plus the time_base string, so a
+  // caller can seek/trim on the exact frame instead of a rounded
+  // float second. time_seconds is the same cut rounded to 3 decimals
+  // as scene_changes; pts is null only when ffprobe did not carry it
+  // — the change itself is never dropped for a missing raw PTS.
+  let detailed = [];
+  const timeBase = meta.video.time_base ?? null;
   let colorFrames = null;
   if (det === "ffmpeg") {
     const escaped = inPath.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
@@ -16799,12 +16884,19 @@ export async function detectScenes({
     } catch {
       throw new MediaKitError("ffprobe returned unparseable output", "PROBE_FAILED");
     }
-    const raw = (data.frames ?? [])
-      .map((f) => parseFloat(f.best_effort_timestamp_time ?? NaN))
-      .filter((v) => Number.isFinite(v))
-      .map((v) => +v.toFixed(3));
-    // The first frame has no predecessor, so a hit at ~0 is not a cut.
-    changes = [...new Set(raw)].filter((v) => v > 0.05).sort((a, b) => a - b);
+    const seen = new Set();
+    for (const f of data.frames ?? []) {
+      const ts = parseFloat(f.best_effort_timestamp_time ?? NaN);
+      if (!Number.isFinite(ts)) continue;
+      const rounded = +ts.toFixed(3);
+      // The first frame has no predecessor, so a hit at ~0 is not a cut.
+      if (rounded <= 0.05 || seen.has(rounded)) continue;
+      seen.add(rounded);
+      const ptsRaw = Number(f.best_effort_timestamp);
+      detailed.push({ time_seconds: rounded, pts: Number.isFinite(ptsRaw) ? ptsRaw : null, time_base: timeBase });
+    }
+    detailed.sort((a, b) => a.time_seconds - b.time_seconds);
+    changes = detailed.map((d) => d.time_seconds);
   } else {
     const frames = await frameColorStats(inPath);
     colorFrames = frames;
@@ -16849,6 +16941,7 @@ export async function detectScenes({
         lastKept = i;
       }
       changes = kept.map((i) => +frames[i].pts.toFixed(3));
+      detailed = kept.map((i) => ({ time_seconds: +frames[i].pts.toFixed(3), pts: frames[i].pts_raw, time_base: timeBase }));
       extra = {
         candidates: candidateCount,
         filtered: { flash: droppedFlash, min_scene_len: droppedShort },
@@ -16865,6 +16958,7 @@ export async function detectScenes({
     threshold: t,
     duration_seconds: duration,
     scene_changes: changes,
+    scene_changes_detailed: detailed,
     count: changes.length,
     ...extra,
   };
@@ -20054,8 +20148,8 @@ export const BATCH_OPERATIONS = {
     run: (input, output, a) => compress({ input, output, quality: a.quality ?? "medium", maxWidth: a.max_width ?? null, crf: a.crf ?? null, preset: a.preset ?? null, targetSizeMb: a.target_size_mb ?? null, resolutionLadder: a.resolution_ladder ?? true, qualityProof: a.quality_proof ?? true }),
   },
   convert: {
-    args: ["video_codec", "audio_codec", "crf", "preset", "gop", "gop_seconds", "encoder", "width", "height", "fps", "video_bitrate_kbps", "audio_bitrate_kbps", "audio_sample_rate", "audio_channels"],
-    run: (input, output, a) => convert({ input, output, videoCodec: a.video_codec ?? null, audioCodec: a.audio_codec ?? null, crf: a.crf ?? 23, preset: a.preset ?? "medium", gop: a.gop ?? null, gopSeconds: a.gop_seconds ?? null, encoder: a.encoder ?? null, width: a.width ?? null, height: a.height ?? null, fps: a.fps ?? null, videoBitrateKbps: a.video_bitrate_kbps ?? null, audioBitrateKbps: a.audio_bitrate_kbps ?? null, audioSampleRate: a.audio_sample_rate ?? null, audioChannels: a.audio_channels ?? null }),
+    args: ["video_codec", "audio_codec", "crf", "preset", "export_preset", "gop", "gop_seconds", "encoder", "width", "height", "fps", "video_bitrate_kbps", "audio_bitrate_kbps", "audio_sample_rate", "audio_channels"],
+    run: (input, output, a) => convert({ input, output, videoCodec: a.video_codec ?? null, audioCodec: a.audio_codec ?? null, crf: a.crf ?? 23, preset: a.preset ?? "medium", exportPreset: a.export_preset ?? null, gop: a.gop ?? null, gopSeconds: a.gop_seconds ?? null, encoder: a.encoder ?? null, width: a.width ?? null, height: a.height ?? null, fps: a.fps ?? null, videoBitrateKbps: a.video_bitrate_kbps ?? null, audioBitrateKbps: a.audio_bitrate_kbps ?? null, audioSampleRate: a.audio_sample_rate ?? null, audioChannels: a.audio_channels ?? null }),
   },
   normalize: {
     args: ["width", "height", "fps", "crf", "preset", "target_lufs"],
@@ -20399,6 +20493,9 @@ function batchOutputExt(operation, inputExt, args) {
     if (!args.background) return "mov";
     return inputExt === "webm" ? "webm" : "mp4";
   }
+  // convert --export-preset prores writes .mov (the preset owns the
+  // container); the batch output must be .mov, not the input's ext.
+  if (operation === "convert" && args.export_preset === "prores") return "mov";
   return inputExt;
 }
 
