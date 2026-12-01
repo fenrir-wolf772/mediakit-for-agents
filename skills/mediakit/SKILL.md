@@ -1581,7 +1581,13 @@ and drives the camera through it — close events group into one
 chain that pans between targets, wide gaps split chains with a
 zoom-out to the full frame in between (`--zoom`/`--chain-gap`/
 `--transition`/`--pre-lead`/`--pan`/`--hold`; output keeps the
-input's dimensions, fps and duration). Verify a zoom the same way
+input's dimensions, fps and duration). The result reports `pan` —
+the focus travel classified by the tripod rule (podcli): <2px is a
+hold, 2–90px an eased pan, 90–180px a fast reframe, ≥180px an
+editorial cut, with `distance_px` and `speed_px_per_s` in output
+pixels and `within_tripod_limits` against the 72/360 px/s slow/fast
+limits — a 384px jump in 3s is a cut, not a pan, so cut to the new
+framing instead of panning. Verify a zoom the same way
 the test suite does: frame 0 against the full image scaled, the
 last frame against the zoomed window cropped by hand — both must
 match within a few dB of PSNR, and the last frame must be clearly
@@ -1848,7 +1854,15 @@ plan + checkpoint, so editing an input changes it. The dedup
 lookup runs after validation/approval and before the admission
 gate, so a retry is never refused for a slot the first call
 already took. Never poll in a tight loop: 2s between polls is
-plenty — a render takes minutes, not seconds.
+plenty — a render takes minutes, not seconds. Over stdio (not just
+async jobs) the same ffmpeg progress reaches the client live: the
+server sends MCP `notifications/message` (level `info`, logger
+`mediakit.progress`, `data: {tool, step, fraction, frame, fps,
+speed}`) while `assemble`, `zoom_pan` or `burn_captions` encode —
+one message per 500 ms plus the final `fraction: 1`. `fraction`
+is per encode step, so `step` counts the encode inside one tool
+call. Probe-only tools send nothing; a client that ignores
+logging is unaffected.
 
 ### 51. Pull media from the web with `download` — never with a bare ffmpeg URL input
 `download <url> -o <file>` is the only way to fetch media from the

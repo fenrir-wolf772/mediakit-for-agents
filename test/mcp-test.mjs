@@ -5,6 +5,7 @@
 // goes red instead of silently green).
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { LoggingMessageNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { fileURLToPath } from "node:url";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { appendFile, copyFile, mkdir, readFile, readdir, readlink, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
@@ -16,7 +17,7 @@ import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, correctDuckThreshold, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, correctDuckThreshold, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -211,6 +212,12 @@ const transport = new StdioClientTransport({
 });
 const client = new Client({ name: "mediakit-test", version: "0.1.0" }, { capabilities: {} });
 await client.connect(transport);
+
+// MCP logging (lượt 224): collect `notifications/message` progress
+// notes so the zoom_pan section below can assert a long encode
+// actually streams progress instead of staying silent.
+const loggingMessages = [];
+client.setNotificationHandler(LoggingMessageNotificationSchema, (n) => { loggingMessages.push(n.params); });
 
 const tools = await client.listTools();
 const names = tools.tools.map((t) => t.name);
@@ -2542,6 +2549,7 @@ checkOk(/similarity/.test(chromaBadSim), "chroma_key refuses similarity above 1"
 async function frameMp4(input, frameNo, out) {
   await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-i", input, "-vf", `select='eq(n\\,${frameNo})'`, "-frames:v", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", out]);
 }
+const logBeforeZoom = loggingMessages.length;
 const zoomRes = await client.callTool({
   name: "zoom_pan",
   arguments: { input: path.join(root, "test/kenburns.png"), output: path.join(root, "outputs/mcp-zoompan.mp4"), duration: 3, fps: 30, zoom_from: 1, zoom_to: 2, width: 640, height: 360 },
@@ -2549,6 +2557,12 @@ const zoomRes = await client.callTool({
 const zoomJson = JSON.parse(zoomRes.content[0].text);
 console.log("zoom_pan call:", JSON.stringify(zoomJson));
 checkOk(zoomJson.frames === 90 && near(zoomJson.duration_seconds, 3, 0.1) && zoomJson.dimensions === "640x360" && zoomJson.fps === 30, "zoom_pan makes a 3s 30fps 640x360 clip with 90 frames", JSON.stringify(zoomJson));
+checkOk(zoomJson.pan?.class === "hold" && zoomJson.pan?.distance_px === 0 && zoomJson.pan?.within_tripod_limits === true, "zoom_pan with no focus move reports pan hold (0px, within tripod limits)", JSON.stringify(zoomJson.pan));
+// MCP logging (lượt 224): the encode above must have streamed
+// progress as notifications/message — info level, mediakit.progress
+// logger, fractions in [0,1], ending at 1.
+const zoomLogs = loggingMessages.slice(logBeforeZoom).filter((m) => m?.data?.tool === "zoom_pan");
+checkOk(zoomLogs.length >= 1 && zoomLogs.every((m) => m.level === "info" && m.logger === "mediakit.progress" && typeof m.data.fraction === "number" && m.data.fraction >= 0 && m.data.fraction <= 1) && zoomLogs.some((m) => m.data.fraction === 1), "MCP logging streams zoom_pan progress as notifications/message (info/mediakit.progress, fractions in [0,1], last is 1)", `saw ${zoomLogs.length}: ${zoomLogs.map((m) => m.data.fraction).join(",")}`);
 await frameMp4(path.join(root, "outputs/mcp-zoompan.mp4"), 0, path.join(root, "outputs/mcp-zoompan-f0.mp4"));
 await frameMp4(path.join(root, "outputs/mcp-zoompan.mp4"), 89, path.join(root, "outputs/mcp-zoompan-f89.mp4"));
 await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-i", path.join(root, "test/kenburns.png"), "-vf", "scale=640:360", "-c:v", "libx264", "-pix_fmt", "yuv420p", path.join(root, "outputs/mcp-zoompan-exp-f0.mp4")]);
@@ -2567,6 +2581,7 @@ const zoomPanRes = await client.callTool({
 });
 const zoomPanJson = JSON.parse(zoomPanRes.content[0].text);
 checkOk(zoomPanJson.frames === 90 && zoomPanJson.focus_end[0] === 0.8, "zoom_pan pan case: fixed 2x zoom, focus moves 0.2 -> 0.8", JSON.stringify(zoomPanJson));
+checkOk(zoomPanJson.pan?.class === "cut" && zoomPanJson.pan?.distance_px === 384 && zoomPanJson.pan?.speed_px_per_s === 128 && zoomPanJson.pan?.within_tripod_limits === false, "zoom_pan 0.2->0.8 at 640w/3s travels 384px (128 px/s) — a cut, not a pan, per the tripod rule", JSON.stringify(zoomPanJson.pan));
 await frameMp4(path.join(root, "outputs/mcp-zoompan-pan.mp4"), 0, path.join(root, "outputs/mcp-zoompan-pan-f0.mp4"));
 await frameMp4(path.join(root, "outputs/mcp-zoompan-pan.mp4"), 89, path.join(root, "outputs/mcp-zoompan-pan-f89.mp4"));
 await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-i", path.join(root, "test/kenburns.png"), "-vf", "crop=640:360:0:180,scale=640:360", "-c:v", "libx264", "-pix_fmt", "yuv420p", path.join(root, "outputs/mcp-zoompan-exp-pan-start.mp4")]);
@@ -2588,6 +2603,26 @@ const zoomDryRes = await client.callTool({
 const zoomDryJson = JSON.parse(zoomDryRes.content[0].text);
 checkOk(zoomDryJson.dry_run === true && zoomDryJson.dimensions === "640x360" && zoomDryJson.fps === 30 && zoomDryJson.frames === null && zoomDryJson.duration_seconds === null && zoomDryJson.expected_duration_seconds === 3 && zoomDryJson.zoom_from === 1 && zoomDryJson.zoom_to === 2 && !existsSync(path.join(root, "outputs/mcp-zoompan-dry.mp4")), "zoom_pan dry-run reports 640x360/30fps/expected 3s, frames/duration null, writes nothing", JSON.stringify(zoomDryJson));
 checkOk(zoomDryJson.commands?.length === 1 && zoomDryJson.commands[0].includes("zoompan=z=") && zoomDryJson.commands[0].includes("d=90") && zoomDryJson.commands[0].includes("s=640x360"), "zoom_pan dry-run command carries the zoompan filter for 90 frames at 640x360", zoomDryJson.commands?.[0] ?? "");
+checkOk(zoomDryJson.pan?.class === "hold" && zoomDryJson.pan?.distance_px === 0, "zoom_pan dry-run reports the same pan hold (0px) without rendering", JSON.stringify(zoomDryJson.pan));
+// Tripod classes on real renders (lượt 224): a 25.6px move is an
+// eased pan inside the slow limit; a 128px move is a fast reframe.
+const zoomSmallRes = await client.callTool({
+  name: "zoom_pan",
+  arguments: { input: path.join(root, "test/kenburns.png"), output: path.join(root, "outputs/mcp-zoompan-small.mp4"), duration: 3, fps: 30, zoom_from: 2, zoom_to: 2, focus_x: 0.5, focus_end_x: 0.54, width: 640, height: 360 },
+});
+const zoomSmallJson = JSON.parse(zoomSmallRes.content[0].text);
+checkOk(zoomSmallJson.frames === 90 && zoomSmallJson.pan?.class === "pan" && zoomSmallJson.pan?.distance_px === 25.6 && zoomSmallJson.pan?.speed_px_per_s === 8.53 && zoomSmallJson.pan?.within_tripod_limits === true, "zoom_pan 0.5->0.54 at 640w/3s is an eased pan (25.6px, 8.53 px/s, inside the 72 px/s slow limit)", JSON.stringify(zoomSmallJson.pan));
+const zoomReframeRes = await client.callTool({
+  name: "zoom_pan",
+  arguments: { input: path.join(root, "test/kenburns.png"), output: path.join(root, "outputs/mcp-zoompan-reframe.mp4"), duration: 3, fps: 30, zoom_from: 2, zoom_to: 2, focus_x: 0.3, focus_end_x: 0.5, width: 640, height: 360 },
+});
+const zoomReframeJson = JSON.parse(zoomReframeRes.content[0].text);
+checkOk(zoomReframeJson.frames === 90 && zoomReframeJson.pan?.class === "fast_reframe" && zoomReframeJson.pan?.distance_px === 128 && zoomReframeJson.pan?.speed_px_per_s === 42.67 && zoomReframeJson.pan?.within_tripod_limits === true, "zoom_pan 0.3->0.5 at 640w/3s is a fast reframe (128px, 42.67 px/s, inside the 360 px/s fast limit)", JSON.stringify(zoomReframeJson.pan));
+// A probe-only tool emits no progress logging (the sink is cleared
+// after every tool call).
+const logBeforeProbe = loggingMessages.length;
+await client.callTool({ name: "probe", arguments: { input: path.join(root, "test/source.mp4") } });
+checkOk(loggingMessages.length === logBeforeProbe, "a probe-only tool emits no progress logging", `before ${logBeforeProbe}, after ${loggingMessages.length}`);
 const zoomBad = await callExpectThrow("zoom_pan", { input: path.join(root, "test/kenburns.png"), output: path.join(root, "outputs/mcp-zoompan-bad2.mp4"), zoom_to: 0 });
 checkOk(/zoom_to/.test(zoomBad), "zoom_pan refuses zoom_to below 1", zoomBad.slice(0, 200));
 
@@ -13792,6 +13827,38 @@ checkOk(progressTimeFallback?.outTimeMs === 4500 && progressTimeFallback?.frame 
 const progressUsFallback = parseFfmpegProgress("frame=60\nout_time_us=2000000\nprogress=continue\n");
 checkOk(progressUsFallback?.outTimeMs === 2000, "parseFfmpegProgress falls back to out_time_us / 1000 (2000000us = 2000ms)", JSON.stringify(progressUsFallback));
 checkOk(parseFfmpegProgress("hello\nbitrate= 402.3kbits/s\n") === null && parseFfmpegProgress("") === null && parseFfmpegProgress("frame=12\n")?.frame === 12, "parseFfmpegProgress returns null on garbage/empty input, and still reads an unterminated block (frame 12)", "garbage->null, empty->null, unterminated->frame 12");
+
+// classifyPanTravel (lượt 224, podcli tripod rule: <2px hold, 2-90px
+// eased pan, 90-180px fast reframe, >=180px editorial cut; slow limit
+// 72 px/s, fast limit 360 px/s) — pure, no ffmpeg.
+checkOk(TRIPOD_SLOW_PX_PER_S === 72 && TRIPOD_FAST_PX_PER_S === 360 && TRIPOD_SAFE_ZONE_FRACTION === 0.22 && TRIPOD_PAN_MAX_PX === 90 && TRIPOD_CUT_MIN_PX === 180, "tripod constants are the podcli numbers (slow 72 / fast 360 px/s, safe zone 0.22, pan <90px, cut >=180px)", `${TRIPOD_SLOW_PX_PER_S}/${TRIPOD_FAST_PX_PER_S}/${TRIPOD_SAFE_ZONE_FRACTION}/${TRIPOD_PAN_MAX_PX}/${TRIPOD_CUT_MIN_PX}`);
+const panHold = classifyPanTravel({ distancePx: 0, durationSeconds: 5 });
+checkOk(panHold.class === "hold" && panHold.distance_px === 0 && panHold.speed_px_per_s === 0 && panHold.within_tripod_limits === true, "classifyPanTravel 0px/5s is a hold (no visible movement)", JSON.stringify(panHold));
+const panEdge = classifyPanTravel({ distancePx: 2, durationSeconds: 5 });
+checkOk(panEdge.class === "pan" && panEdge.speed_px_per_s === 0.4 && panEdge.within_tripod_limits === true, "classifyPanTravel 2px is already a pan (boundary is <2px hold), slow at 0.4 px/s", JSON.stringify(panEdge));
+const panSlow = classifyPanTravel({ distancePx: 25.6, durationSeconds: 5 });
+checkOk(panSlow.class === "pan" && panSlow.distance_px === 25.6 && panSlow.speed_px_per_s === 5.12 && panSlow.within_tripod_limits === true, "classifyPanTravel 25.6px/5s is an eased pan inside the 72 px/s slow limit", JSON.stringify(panSlow));
+const panFast = classifyPanTravel({ distancePx: 80, durationSeconds: 1 });
+checkOk(panFast.class === "pan" && panFast.speed_px_per_s === 80 && panFast.within_tripod_limits === false, "classifyPanTravel 80px/1s is a pan but too fast for the tripod slow limit (80 > 72 px/s)", JSON.stringify(panFast));
+const panReframe = classifyPanTravel({ distancePx: 120, durationSeconds: 1 });
+checkOk(panReframe.class === "fast_reframe" && panReframe.speed_px_per_s === 120 && panReframe.within_tripod_limits === true, "classifyPanTravel 120px/1s is a fast reframe inside the 360 px/s fast limit", JSON.stringify(panReframe));
+const panReframeFast = classifyPanTravel({ distancePx: 120, durationSeconds: 0.25 });
+checkOk(panReframeFast.class === "fast_reframe" && panReframeFast.speed_px_per_s === 480 && panReframeFast.within_tripod_limits === false, "classifyPanTravel 120px/0.25s is a fast reframe but too fast (480 > 360 px/s)", JSON.stringify(panReframeFast));
+const panCutEdge = classifyPanTravel({ distancePx: 180, durationSeconds: 3 });
+checkOk(panCutEdge.class === "cut" && panCutEdge.within_tripod_limits === false, "classifyPanTravel 180px is already a cut (boundary is <180px reframe)", JSON.stringify(panCutEdge));
+const panCut = classifyPanTravel({ distancePx: 1024, durationSeconds: 3 });
+checkOk(panCut.class === "cut" && panCut.distance_px === 1024 && panCut.speed_px_per_s === 341.33 && panCut.within_tripod_limits === false, "classifyPanTravel 1024px/3s is a cut (341.33 px/s, never within tripod limits)", JSON.stringify(panCut));
+
+// Progress sink (lượt 224, egoist follow-up): runFfmpegWithProgress
+// falls back to the installed module sink when no explicit onProgress
+// is passed — a 2s lavfi encode must call it with fractions in [0,1]
+// ending at 1, and setProgressSink(null) clears it.
+const sinkSeen = [];
+setProgressSink((p) => sinkSeen.push(p));
+await runFfmpegWithProgress(["-y", "-f", "lavfi", "-i", "testsrc=duration=2:size=320x240:rate=10", "-c:v", "libx264", "-pix_fmt", "yuv420p", path.join(root, "outputs/sink-progress.mp4")], { totalSeconds: 2 });
+setProgressSink(null);
+checkOk(sinkSeen.length >= 1 && sinkSeen.at(-1).fraction === 1 && sinkSeen.every((p) => typeof p.fraction === "number" && p.fraction >= 0 && p.fraction <= 1), "runFfmpegWithProgress uses the installed progress sink (fractions in [0,1], last is 1)", `saw ${sinkSeen.length} callbacks: ${sinkSeen.map((p) => p.fraction).join(",")}`);
+checkOk(getProgressSink() === null, "setProgressSink(null) clears the progress sink", String(getProgressSink()));
 // runFfmpegWithProgress (turn 84): live encode, fractions must arrive
 // DURING the encode (not only at the end), monotonic, ending at 1.
 const progressOut = path.join(root, "outputs/mcp-progress.mp4");

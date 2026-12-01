@@ -12,10 +12,19 @@ import * as core from "./core.js";
 import { TOOL_DEFS, toolAnnotations, visibleTools } from "./tools.js";
 import { recordToolCall } from "./audit.js";
 
-const server = new McpServer({
-  name: "mediakit-for-agents",
-  version: "0.1.0",
-});
+const server = new McpServer(
+  {
+    name: "mediakit-for-agents",
+    version: "0.1.0",
+  },
+  {
+    // Logging capability (lượt 224): it lives in the SECOND argument
+    // (McpServerOptions) — passing it inside the first (serverInfo)
+    // silently drops it, and the SDK's sendLoggingMessage then drops
+    // every message because it checks the server's own capabilities.
+    capabilities: { logging: {} },
+  },
+);
 
 // Errors end with the exact retry command (kinocut's eyes-free design
 // law, backlog since turn 2): every tool error carries
@@ -31,7 +40,40 @@ const server = new McpServer({
 const registerTool = server.tool.bind(server);
 server.tool = (name, description, schema, annotations, handler) => registerTool(name, description, schema, annotations, async (a) => {
   const startedAt = Date.now();
-  const res = await handler(a);
+  // MCP logging (lượt 224, egoist follow-up "stream ffmpeg stderr
+  // qua MCP logging"): install a progress sink around the call so
+  // ffmpeg progress reaches the client as `notifications/message`
+  // instead of a silent long encode. Throttled to 1 message / 500 ms
+  // plus the final fraction-1 message; `step` counts each new encode
+  // inside one tool call (assemble renders shot by shot, so the
+  // fraction resets per step — the step number keeps that honest).
+  // Logging is advisory: a send failure never fails the tool, and
+  // the sink is always cleared, even when the handler throws.
+  let lastSentMs = 0;
+  let lastFraction = -1;
+  let step = 0;
+  let sentAny = false;
+  const sink = (p) => {
+    const now = Date.now();
+    const done = p.fraction >= 1;
+    if (p.fraction < lastFraction) step += 1;
+    lastFraction = p.fraction;
+    if (!done && sentAny && now - lastSentMs < 500) return;
+    sentAny = true;
+    lastSentMs = now;
+    server.sendLoggingMessage({
+      level: "info",
+      logger: "mediakit.progress",
+      data: { tool: name, step, fraction: p.fraction, frame: p.frame ?? null, fps: p.fps ?? null, speed: p.speed ?? null },
+    }).catch(() => { /* logging is advisory */ });
+  };
+  core.setProgressSink(sink);
+  let res;
+  try {
+    res = await handler(a);
+  } finally {
+    core.setProgressSink(null);
+  }
   // Audit log (one JSONL line per call, files hashed): fire-and-
   // forget — hashing a big output must never delay the MCP reply,
   // and the server process stays alive long enough for the write

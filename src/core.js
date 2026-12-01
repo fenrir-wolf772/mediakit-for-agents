@@ -526,6 +526,20 @@ export function parseFfmpegProgress(text) {
 }
 
 // Like run(), but for long encodes where the caller wants LIVE
+// Module-level ffmpeg progress sink (lượt 224, egoist follow-up
+// "stream ffmpeg stderr qua MCP logging"): the stdio MCP server
+// installs a sink around each tool call so encode progress reaches
+// the client as MCP `notifications/message` (logging) instead of a
+// silent long call; the HTTP job path has its own SSE progress and
+// never touches this. A caller that passes an explicit onProgress
+// wins — the sink is only the fallback, consulted by
+// runFfmpegWithProgress. The sink is advisory: it must never throw
+// into the encode. Stdio serves one call at a time, so a single
+// module-level slot is enough; concurrent HTTP jobs do not set it.
+let progressSink = null;
+export function setProgressSink(fn) { progressSink = typeof fn === "function" ? fn : null; }
+export function getProgressSink() { return progressSink; }
+
 // progress: `-progress pipe:1` streams key=value blocks on stdout,
 // parsed as they arrive (run() buffers stdout until exit, so it can
 // never report mid-encode). `-nostats` keeps stderr clean for the
@@ -536,11 +550,13 @@ export function parseFfmpegProgress(text) {
 // drown the render. `onProgress` gets { fraction, frame, fps, speed,
 // outTimeMs }; fraction is out_time / totalSeconds, clamped 0..1, and
 // is forced to 1 on a clean exit (some encodes never emit a block
-// with out_time == total). Without totalSeconds or onProgress this is
+// with out_time == total). Without totalSeconds or onProgress (and
+// no progress sink installed — see setProgressSink above) this is
 // just run() — same args, same error shape — so callers can pass the
 // options through unconditionally.
 export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgress = null, timeoutMs = ffmpegTimeoutMs() } = {}) {
-  if (!(totalSeconds > 0) || typeof onProgress !== "function") {
+  const sink = typeof onProgress === "function" ? onProgress : progressSink;
+  if (!(totalSeconds > 0) || typeof sink !== "function") {
     return run(FFMPEG, args, { timeoutMs });
   }
   const last = args[args.length - 1];
@@ -564,7 +580,7 @@ export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgr
       if (!force && fraction === lastFraction) return;
       lastEmit = now;
       lastFraction = fraction;
-      try { onProgress({ fraction, ...data }); } catch { /* progress is advisory */ }
+      try { sink({ fraction, ...data }); } catch { /* progress is advisory */ }
     };
     const handleBlock = (text) => {
       const parsed = parseFfmpegProgress(text);
@@ -9869,6 +9885,38 @@ export function buildZoomChainFilter(chains, width, height, fps) {
   const yExpr = `min(max(${fy}*ih-ih/zoom/2,0),ih-ih/zoom)`;
   return `zoompan=z='${z}':x='${xExpr}':y='${yExpr}':d=1:s=${width}x${height}:fps=${fps}`;
 }
+// Tripod camera rule (podcli `update_tripod_camera`, lượt 188 —
+// numbers measured from their source, re-implemented, not copied):
+// the camera holds while the subject stays inside a safe zone of
+// crop_w * 0.22; it pans slowly (72 px/s) and only goes fast
+// (360 px/s) when the offset exceeds half the crop. A jump < 2px is
+// a hold, 2–90px an eased pan, 90–180px a fast reframe, ≥ 180px an
+// editorial cut — not a pan at all. zoom_pan centers its window on
+// the focus by construction, so the safe zone itself is vacuous
+// here; what the director needs is the travel classification:
+// distance + speed + class, measured in output pixels. Pure.
+export const TRIPOD_SLOW_PX_PER_S = 72;
+export const TRIPOD_FAST_PX_PER_S = 360;
+export const TRIPOD_SAFE_ZONE_FRACTION = 0.22;
+export const TRIPOD_PAN_MAX_PX = 90;
+export const TRIPOD_CUT_MIN_PX = 180;
+export function classifyPanTravel({ distancePx, durationSeconds }) {
+  const d = num(distancePx, "distance_px", { min: 0 });
+  const dur = num(durationSeconds, "duration_seconds", { min: 0.000001 });
+  const speed = d / dur;
+  const r2 = (x) => Math.round(x * 100) / 100;
+  if (d < 2) return { distance_px: r2(d), speed_px_per_s: r2(speed), class: "hold", within_tripod_limits: true, note: "Focus moves less than 2px — no visible movement; the camera holds." };
+  if (d < TRIPOD_PAN_MAX_PX) {
+    return { distance_px: r2(d), speed_px_per_s: r2(speed), class: "pan", within_tripod_limits: speed <= TRIPOD_SLOW_PX_PER_S,
+      note: speed <= TRIPOD_SLOW_PX_PER_S ? "Eased pan inside the tripod slow limit (72 px/s)." : "Pan faster than the tripod slow limit (72 px/s) — slow the move or shorten the travel." };
+  }
+  if (d < TRIPOD_CUT_MIN_PX) {
+    return { distance_px: r2(d), speed_px_per_s: r2(speed), class: "fast_reframe", within_tripod_limits: speed <= TRIPOD_FAST_PX_PER_S,
+      note: speed <= TRIPOD_FAST_PX_PER_S ? "Fast reframe inside the tripod fast limit (360 px/s)." : "Reframe faster than the tripod fast limit (360 px/s) — it reads as a whip pan, not a reframe." };
+  }
+  return { distance_px: r2(d), speed_px_per_s: r2(speed), class: "cut", within_tripod_limits: false, note: "Jump of 180px or more reads as an editorial cut, not a pan — cut to the new framing instead of panning." };
+}
+
 export async function zoomPan({ input, output, duration = 5, fps = 30, zoomFrom = 1, zoomTo = 1.5, focusX = 0.5, focusY = 0.5, focusEndX = null, focusEndY = null, width = 1280, height = 720, crf = 23, onProgress = null, dryRun = false, eventsFile = null, zoom = 2, chainGapSeconds = 2.5, transitionSeconds = 0.3, preLeadSeconds = 0.2, panSeconds = 0.25, holdSeconds = 0.8, timeoutMs = undefined }) {
   const inPath = await requireInput(input);
   const outPath = await prepareOutput(output, [inPath]);
@@ -9934,6 +9982,10 @@ export async function zoomPan({ input, output, duration = 5, fps = 30, zoomFrom 
     throw new MediaKitError("zoom_pan takes a still image, not a video (zoompan would stretch a video by d frames per input frame — extract a frame first, or pass --events-file for the camera-chain mode)", "INVALID_ARG");
   }
   const n = Math.max(2, Math.round(dur * f));
+  // Tripod classification of the focus move (lượt 224): distance in
+  // output pixels, so the director sees whether this is a hold, an
+  // eased pan, a fast reframe or a jump that should be a cut.
+  const pan = classifyPanTravel({ distancePx: Math.hypot((fx1 - fx0) * w, (fy1 - fy0) * h), durationSeconds: dur });
   const preW = Math.ceil((w * 1.25) / 2) * 2;
   const preH = Math.ceil((h * 1.25) / 2) * 2;
   const fmt = (x) => +x.toFixed(4);
@@ -9959,6 +10011,7 @@ export async function zoomPan({ input, output, duration = 5, fps = 30, zoomFrom 
       fps: f, frames: null,
       zoom_from: z0, zoom_to: z1,
       focus_start: [fx0, fy0], focus_end: [fx1, fy1],
+      pan,
       size_bytes: null,
       commands: [formatCommand(args)],
       note: "Dry run: no file written. The zoompan window count and the zoom/focus expressions are computed from the arguments, so they are exact; duration/frames are measured on the real output, so they report null.",
@@ -9975,6 +10028,7 @@ export async function zoomPan({ input, output, duration = 5, fps = 30, zoomFrom 
     fps: out.video?.fps ?? null, frames,
     zoom_from: z0, zoom_to: z1,
     focus_start: [fx0, fy0], focus_end: [fx1, fy1],
+    pan,
     size_bytes: info.size_bytes,
   };
 }
