@@ -7911,6 +7911,47 @@ const resize1080Res = await client.callTool({
 });
 const resize1080Json = JSON.parse(resize1080Res.content[0].text);
 checkOk(resize1080Json.dimensions === "1280x720" && resize1080Json.scaled_down === false, "resize preset 1080p does NOT upscale a 1280x720 source", JSON.stringify(resize1080Json.dimensions));
+// resize no-op fast path (lượt 225, ý Thunderbirdslabs change_aspect_ratio):
+// target dims already equal the source display dims → stream-copy, not
+// re-encode. The 720p preset result above must be the copy path.
+const sourceSize = statSync(path.join(root, "test/source.mp4")).size;
+checkOk(resize720Json.no_op === true && resize720Json.method_used === "copy" && resize720Json.size_bytes === sourceSize, "resize preset 720p on a 1280x720 source stream-copies (no_op, byte-identical size)", JSON.stringify({ no_op: resize720Json.no_op, method_used: resize720Json.method_used, size_bytes: resize720Json.size_bytes }));
+const resize720Streams = await probeStreams(path.join(root, "outputs/mcp-resize-720p.mp4"));
+checkOk(resize720Streams?.streams?.some((s) => s.codec_type === "video" && s.codec_name === "h264"), "resize no-op keeps the source video codec (h264, not re-encoded)", JSON.stringify(resize720Streams?.streams?.map((s) => s.codec_name)));
+const resize720Md5 = await framemd5(path.join(root, "outputs/mcp-resize-720p.mp4"));
+const sourceMd5 = await framemd5(path.join(root, "test/source.mp4"));
+checkOk(resize720Md5 !== null && resize720Md5 === sourceMd5, "resize no-op output decodes to identical frames as the source (framemd5)", `${resize720Md5} vs ${sourceMd5}`);
+// Explicit dims equal to the source also take the copy path; a real
+// downscale still re-encodes; a different container never copies.
+const resizeExactRes = await client.callTool({
+  name: "resize",
+  arguments: { input: path.join(root, "test/source.mp4"), output: path.join(root, "outputs/mcp-resize-exact.mp4"), width: 1280, height: 720 },
+});
+const resizeExactJson = JSON.parse(resizeExactRes.content[0].text);
+checkOk(resizeExactJson.no_op === true && resizeExactJson.method_used === "copy" && resizeExactJson.dimensions === "1280x720", "resize --width 1280 --height 720 on a 1280x720 source stream-copies", JSON.stringify(resizeExactJson));
+const resizeDownRes = await client.callTool({
+  name: "resize",
+  arguments: { input: path.join(root, "test/source.mp4"), output: path.join(root, "outputs/mcp-resize-down.mp4"), width: 640 },
+});
+const resizeDownJson = JSON.parse(resizeDownRes.content[0].text);
+checkOk(resizeDownJson.no_op === false && resizeDownJson.method_used === "encode" && resizeDownJson.dimensions === "640x360", "resize --width 640 still re-encodes to 640x360", JSON.stringify(resizeDownJson));
+const resizeMovRes = await client.callTool({
+  name: "resize",
+  arguments: { input: path.join(root, "test/source.mp4"), output: path.join(root, "outputs/mcp-resize-720p.mov"), preset: "720p" },
+});
+const resizeMovJson = JSON.parse(resizeMovRes.content[0].text);
+checkOk(resizeMovJson.no_op === false && resizeMovJson.method_used === "encode" && resizeMovJson.dimensions === "1280x720", "resize preset 720p to .mov re-encodes (copy path needs the same container)", JSON.stringify(resizeMovJson));
+// Dry-run reports the copy command and writes nothing.
+const resizeDryJson = await runCliJson(["resize", path.join(root, "test/source.mp4"), "--preset", "720p", "-o", path.join(root, "outputs/mcp-resize-noop-dry.mp4"), "--dry-run"]);
+checkOk(resizeDryJson.no_op === true && resizeDryJson.method_used === "copy" && resizeDryJson.commands?.[0]?.includes("-c copy") && !existsSync(path.join(root, "outputs/mcp-resize-noop-dry.mp4")), "resize preset 720p --dry-run reports the stream-copy command and writes nothing", JSON.stringify(resizeDryJson.commands));
+// Rotated clip: no-op keeps the DISPLAY dims (720x1280), not the coded
+// 1280x720 — preset 2160p fits the 720x1280 display frame exactly.
+const resizeRotNoopRes = await client.callTool({
+  name: "resize",
+  arguments: { input: path.join(root, "test/rotated.mp4"), output: path.join(root, "outputs/mcp-resize-rot-noop.mp4"), preset: "2160p" },
+});
+const resizeRotNoopJson = JSON.parse(resizeRotNoopRes.content[0].text);
+checkOk(resizeRotNoopJson.no_op === true && resizeRotNoopJson.method_used === "copy" && resizeRotNoopJson.dimensions === "720x1280" && resizeRotNoopJson.source_dimensions === "720x1280", "resize preset 2160p on a rotated 720x1280 clip stream-copies and reports display dims", JSON.stringify(resizeRotNoopJson));
 // Preset + width is a conflict; an unknown preset is rejected.
 const resizeBadRes = await client.callTool({
   name: "resize",
@@ -10046,8 +10087,14 @@ checkOk(/OUTPUT_OVERWRITES_INPUT/.test(guardTrim), "trim refuses output == input
 const dryResizePath = path.join(root, "outputs/mcp-dry-resize.mp4");
 const dryResizeRes = await client.callTool({ name: "resize", arguments: { input: path.join(root, "test/source.mp4"), output: dryResizePath, preset: "720p", dry_run: true } });
 const dryResizeJson = JSON.parse(dryResizeRes.content[0].text);
-checkOk(dryResizeJson.dry_run === true && dryResizeJson.dimensions === "1280x720" && dryResizeJson.commands?.[0]?.includes("scale=1280:720"), "resize dry-run prints the scale command for the preset box", JSON.stringify(dryResizeJson.commands));
+// Lượt 225: 720p on an already-720p source is a no-op — the dry-run
+// prints the stream-copy command, not a scale filter.
+checkOk(dryResizeJson.dry_run === true && dryResizeJson.dimensions === "1280x720" && dryResizeJson.no_op === true && dryResizeJson.commands?.[0]?.includes("-c copy"), "resize dry-run prints the stream-copy command when the preset already fits", JSON.stringify(dryResizeJson.commands));
 checkOk(!existsSync(dryResizePath), "resize dry-run writes no file", dryResizePath);
+// ...while a real downscale dry-run still prints the scale command.
+const dryResizeDownRes = await client.callTool({ name: "resize", arguments: { input: path.join(root, "test/source.mp4"), output: path.join(root, "outputs/mcp-dry-resize-360p.mp4"), preset: "360p", dry_run: true } });
+const dryResizeDownJson = JSON.parse(dryResizeDownRes.content[0].text);
+checkOk(dryResizeDownJson.dry_run === true && dryResizeDownJson.dimensions === "640x360" && dryResizeDownJson.no_op === false && dryResizeDownJson.commands?.[0]?.includes("scale=640:360"), "resize dry-run prints the scale command for a real downscale", JSON.stringify(dryResizeDownJson.commands));
 const dryConvertPath = path.join(root, "outputs/mcp-dry-convert.mp4");
 const dryConvertRes = await client.callTool({ name: "convert", arguments: { input: path.join(root, "test/source.mp4"), output: dryConvertPath, video_codec: "libx264", gop: 60, dry_run: true } });
 const dryConvertJson = JSON.parse(dryConvertRes.content[0].text);

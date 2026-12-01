@@ -813,7 +813,12 @@ When the target is a standard size, say it by name: `resize --preset
 aspect ratio, and it never upscales — a 1280×720 source asked for 1080p
 stays 1280×720 and reports `scaled_down: false`, instead of blowing up
 to 1920×1080 with no new detail. Use `--width`/`--height` only when you
-need exact pixels, and never combine them with `--preset`.
+need exact pixels, and never combine them with `--preset`. When the
+target dims already equal the source display dims, `resize` stream-copies
+instead of re-encoding (`no_op: true`, `method_used: "copy"` — same dims,
+same codec, byte-identical video; ~70× faster on a 10s clip), but only
+when input and output share a container extension — a real downscale
+still re-encodes.
 
 ### 29. Set the GOP when you convert, and drop SFX at timestamps in `mix`
 A stream-copy cut can only land on a keyframe, so a file with a 250-frame

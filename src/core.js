@@ -2344,6 +2344,17 @@ export const RESIZE_PRESETS = {
 export async function resize({ input, output, width = null, height = null, keepAspect = true, preset = null, dryRun = false }) {
   const inPath = await requireInput(input);
   const outPath = await prepareOutput(output, [inPath]);
+  // No-op fast path (lượt 225, ý Thunderbirdslabs/ffmpeg-mcp
+  // `change_aspect_ratio`): when the computed target display dims already
+  // equal the source display dims, scaling is an identity — stream-copy
+  // instead of re-encoding (same dims, same codec, ~70x faster on the
+  // 10s 720p fixture: 0.07s vs 4.7s). Only when input and output share a
+  // container extension; otherwise fall through to the re-encode path.
+  // Reported explicitly as no_op + method_used "copy" — never a silent
+  // fallback (anti-pattern, lượt 174).
+  const even = (n) => Math.max(2, Math.round(n / 2) * 2);
+  const sameContainer = path.extname(inPath).toLowerCase() === path.extname(outPath).toLowerCase();
+  const copyArgs = ["-y", "-i", inPath, "-c", "copy", outPath];
   if (preset !== null && preset !== undefined) {
     if (width !== null || height !== null) {
       throw new MediaKitError("resize --preset cannot be combined with --width/--height", "INVALID_ARG");
@@ -2366,9 +2377,9 @@ export async function resize({ input, output, width = null, height = null, keepA
     const srcW = disp.width, srcH = disp.height;
     // Fit inside the box, never upscale; round to even (x264 yuv420p).
     const factor = Math.min(boxW / srcW, boxH / srcH, 1);
-    const even = (n) => Math.max(2, Math.round(n / 2) * 2);
     const tw = even(srcW * factor), th = even(srcH * factor);
-    const presetArgs = ["-y", "-i", inPath, "-vf", `scale=${tw}:${th}`, "-c:a", "copy", outPath];
+    const noOp = tw === srcW && th === srcH && sameContainer;
+    const presetArgs = noOp ? copyArgs : ["-y", "-i", inPath, "-vf", `scale=${tw}:${th}`, "-c:a", "copy", outPath];
     if (dryRun) {
       return {
         operation: "resize", dry_run: true, input: inPath, output: outPath, preset,
@@ -2376,19 +2387,24 @@ export async function resize({ input, output, width = null, height = null, keepA
         source_dimensions: `${srcW}x${srcH}`,
         source_rotation: disp.rotation,
         dimensions: `${tw}x${th}`,
+        no_op: noOp, method_used: noOp ? "copy" : "encode",
         commands: [formatCommand(presetArgs)],
-        note: "Dry run: no file written.",
+        note: noOp ? "Dry run: no file written. Target dims already match the source — would stream-copy, not re-encode." : "Dry run: no file written.",
       };
     }
     await run(FFMPEG, presetArgs);
     const info = await fileInfo(outPath);
     const out = await probe(outPath);
+    // Report DISPLAY dims: a stream-copy keeps the rotation metadata,
+    // so coded dims would lie about what the viewer sees.
+    const outDisp = displayDims(out);
     return {
       operation: "resize", input: inPath, output: outPath, preset,
       preset_box: `${boxW}x${boxH}`, scaled_down: factor < 1,
       source_dimensions: `${srcW}x${srcH}`,
       source_rotation: disp.rotation, ...info,
-      dimensions: out.video ? `${out.video.width}x${out.video.height}` : null,
+      dimensions: outDisp ? `${outDisp.width}x${outDisp.height}` : null,
+      no_op: noOp, method_used: noOp ? "copy" : "encode",
     };
   }
   if (width === null && height === null) {
@@ -2396,6 +2412,19 @@ export async function resize({ input, output, width = null, height = null, keepA
   }
   const w = width === null ? null : num(width, "width", { min: 2, integer: true });
   const h = height === null ? null : num(height, "height", { min: 2, integer: true });
+  // Target display dims, computed with the same rules ffmpeg's scale
+  // filter applies below, so the no-op decision can be made before
+  // encoding: -2 keeps aspect and rounds to even; both dims given means
+  // the exact box (keepAspect only matters when one dim is missing).
+  const meta = await probe(inPath);
+  if (!meta.video) throw new MediaKitError("resize needs a video stream", "INVALID_ARG");
+  const disp = displayDims(meta);
+  const srcW = disp.width, srcH = disp.height;
+  let tw, th;
+  if (w !== null && h !== null) { tw = w; th = h; }
+  else if (w !== null) { tw = w; th = even(Math.round(srcH * w / srcW)); }
+  else { th = h; tw = even(Math.round(srcW * h / srcH)); }
+  const noOp = tw === srcW && th === srcH && sameContainer;
   // -2 keeps aspect ratio and rounds to an even number (required by
   // most codecs, e.g. libx264 yuv420p).
   let scale;
@@ -2405,20 +2434,24 @@ export async function resize({ input, output, width = null, height = null, keepA
     if (w === null || h === null) throw new MediaKitError("keep_aspect=false needs both width and height", "INVALID_ARG");
     scale = `scale=${w}:${h}`;
   }
-  const plainArgs = ["-y", "-i", inPath, "-vf", scale, "-c:a", "copy", outPath];
+  const plainArgs = noOp ? copyArgs : ["-y", "-i", inPath, "-vf", scale, "-c:a", "copy", outPath];
   if (dryRun) {
     return {
       operation: "resize", dry_run: true, input: inPath, output: outPath,
       width: w, height: h, keep_aspect: keepAspect,
       scale_filter: scale,
+      source_dimensions: `${srcW}x${srcH}`,
+      dimensions: `${tw}x${th}`,
+      no_op: noOp, method_used: noOp ? "copy" : "encode",
       commands: [formatCommand(plainArgs)],
-      note: "Dry run: no file written.",
+      note: noOp ? "Dry run: no file written. Target dims already match the source — would stream-copy, not re-encode." : "Dry run: no file written.",
     };
   }
   await run(FFMPEG, plainArgs);
   const info = await fileInfo(outPath);
   const out = await probe(outPath);
-  return { operation: "resize", input: inPath, output: outPath, ...info, dimensions: out.video ? `${out.video.width}x${out.video.height}` : null };
+  const outDisp = displayDims(out);
+  return { operation: "resize", input: inPath, output: outPath, ...info, dimensions: outDisp ? `${outDisp.width}x${outDisp.height}` : null, source_dimensions: `${srcW}x${srcH}`, no_op: noOp, method_used: noOp ? "copy" : "encode" };
 }
 
 // ---------------------------------------------------------------- extract_audio
