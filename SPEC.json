@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "mediakit_version": "0.1.0",
-  "tool_count": 112,
+  "tool_count": 113,
   "transports": [
     "stdio",
     "http"
@@ -10,7 +10,7 @@
     {
       "name": "inspect",
       "description": "Measure a file and answer a question — probe, QC, tempo, hooks, chapters.",
-      "count": 33
+      "count": 34
     },
     {
       "name": "edit",
@@ -7166,7 +7166,7 @@
       "family": "meta",
       "tier": "READ",
       "summary": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the…",
-      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 112 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 113 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7246,6 +7246,80 @@
             "type": "string",
             "minLength": 1,
             "description": "Readiness level to show: ready (default), preview, draft, or all — the shelf hides non-ready templates unless asked"
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    {
+      "name": "recommend_audio",
+      "family": "inspect",
+      "tier": "READ",
+      "summary": "Pick music beds and SFX from the user's own audio catalog (Mairon31/storia_studio's recommendAudio idea, re-implemented for MediaKit — the catalog is a JSON…",
+      "description": "Pick music beds and SFX from the user's own audio catalog (Mairon31/storia_studio's recommendAudio idea, re-implemented for MediaKit — the catalog is a JSON file the user owns; MediaKit ships NO audio assets, only catalogs/audio-catalog.example.json pointing at repo test fixtures so the command runs out of the box). Hard filters first (role, beat, tags_all), then scoring: role x5, each tags_all tag x6, each tags_any tag x4, each matching category x4, a style_hint match x6, each query token x5 (matched against title + tags); tie-break is score desc, title asc, id asc, so the same request on the same catalog always returns the same order. An unknown beat is refused with the valid beat list — never a silent fall back. The catalog file is resolved by --catalog, else MEDIAKIT_AUDIO_CATALOG, else the shipped example catalog (the result names which one with catalog.source). Every returned pick carries its measured duration from a real ffprobe (duration_mismatch flags a catalog number off by more than 0.05s) plus a credit line `[MUSIC|SFX] <title> — <author> (<license>)` for the receipt. Files that are missing are listed under unavailable, never silently skipped. limit clamps to 1-20 (default 5). Probe-only, writes no file — the director's music/SFX picker before assemble; the film-level music_beat/music_query and per-shot beat/sfx_query wiring is the follow-up, this tool only recommends.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "catalog": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to the audio catalog JSON {version: 1, assets: [{id, title, role music|sfx, path, duration_seconds?, tags?, categories?, beats?, style_hint?, license?, author?, source_url?}]} — relative asset paths resolve against the catalog file. Default: MEDIAKIT_AUDIO_CATALOG, else the shipped example catalog"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "music",
+              "sfx"
+            ],
+            "default": "music",
+            "description": "Which kind of asset to pick (default music)"
+          },
+          "beat": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Story beat the pick must serve: opening, reveal, build, payoff, outro (must be a beat some asset carries — an unknown beat is refused with the valid list)"
+          },
+          "style": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Style hint to match against each asset's style_hint (e.g. warm-story)"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Free-text query, matched per token against title + tags"
+          },
+          "tags_all": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Every tag must be present (hard filter, +6 each in the score)"
+          },
+          "tags_any": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Tags that add +4 each when present"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Categories that add +4 each when present"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 5,
+            "description": "How many picks to return — clamped to 1-20 (default 5)"
           }
         },
         "additionalProperties": false,
@@ -7861,5 +7935,5 @@
       }
     }
   ],
-  "spec_hash": "15b20db7115339bb66e5a648b695a6fbaff1ee7efc771a0c17e1199d5184e34d"
+  "spec_hash": "d801257fb095cd2f997268d971fce9b07c25386bc83f5868fb2bf7c6d9fad705"
 }

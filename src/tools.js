@@ -3043,7 +3043,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 112 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 113 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -3075,6 +3075,25 @@ export const TOOL_DEFS = [
     readiness: z.string().min(1).optional().describe("Readiness level to show: ready (default), preview, draft, or all — the shelf hides non-ready templates unless asked"),
   },
     handler: async (a) => safe(() => core.listSceneTemplates({ category: a.category ?? null, faceSafe: a.face_safe ?? null, timingHint: a.timing_hint ?? null, tag: a.tag ?? null, template: a.template ?? null, readiness: a.readiness ?? null })),
+  },
+
+
+  {
+    name: "recommend_audio",
+    tier: "READ",
+    description: "Pick music beds and SFX from the user's own audio catalog (Mairon31/storia_studio's recommendAudio idea, re-implemented for MediaKit — the catalog is a JSON file the user owns; MediaKit ships NO audio assets, only catalogs/audio-catalog.example.json pointing at repo test fixtures so the command runs out of the box). Hard filters first (role, beat, tags_all), then scoring: role x5, each tags_all tag x6, each tags_any tag x4, each matching category x4, a style_hint match x6, each query token x5 (matched against title + tags); tie-break is score desc, title asc, id asc, so the same request on the same catalog always returns the same order. An unknown beat is refused with the valid beat list — never a silent fall back. The catalog file is resolved by --catalog, else MEDIAKIT_AUDIO_CATALOG, else the shipped example catalog (the result names which one with catalog.source). Every returned pick carries its measured duration from a real ffprobe (duration_mismatch flags a catalog number off by more than 0.05s) plus a credit line `[MUSIC|SFX] <title> — <author> (<license>)` for the receipt. Files that are missing are listed under unavailable, never silently skipped. limit clamps to 1-20 (default 5). Probe-only, writes no file — the director's music/SFX picker before assemble; the film-level music_beat/music_query and per-shot beat/sfx_query wiring is the follow-up, this tool only recommends.",
+    schema: {
+    catalog: z.string().min(1).optional().describe("Path to the audio catalog JSON {version: 1, assets: [{id, title, role music|sfx, path, duration_seconds?, tags?, categories?, beats?, style_hint?, license?, author?, source_url?}]} — relative asset paths resolve against the catalog file. Default: MEDIAKIT_AUDIO_CATALOG, else the shipped example catalog"),
+    role: z.enum(["music", "sfx"]).default("music").describe("Which kind of asset to pick (default music)"),
+    beat: z.string().min(1).optional().describe("Story beat the pick must serve: opening, reveal, build, payoff, outro (must be a beat some asset carries — an unknown beat is refused with the valid list)"),
+    style: z.string().min(1).optional().describe("Style hint to match against each asset's style_hint (e.g. warm-story)"),
+    query: z.string().min(1).optional().describe("Free-text query, matched per token against title + tags"),
+    tags_all: z.array(z.string().min(1)).optional().describe("Every tag must be present (hard filter, +6 each in the score)"),
+    tags_any: z.array(z.string().min(1)).optional().describe("Tags that add +4 each when present"),
+    categories: z.array(z.string().min(1)).optional().describe("Categories that add +4 each when present"),
+    limit: z.number().int().min(0).max(100).default(5).describe("How many picks to return — clamped to 1-20 (default 5)"),
+  },
+    handler: async (a) => safe(() => core.recommendAudio({ catalog: a.catalog ?? null, role: a.role ?? "music", beat: a.beat ?? null, style: a.style ?? null, query: a.query ?? null, tagsAll: a.tags_all ?? [], tagsAny: a.tags_any ?? [], categories: a.categories ?? [], limit: a.limit ?? 5 })),
   },
 
   {
@@ -3382,7 +3401,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 112 tools and tools/list dumps the full JSON schema
+// The catalog is 113 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -3407,11 +3426,11 @@ export const TOOL_FAMILY_DESCRIPTIONS = {
 };
 
 export const TOOL_FAMILY_OF = {
-  // inspect (33)
+  // inspect (34)
   probe: "inspect", check: "inspect", cropdetect: "inspect", scenes: "inspect",
   keyframes: "inspect", audio_levels: "inspect", motion: "inspect", bpm: "inspect",
   beat_grid: "inspect", tempo_drift: "inspect", hook: "inspect", highlights: "inspect",
-  sharpness: "inspect",
+  sharpness: "inspect", recommend_audio: "inspect",
   chapters: "inspect", measure_pace: "inspect", search_words: "inspect", find: "inspect",
   determinism: "inspect", verify: "inspect", verify_cuts: "inspect", diagnose: "inspect",
   review: "inspect", review_ui: "inspect", critic: "inspect", gate: "inspect",

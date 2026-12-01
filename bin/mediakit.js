@@ -1265,6 +1265,22 @@ const COMMANDS = {
       ["--readiness", "Readiness level to show: ready (default), preview, draft, or all"],
     ],
   },
+  "recommend-audio": {
+    usage: "mediakit recommend-audio [--catalog audio-catalog.json] [--role music|sfx] [--beat reveal] [--style warm-story] [--query warm] [--tags-all warm,steady] [--tags-any percussive] [--categories bed] [--limit 5]",
+    desc: "Pick music beds and SFX from your own audio catalog JSON (the director's music/SFX picker before assemble). Hard filters first (role, beat, tags_all), then scoring: role x5, each tags_all tag x6, each tags_any tag x4, each matching category x4, a style_hint match x6, each query token x5; tie-break score desc, title asc, id asc. An unknown beat is refused with the valid beat list. Every pick carries its measured duration from a real ffprobe (a catalog number off by more than 0.05s is flagged) plus a credit line for the receipt; missing files are listed under unavailable, never silently skipped. --catalog picks the file (default: MEDIAKIT_AUDIO_CATALOG, else the shipped example catalog catalogs/audio-catalog.example.json — test tones, not real music). --limit clamps to 1-20. Probe-only, writes nothing.",
+    args: [],
+    options: [
+      ["--catalog", "Path to the audio catalog JSON {version: 1, assets: [...]} (default: MEDIAKIT_AUDIO_CATALOG, else the shipped example catalog)"],
+      ["--role", "Which kind of asset to pick: music (default) or sfx"],
+      ["--beat", "Story beat the pick must serve: opening, reveal, build, payoff, outro"],
+      ["--style", "Style hint to match against each asset's style_hint (e.g. warm-story)"],
+      ["--query", "Free-text query, matched per token against title + tags"],
+      ["--tags-all", "Comma-separated tags — every one must be present (hard filter, +6 each)"],
+      ["--tags-any", "Comma-separated tags that add +4 each when present"],
+      ["--categories", "Comma-separated categories that add +4 each when present"],
+      ["--limit", "How many picks to return — clamped to 1-20 (default 5)"],
+    ],
+  },
   "project-summary": {
     usage: "mediakit project-summary <film.json>",
     desc: "One compact page about a film, for planning (CutVoke's project_summary idea): title, total length and frame, one line per shot (kind + source + length + role + first text line), voice/music/sfx/captions, chapters, hook, and a single one_line sentence — instead of dumping the whole timeline. Probe-only, writes nothing; it reuses the assemble manifest validator, so every media file is probed and every rule checked. A film that fails validation returns valid:false with the issues listed instead of throwing — only a missing/unreadable film file throws.",
@@ -1478,7 +1494,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 112 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 113 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -2975,6 +2991,21 @@ async function main() {
           readiness: opts.readiness ?? null,
         });
         break;
+      case "recommend-audio": {
+        const csv = (v) => (v === undefined ? [] : String(v).split(",").map((s) => s.trim()).filter(Boolean));
+        result = await core.recommendAudio({
+          catalog: opts.catalog ?? null,
+          role: opts.role ?? "music",
+          beat: opts.beat ?? null,
+          style: opts.style ?? null,
+          query: opts.query ?? null,
+          tagsAll: csv(opts.tags_all),
+          tagsAny: csv(opts.tags_any),
+          categories: csv(opts.categories),
+          limit: opts.limit === undefined ? 5 : Number(opts.limit),
+        });
+        break;
+      }
       case "project-summary":
         if (!positional[0]) fail("missing film manifest: mediakit project-summary <film.json>");
         result = await core.projectSummary({ film: positional[0] });

@@ -1924,7 +1924,7 @@ exactly the unguarded pattern brookcs3/m3u8-mcp-server's
 verify) — MediaKit's `download` exists so the agent never has to.
 
 ### 52. Test a tool over HTTP before wiring up an MCP client — same tools, curl instead of stdio
-`mediakit mcp --http [--port 3000]` serves the same 112 tools over
+`mediakit mcp --http [--port 3000]` serves the same 113 tools over
 HTTP on `127.0.0.1`: `GET /mcp` (metadata), `GET /mcp/tools`
 (every tool + JSON input schema), `POST /mcp/tools/{name}/invoke`
 (`{"arguments": {...}}`), and `POST /` for JSON-RPC 2.0
@@ -2387,7 +2387,7 @@ one tier — `mediakit safety` lists them, and the MCP `tools/list`
 carries the same tiers as standard annotations
 (`readOnlyHint` / `destructiveHint` / `idempotentHint` /
 `openWorldHint`), so a client can gate on them instead of trusting
-prose. READ (34 tools) only probes and writes nothing; PLAN (5)
+prose. READ (35 tools) only probes and writes nothing; PLAN (5)
 answers a question by transient work and leaves no artifact —
 `determinism` renders to a hidden work dir that is removed,
 `verify_cuts` renders a draft to temp (plus caller-requested
@@ -2557,7 +2557,7 @@ read `sheet.jpg` and the strips with a human eye before shipping.
 
 ### 58i. Browse the catalog before you dump it — progressive discovery
 
-112 tools is too many schemas to pay for in every turn. Don't start
+113 tools is too many schemas to pay for in every turn. Don't start
 from `tools/list` — start from `list_operations`: one compact line
 per tool (name, family, tier, one-sentence summary), optionally
 narrowed with `family` (`inspect`, `edit`, `text`, `image`,
@@ -2790,6 +2790,35 @@ to refuse a bad input before any render, and LAST to refuse a bad
 output before it ships. A bad gate definition (unknown check,
 `min` above `max`, a codec check without `equals`) fails the
 manifest lint before step 1 renders, in dry-run too.
+
+### 58s. Pick the bed from your own catalog — `recommend_audio`
+
+MediaKit ships no music: the catalog is a JSON file you own
+(`{version: 1, assets: [{id, title, role: music|sfx, path,
+duration_seconds?, tags?, categories?, beats?, style_hint?,
+license?, author?, source_url?}]}` — relative asset paths resolve
+against the catalog file). `recommend_audio` hard-filters first
+(role, beat, tags_all), then scores: role x5, each tags_all tag x6,
+each tags_any tag x4, each matching category x4, a style_hint match
+x6, each query token x5 (matched against title + tags); the
+tie-break is score desc, title asc, id asc, so the same request on
+the same catalog always returns the same order. An unknown beat is
+refused with the valid beat list — never a silent fall back to the
+first beat. Every pick carries its duration measured by a real
+ffprobe, and a catalog number off by more than 0.05s is flagged
+`duration_mismatch` instead of trusted; a file that is missing is
+listed under `unavailable`, never silently skipped. Each pick also
+carries a credit line (`[MUSIC] <title> — <author> (<license>)`)
+for the receipt. `--catalog` picks the file; without it,
+`MEDIAKIT_AUDIO_CATALOG` wins, else the shipped example catalog
+(`catalogs/audio-catalog.example.json`, test tones pointing at repo
+fixtures) is used and the result says so with
+`catalog.source: "example"` — copy it to your own catalog and point
+`path` at your beds/SFX before a real film. `limit` clamps to
+1-20. Probe-only, writes nothing — the director's music/SFX picker
+before assemble; wiring the pick into a film (film-level
+`music_beat`/`music_query`, per-shot `beat`/`sfx_query`) is the
+follow-up, this tool only recommends.
 
 ## Workflow: vertical captioned clip from a landscape source
 

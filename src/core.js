@@ -14851,6 +14851,10 @@ const TOOL_REQUIREMENTS = {
   // list_templates is a pure catalog lookup over the scene-template
   // registry — same as the discovery tools above, no ffmpeg needed.
   list_templates: {},
+  // recommend_audio scores a user-owned JSON catalog in pure JS and
+  // only probes the files it ranks (ffprobe, always available) — no
+  // ffmpeg filter/encoder needed.
+  recommend_audio: {},
   // validate_template_package is pure Node (JSON parse, magic bytes,
   // vm.Script syntax check, symlink walk) — no ffmpeg needed.
   validate_template_package: {},
@@ -20139,6 +20143,250 @@ export async function audioLevels({ input, bucketSeconds = 1, topN = 5, minGapSe
       },
     },
     peaks,
+  };
+}
+
+// ---------------------------------------------------------------- recommend_audio
+// Pick music/SFX from the user's own audio catalog (Mairon31/
+// storia_studio's `recommendAudio` idea, re-implemented for MediaKit
+// — the catalog is a JSON file the user owns; MediaKit ships NO
+// audio assets, only the example catalog in catalogs/ pointing at
+// repo test fixtures so the command runs out of the box). Scoring
+// follows storia's weights — tags_all x6 / role x5 / tags_any x4 /
+// categories x4 / styleHint x6 / query x5 — but every anti-pattern
+// of theirs is refused here instead of copied: an unknown beat is
+// an INVALID_ARG naming the valid beats (never a silent fall back
+// to the first beat); a catalog that fails to load throws (never a
+// `catch {}` that serves an empty catalog); there is no fallback
+// score of 1 (an asset with no matching signal scores its role
+// points only, and ranks below anything that matched); and the
+// duration comes from a real ffprobe of the file, not the catalog
+// number — a mismatch over 0.05s is flagged on the recommendation
+// instead of trusted. Hard filters run before scoring (role, beat,
+// tags_all); a file that is missing is reported under `unavailable`
+// and never ranked. Tie-break is deterministic: score desc, title
+// asc (case-insensitive), id asc — the same request on the same
+// catalog always returns the same order. Probe-only: no file is
+// written. The pure parts (load + score) are exported for tests:
+// loadAudioCatalog / scoreAudioAssets.
+export const AUDIO_CATALOG_ROLES = ["music", "sfx"];
+export const AUDIO_CATALOG_BEATS = ["opening", "reveal", "build", "payoff", "outro"];
+const EXAMPLE_AUDIO_CATALOG_PATH = fileURLToPath(new URL("../catalogs/audio-catalog.example.json", import.meta.url));
+
+function audioCatalogError(message) {
+  return new MediaKitError(message, "INVALID_ARG");
+}
+
+function audioCatalogStringArray(value, field, id) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
+    throw audioCatalogError(`audio catalog asset "${id}": "${field}" must be an array of strings`);
+  }
+  return value;
+}
+
+export function parseAudioCatalog(data, catalogPath) {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    throw audioCatalogError(`audio catalog ${catalogPath} must be a JSON object {version: 1, assets: [...]}`);
+  }
+  if (data.version !== 1) {
+    throw audioCatalogError(`audio catalog ${catalogPath} has unsupported version ${JSON.stringify(data.version)} (expected 1)`);
+  }
+  if (!Array.isArray(data.assets) || data.assets.length === 0) {
+    throw audioCatalogError(`audio catalog ${catalogPath} must have a non-empty "assets" array`);
+  }
+  const seen = new Set();
+  const assets = data.assets.map((raw, i) => {
+    const where = `audio catalog ${catalogPath} asset #${i}`;
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+      throw audioCatalogError(`${where} must be an object`);
+    }
+    if (typeof raw.id !== "string" || !raw.id.trim()) throw audioCatalogError(`${where} needs a non-empty string "id"`);
+    if (seen.has(raw.id)) throw audioCatalogError(`audio catalog ${catalogPath} has duplicate asset id "${raw.id}"`);
+    seen.add(raw.id);
+    if (typeof raw.title !== "string" || !raw.title.trim()) throw audioCatalogError(`${where} ("${raw.id}") needs a non-empty string "title"`);
+    if (!AUDIO_CATALOG_ROLES.includes(raw.role)) {
+      throw audioCatalogError(`${where} ("${raw.id}") has unknown role ${JSON.stringify(raw.role)} (roles: ${AUDIO_CATALOG_ROLES.join(", ")})`);
+    }
+    if (typeof raw.path !== "string" || !raw.path.trim()) throw audioCatalogError(`${where} ("${raw.id}") needs a non-empty string "path"`);
+    if (raw.duration_seconds !== undefined && raw.duration_seconds !== null && (!Number.isFinite(raw.duration_seconds) || raw.duration_seconds <= 0)) {
+      throw audioCatalogError(`${where} ("${raw.id}"): "duration_seconds" must be a positive number when present`);
+    }
+    return {
+      id: raw.id,
+      title: raw.title,
+      role: raw.role,
+      path: raw.path,
+      duration_seconds: raw.duration_seconds ?? null,
+      tags: audioCatalogStringArray(raw.tags, "tags", raw.id),
+      categories: audioCatalogStringArray(raw.categories, "categories", raw.id),
+      beats: audioCatalogStringArray(raw.beats, "beats", raw.id),
+      style_hint: audioCatalogStringArray(raw.style_hint, "style_hint", raw.id),
+      license: typeof raw.license === "string" ? raw.license : "",
+      author: typeof raw.author === "string" ? raw.author : "",
+      source_url: typeof raw.source_url === "string" ? raw.source_url : "",
+    };
+  });
+  const beats = [...new Set(assets.flatMap((a) => a.beats))].sort();
+  return { name: typeof data.name === "string" ? data.name : "", beats, assets };
+}
+
+export async function loadAudioCatalog(catalogPath) {
+  const resolved = await requireInput(catalogPath, "audio catalog");
+  let text;
+  try {
+    text = await readFile(resolved, "utf8");
+  } catch (err) {
+    throw new MediaKitError(`cannot read audio catalog ${resolved}: ${err.message}`, "INVALID_ARG");
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (err) {
+    throw new MediaKitError(`audio catalog ${resolved} is not valid JSON: ${err.message}`, "INVALID_ARG");
+  }
+  const catalog = parseAudioCatalog(data, resolved);
+  return { ...catalog, path: resolved };
+}
+
+function scoreAudioAsset(asset, { tagsAll, tagsAny, categories, style, queryTokens }) {
+  const breakdown = { role: 5, tags_all: 0, tags_any: 0, categories: 0, style_hint: 0, query: 0 };
+  const lowerTags = asset.tags.map((t) => t.toLowerCase());
+  const lowerCats = asset.categories.map((c) => c.toLowerCase());
+  const lowerHints = asset.style_hint.map((h) => h.toLowerCase());
+  const haystack = `${asset.title} ${asset.tags.join(" ")}`.toLowerCase();
+  breakdown.tags_all = tagsAll.length * 6;
+  breakdown.tags_any = tagsAny.filter((t) => lowerTags.includes(t)).length * 4;
+  breakdown.categories = categories.filter((c) => lowerCats.includes(c)).length * 4;
+  breakdown.style_hint = style !== null && lowerHints.includes(style) ? 6 : 0;
+  breakdown.query = queryTokens.filter((tok) => haystack.includes(tok)).length * 5;
+  const score = breakdown.role + breakdown.tags_all + breakdown.tags_any + breakdown.categories + breakdown.style_hint + breakdown.query;
+  return { score, breakdown };
+}
+
+export function scoreAudioAssets(catalog, { role = "music", beat = null, style = null, query = null, tagsAll = [], tagsAny = [], categories = [] } = {}) {
+  const norm = (arr) => (Array.isArray(arr) ? arr.map((s) => String(s).toLowerCase().trim()).filter(Boolean) : []);
+  const tagsAllN = norm(tagsAll);
+  const tagsAnyN = norm(tagsAny);
+  const catsN = norm(categories);
+  const styleN = typeof style === "string" && style.trim() ? style.toLowerCase().trim() : null;
+  const queryTokens = typeof query === "string" && query.trim() ? query.toLowerCase().split(/\s+/).filter(Boolean) : [];
+  const validBeats = catalog.beats;
+  if (beat !== null && beat !== undefined && !validBeats.includes(beat)) {
+    throw audioCatalogError(`unknown beat "${beat}" (beats in this catalog: ${validBeats.join(", ") || "none"})`);
+  }
+  const ranked = [];
+  for (const asset of catalog.assets) {
+    if (asset.role !== role) continue;
+    if (beat !== null && beat !== undefined && !asset.beats.includes(beat)) continue;
+    const assetTags = asset.tags.map((t) => t.toLowerCase());
+    if (tagsAllN.some((t) => !assetTags.includes(t))) continue;
+    const { score, breakdown } = scoreAudioAsset(asset, { tagsAll: tagsAllN, tagsAny: tagsAnyN, categories: catsN, style: styleN, queryTokens });
+    ranked.push({ asset, score, breakdown });
+  }
+  ranked.sort((a, b) =>
+    b.score - a.score ||
+    a.asset.title.toLowerCase().localeCompare(b.asset.title.toLowerCase()) ||
+    a.asset.id.localeCompare(b.asset.id));
+  return { ranked, validBeats, filters: { role, beat: beat ?? null, style: styleN, query: query ?? null, tags_all: tagsAllN, tags_any: tagsAnyN, categories: catsN } };
+}
+
+export function audioCreditLine(asset) {
+  const kind = asset.role.toUpperCase();
+  const author = asset.author ? asset.author : "unknown author";
+  const license = asset.license ? asset.license : "license not stated";
+  const base = `[${kind}] ${asset.title} — ${author} (${license})`;
+  return asset.source_url ? `${base} · ${asset.source_url}` : base;
+}
+
+export async function recommendAudio({ catalog = null, role = "music", beat = null, style = null, query = null, tagsAll = [], tagsAny = [], categories = [], limit = 5 } = {}) {
+  if (!AUDIO_CATALOG_ROLES.includes(role)) {
+    throw audioCatalogError(`unknown role "${role}" (roles: ${AUDIO_CATALOG_ROLES.join(", ")})`);
+  }
+  const limitRequested = limit;
+  const clampedLimit = Math.max(1, Math.min(20, Number.isInteger(limit) ? limit : Math.floor(Number(limit)) || 5));
+  let catalogPath = catalog;
+  let catalogSource = "user";
+  if (catalogPath === null || catalogPath === undefined) {
+    const envCatalog = process.env.MEDIAKIT_AUDIO_CATALOG;
+    if (envCatalog && envCatalog.trim()) {
+      catalogPath = envCatalog.trim();
+      catalogSource = "env";
+    } else {
+      catalogPath = EXAMPLE_AUDIO_CATALOG_PATH;
+      catalogSource = "example";
+    }
+  }
+  const loaded = await loadAudioCatalog(catalogPath);
+  const catalogDir = path.dirname(loaded.path);
+  const { ranked, validBeats, filters } = scoreAudioAssets(loaded, { role, beat, style, query, tagsAll, tagsAny, categories });
+  const recommendations = [];
+  const unavailable = [];
+  for (const { asset, score, breakdown } of ranked) {
+    if (recommendations.length >= clampedLimit) break;
+    const assetPath = path.isAbsolute(asset.path) ? asset.path : path.resolve(catalogDir, asset.path);
+    let measured = null;
+    let probeError = null;
+    try {
+      const meta = await probe(assetPath);
+      measured = meta.duration_seconds;
+      if (!Number.isFinite(measured)) throw new Error("probe returned no duration");
+    } catch (err) {
+      probeError = err.message;
+    }
+    if (probeError !== null) {
+      unavailable.push({ id: asset.id, title: asset.title, reason: `file not readable: ${assetPath} (${probeError})` });
+      continue;
+    }
+    const catalogDuration = asset.duration_seconds;
+    const delta = catalogDuration === null ? null : +(measured - catalogDuration).toFixed(3);
+    recommendations.push({
+      rank: recommendations.length + 1,
+      id: asset.id,
+      title: asset.title,
+      role: asset.role,
+      path: assetPath,
+      score,
+      score_breakdown: breakdown,
+      duration_seconds: +measured.toFixed(3),
+      duration_catalog_seconds: catalogDuration,
+      duration_delta_seconds: delta,
+      duration_mismatch: delta !== null && Math.abs(delta) > 0.05,
+      license: asset.license,
+      author: asset.author,
+      source_url: asset.source_url,
+      credit: audioCreditLine(asset),
+    });
+  }
+  // Assets that never ranked (below the limit, or filtered out) can
+  // still be missing files — report them too, so `unavailable` is
+  // the full picture of the catalog, not just the top N. Probe is
+  // memoized, so this costs one ffprobe per asset at most.
+  for (const asset of loaded.assets) {
+    if (asset.role !== role) continue;
+    if (recommendations.some((r) => r.id === asset.id) || unavailable.some((u) => u.id === asset.id)) continue;
+    const assetPath = path.isAbsolute(asset.path) ? asset.path : path.resolve(catalogDir, asset.path);
+    try {
+      await probe(assetPath);
+    } catch (err) {
+      unavailable.push({ id: asset.id, title: asset.title, reason: `file not readable: ${assetPath} (${err.message})` });
+    }
+  }
+  return {
+    operation: "recommend_audio",
+    catalog: {
+      path: loaded.path,
+      source: catalogSource,
+      name: loaded.name,
+      assets_total: loaded.assets.length,
+      available: loaded.assets.length - unavailable.length,
+      unavailable_count: unavailable.length,
+      beats: validBeats,
+    },
+    filters: { ...filters, limit_requested: limitRequested, limit: clampedLimit },
+    recommendations,
+    unavailable,
+    ...(catalogSource === "example" ? { note: "Using the shipped example catalog (test tones, not real music) — copy catalogs/audio-catalog.example.json to your own catalog and point `path` at your beds/SFX." } : {}),
   };
 }
 
