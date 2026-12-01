@@ -2683,7 +2683,7 @@
       "family": "edit",
       "tier": "WRITE",
       "summary": "Remove silent stretches from speech/video.",
-      "description": "Remove silent stretches from speech/video. Detects silence with silencedetect, keeps the speech plus a margin of silence on each side (so words are never clipped), then cuts and re-joins — every kept segment gets a 12ms fade out + 15ms fade in at the join, so a cut mid-tone has no click. Set detect_only=true to just report the silence/kept segments without writing a file. Returns removed_seconds and the kept segment list — verify those before trusting the cut. Set dry_run=true to print the exact ffmpeg command that would run and write no file (the silencedetect measurement still runs, read-only; duration_after/size report null — measured on the real output; with nothing worth cutting the command is a stream-copy). profile picks a named preset instead of three numbers (podcast: -40 dB / 0.5s / 0.2s — the old defaults; vlog: -38 dB / 0.4s / 0.25s for noisy field audio; screencast: -45 dB / 1.0s / 0.3s, only long dead air goes); an explicit threshold_db/min_duration/margin overrides just that field of the profile, and the result reports profile, profile_values and overrides. Smoothing (idea: auto-editor editutil.nim): min_keep drops keep fragments shorter than that many seconds and min_cut fills cut gaps shorter than that many seconds, applied after margin and iterated to a fixed point (a lone run shorter than both thresholds would flip forever, so the loop exits on the 2-cycle guard and reports oscillated=true); both default 0 = off, and the result reports the smoothing counts in `smoothing` (segments_before/after, removed_keeps, filled_cuts, iterations, oscillated). Read the full list from the presets://silence resource.",
+      "description": "Remove silent stretches from speech/video. Detects silence with silencedetect, keeps the speech plus a margin of silence on each side (so words are never clipped), then cuts and re-joins — every kept segment gets a 12ms fade out + 15ms fade in at the join, so a cut mid-tone has no click. Set detect_only=true to just report the silence/kept segments without writing a file. Returns removed_seconds and the kept segment list — verify those before trusting the cut. Set dry_run=true to print the exact ffmpeg command that would run and write no file (the silencedetect measurement still runs, read-only; duration_after/size report null — measured on the real output; with nothing worth cutting the command is a stream-copy). profile picks a named preset instead of three numbers (podcast: -40 dB / 0.5s / 0.2s — the old defaults; vlog: -38 dB / 0.4s / 0.25s for noisy field audio; screencast: -45 dB / 1.0s / 0.3s, only long dead air goes); an explicit threshold_db/min_duration/margin overrides just that field of the profile, and the result reports profile, profile_values and overrides. sensitivity (0-1, idea: MakeMyClip sensitivityToDetect) is one knob instead of two numbers: 0 maps to -40 dB / 1.0s, 0.5 to -30 dB / 0.5s, 1 to -20 dB / 0.25s (threshold linear, min duration 0.25^s); it refuses to combine with profile, an explicit threshold_db/min_duration still overrides just that field of the mapped values, and the result reports sensitivity and sensitivity_values. Smoothing (idea: auto-editor editutil.nim): min_keep drops keep fragments shorter than that many seconds and min_cut fills cut gaps shorter than that many seconds, applied after margin and iterated to a fixed point (a lone run shorter than both thresholds would flip forever, so the loop exits on the 2-cycle guard and reports oscillated=true); both default 0 = off, and the result reports the smoothing counts in `smoothing` (segments_before/after, removed_keeps, filled_cuts, iterations, oscillated). Read the full list from the presets://silence resource.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2705,17 +2705,23 @@
             ],
             "description": "Named preset for the three numbers below (podcast = the old defaults) — an explicit number overrides just that field of the profile"
           },
+          "sensitivity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "One-knob aggressiveness 0-1 instead of threshold_db + min_duration (0 = -40 dB / 1.0s, 0.5 = -30 dB / 0.5s, 1 = -20 dB / 0.25s); refuses to combine with profile; an explicit threshold_db/min_duration overrides just that field"
+          },
           "threshold_db": {
             "type": "number",
             "minimum": -90,
             "maximum": 0,
-            "description": "Silence threshold in dB (more negative = stricter; default -40, or the profile's value)"
+            "description": "Silence threshold in dB (more negative = stricter; default -40, or the profile's/sensitivity's value)"
           },
           "min_duration": {
             "type": "number",
             "minimum": 0.05,
             "maximum": 60,
-            "description": "Minimum silence length in seconds to cut (default 0.5, or the profile's value)"
+            "description": "Minimum silence length in seconds to cut (default 0.5, or the profile's/sensitivity's value)"
           },
           "margin": {
             "type": "number",
@@ -7847,5 +7853,5 @@
       }
     }
   ],
-  "spec_hash": "ecb00c5c488ac67524514f93411763740de23067dc1b1fdc2498f16e37fa8e65"
+  "spec_hash": "a9f13edc8cd8f89362c94db8761703bf9811a085380287675d63f32d838c70bb"
 }

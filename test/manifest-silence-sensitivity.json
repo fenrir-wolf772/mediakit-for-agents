@@ -1,0 +1,1 @@
+{"input":"silence-sensitivity.wav","output":"../outputs/mcp-manifest-silence-sensitivity.wav","steps":[{"args":{"margin":0,"sensitivity":1},"tool":"silence"}],"version":1}

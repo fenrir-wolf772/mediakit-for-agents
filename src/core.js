@@ -12737,15 +12737,44 @@ export function listSilenceProfiles() {
 }
 
 /**
+ * Map one sensitivity knob (0..1) onto silencedetect's two parameters.
+ * Idea: MakeMyClip/editor `src/timeline/silence.ts` `sensitivityToDetect`
+ * (read 2026-12-01, no code copied — re-implemented in MediaKit field
+ * names): 0.5 matches the legacy defaults (-30 dB, 0.5 s); 0 is -40 dB /
+ * 1 s and 1 is -20 dB / 0.25 s. dB is linear in s, min duration is
+ * exponential (0.25**s). Pure.
+ */
+export function sensitivityToSilence(sensitivity) {
+  const s = num(sensitivity, "sensitivity", { min: 0, max: 1 });
+  return {
+    threshold_db: Math.round((-40 + 20 * s) * 10) / 10,
+    min_duration: Math.round(0.25 ** s * 1000) / 1000,
+  };
+}
+
+/**
  * Resolve a silence profile + per-field overrides into the exact
  * values that will run. Pure. Explicit numbers win over the profile;
  * with no profile and no numbers the old defaults apply. An unknown
- * profile is refused by name (never silently replaced).
+ * profile is refused by name (never silently replaced). Sensitivity
+ * is a second preset system for the same two fields (threshold_db,
+ * min_duration): it refuses to combine with a profile, but an
+ * explicit number still overrides just that field of the mapped
+ * values, exactly like it does for a profile.
  */
-export function resolveSilenceProfile(profile = null, { thresholdDb = null, minDuration = null, margin = null } = {}) {
-  const base = profile == null
-    ? { threshold_db: -40, min_duration: 0.5, margin: 0.2 }
-    : SILENCE_PROFILES[profile];
+export function resolveSilenceProfile(profile = null, { thresholdDb = null, minDuration = null, margin = null, sensitivity = null } = {}) {
+  if (profile != null && sensitivity != null) {
+    throw new MediaKitError(
+      "silence: sensitivity and profile both set — pick one preset system (sensitivity 0..1 maps to threshold_db + min_duration, a profile sets all three numbers)",
+      "INVALID_ARG",
+    );
+  }
+  const sensitivityValues = sensitivity == null ? null : sensitivityToSilence(sensitivity);
+  const base = sensitivityValues != null
+    ? { threshold_db: sensitivityValues.threshold_db, min_duration: sensitivityValues.min_duration, margin: 0.2 }
+    : profile == null
+      ? { threshold_db: -40, min_duration: 0.5, margin: 0.2 }
+      : SILENCE_PROFILES[profile];
   if (base === undefined) {
     throw new MediaKitError(
       `unknown silence profile "${profile}" (known: ${Object.keys(SILENCE_PROFILES).join(", ")})`,
@@ -12757,7 +12786,7 @@ export function resolveSilenceProfile(profile = null, { thresholdDb = null, minD
   if (thresholdDb != null) { resolved.threshold_db = thresholdDb; overrides.push("threshold_db"); }
   if (minDuration != null) { resolved.min_duration = minDuration; overrides.push("min_duration"); }
   if (margin != null) { resolved.margin = margin; overrides.push("margin"); }
-  return { profile: profile ?? null, ...resolved, overrides };
+  return { profile: profile ?? null, sensitivity: sensitivity ?? null, sensitivity_values: sensitivityValues, ...resolved, overrides };
 }
 
 export async function detectSilence(input, { thresholdDb = -40, minDuration = 0.5 } = {}) {
@@ -12901,9 +12930,9 @@ function joinFadeAudio(seg, i) {
   return `${chain}[a${i}]`;
 }
 
-export async function silence({ input, output = null, profile = null, thresholdDb = null, minDuration = null, margin = null, minKeep = 0, minCut = 0, detectOnly = false, dryRun = false }) {
+export async function silence({ input, output = null, profile = null, sensitivity = null, thresholdDb = null, minDuration = null, margin = null, minKeep = 0, minCut = 0, detectOnly = false, dryRun = false }) {
   const inPath = await requireInput(input);
-  const resolved = resolveSilenceProfile(profile, { thresholdDb, minDuration, margin });
+  const resolved = resolveSilenceProfile(profile, { thresholdDb, minDuration, margin, sensitivity });
   const m = num(resolved.margin, "margin", { min: 0, max: 5 });
   const det = await detectSilence(inPath, { thresholdDb: resolved.threshold_db, minDuration: resolved.min_duration });
   const duration = det.duration_seconds;
@@ -12931,6 +12960,8 @@ export async function silence({ input, output = null, profile = null, thresholdD
       min_duration: SILENCE_PROFILES[resolved.profile].min_duration,
       margin: SILENCE_PROFILES[resolved.profile].margin,
     },
+    sensitivity: resolved.sensitivity,
+    sensitivity_values: resolved.sensitivity_values,
     overrides: resolved.overrides,
     threshold_db: det.threshold_db, min_duration: det.min_duration, margin: m,
     min_keep: num(minKeep, "min_keep", { min: 0, max: 60 }),
@@ -19904,8 +19935,8 @@ export const BATCH_OPERATIONS = {
     run: (input, output, a) => trim({ input, output, start: a.start ?? 0, duration: a.duration ?? null, end: a.end ?? null, streamCopy: a.stream_copy ?? false, mode: a.mode ?? undefined, autoTolerance: a.auto_tolerance ?? 0.1, snapToKeyframe: a.snap_to_keyframe ?? false, snapToBeat: a.snap_to_beat ?? false, snapBeatMethod: a.snap_beat_method ?? "grid", smartCut: a.smart_cut ?? false, edgeBuffer: a.edge_buffer ?? 0, checkFrames: a.check_frames ?? true, editList: a.edit_list ?? undefined }),
   },
   silence: {
-    args: ["profile", "threshold_db", "min_duration", "margin", "min_keep", "min_cut"],
-    run: (input, output, a) => silence({ input, output, profile: a.profile ?? null, thresholdDb: a.threshold_db ?? null, minDuration: a.min_duration ?? null, margin: a.margin ?? null, minKeep: a.min_keep ?? 0, minCut: a.min_cut ?? 0, detectOnly: false }),
+    args: ["profile", "sensitivity", "threshold_db", "min_duration", "margin", "min_keep", "min_cut"],
+    run: (input, output, a) => silence({ input, output, profile: a.profile ?? null, sensitivity: a.sensitivity ?? null, thresholdDb: a.threshold_db ?? null, minDuration: a.min_duration ?? null, margin: a.margin ?? null, minKeep: a.min_keep ?? 0, minCut: a.min_cut ?? 0, detectOnly: false }),
   },
   chroma_key: {
     args: ["color", "similarity", "blend", "background", "crf"],

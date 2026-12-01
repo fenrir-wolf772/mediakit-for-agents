@@ -211,8 +211,13 @@ Named profiles pick the three numbers by intent: `podcast` (−40 dB /
 audio), `screencast` (−45 / 1.0 / 0.3, only long dead air goes). An
 explicit number overrides just that field of the profile — the result
 reports `profile`, `profile_values` and `overrides`, so the run is
-reproducible from the report alone. Read the full list from the
-`presets://silence` resource before guessing values.
+reproducible from the report alone. One knob instead of two numbers:
+`sensitivity` 0–1 (idea: MakeMyClip `sensitivityToDetect`) maps to
+threshold + min duration — 0 is −40 dB / 1.0s, 0.5 is −30 dB / 0.5s, 1
+is −20 dB / 0.25s; it refuses to combine with `profile`, an explicit
+`threshold_db`/`min_duration` still overrides just that field, and the
+result reports `sensitivity` and `sensitivity_values`. Read the full
+list from the `presets://silence` resource before guessing values.
 Smoothing (idea: auto-editor `editutil.nim`): `min_keep` drops keep
 fragments shorter than that many seconds and `min_cut` fills cut gaps
 shorter than that many seconds — a 0.3s noise blip between two silences

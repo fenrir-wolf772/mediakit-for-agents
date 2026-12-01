@@ -117,8 +117,11 @@ server.resource(
 server.resource(
   "silence-presets",
   "presets://silence",
-  { description: "Named silence profiles for the silence tool (podcast / vlog / screencast): threshold_db, min_duration and margin per profile, with what each is for.", mimeType: "application/json" },
-  async (uri) => resourceResult(uri, { profiles: core.listSilenceProfiles() }),
+  { description: "Named silence profiles for the silence tool (podcast / vlog / screencast): threshold_db, min_duration and margin per profile, with what each is for. Also the sensitivity 0..1 anchors (0 = -40 dB / 1.0s, 0.5 = -30 dB / 0.5s, 1 = -20 dB / 0.25s).", mimeType: "application/json" },
+  async (uri) => resourceResult(uri, {
+    profiles: core.listSilenceProfiles(),
+    sensitivity_anchors: [0, 0.5, 1].map((s) => ({ sensitivity: s, ...core.sensitivityToSilence(s) })),
+  }),
 );
 
 const transport = new StdioServerTransport();

@@ -16,7 +16,7 @@ import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -3676,6 +3676,71 @@ let profBad = null;
 try { resolveSilenceProfile("nope"); } catch (e) { profBad = e.message; }
 checkOk(typeof profBad === "string" && /unknown silence profile "nope"/.test(profBad) && /podcast, vlog, screencast/.test(profBad), "resolveSilenceProfile refuses an unknown profile by name", String(profBad));
 
+// silence --sensitivity 0..1 (lượt 220, idea: MakeMyClip
+// `sensitivityToDetect` — formula re-implemented in MediaKit field
+// names, not copied): one knob maps to (threshold_db, min_duration):
+// 0 -> (-40, 1.0), 0.5 -> (-30, 0.5), 1 -> (-20, 0.25).
+const sens0 = sensitivityToSilence(0);
+checkOk(sens0.threshold_db === -40 && sens0.min_duration === 1, "sensitivityToSilence(0) is -40 dB / 1.0s", JSON.stringify(sens0));
+const sensHalf = sensitivityToSilence(0.5);
+checkOk(sensHalf.threshold_db === -30 && sensHalf.min_duration === 0.5, "sensitivityToSilence(0.5) is -30 dB / 0.5s", JSON.stringify(sensHalf));
+const sens1 = sensitivityToSilence(1);
+checkOk(sens1.threshold_db === -20 && sens1.min_duration === 0.25, "sensitivityToSilence(1) is -20 dB / 0.25s", JSON.stringify(sens1));
+const sensQ = sensitivityToSilence(0.25);
+checkOk(sensQ.threshold_db === -35 && sensQ.min_duration === 0.707, "sensitivityToSilence(0.25) is -35 dB / 0.707s (threshold linear, min duration 0.25^s)", JSON.stringify(sensQ));
+let sensBad = null;
+try { sensitivityToSilence(1.5); } catch (e) { sensBad = e.message; }
+checkOk(typeof sensBad === "string" && /sensitivity must be <= 1/.test(sensBad), "sensitivityToSilence refuses 1.5", String(sensBad));
+let sensNaN = null;
+try { sensitivityToSilence(NaN); } catch (e) { sensNaN = e.message; }
+checkOk(typeof sensNaN === "string" && /sensitivity must be a number/.test(sensNaN), "sensitivityToSilence refuses NaN", String(sensNaN));
+const sensProf = resolveSilenceProfile(null, { sensitivity: 0.5 });
+checkOk(sensProf.profile === null && sensProf.sensitivity === 0.5 && sensProf.threshold_db === -30 && sensProf.min_duration === 0.5 && sensProf.margin === 0.2 && JSON.stringify(sensProf.sensitivity_values) === '{"threshold_db":-30,"min_duration":0.5}' && sensProf.overrides.length === 0, "resolveSilenceProfile sensitivity 0.5 maps to -30 dB / 0.5s with no overrides", JSON.stringify(sensProf));
+const sensOver = resolveSilenceProfile(null, { sensitivity: 1, thresholdDb: -35 });
+checkOk(sensOver.threshold_db === -35 && sensOver.min_duration === 0.25 && sensOver.sensitivity === 1 && JSON.stringify(sensOver.sensitivity_values) === '{"threshold_db":-20,"min_duration":0.25}' && JSON.stringify(sensOver.overrides) === '["threshold_db"]', "resolveSilenceProfile sensitivity 1 + explicit threshold -35 overrides just threshold_db", JSON.stringify(sensOver));
+let sensBoth = null;
+try { resolveSilenceProfile("podcast", { sensitivity: 0.5 }); } catch (e) { sensBoth = e.message; }
+checkOk(typeof sensBoth === "string" && /sensitivity and profile both set/.test(sensBoth), "resolveSilenceProfile refuses sensitivity + profile together", String(sensBoth));
+
+// MCP on the sensitivity fixture (test/silence-sensitivity.wav, 8s:
+// loud tone RMS -15 [0,2), digital silence 0.3s [2,2.3), quiet tone
+// RMS -33 / peak -30.0 [2.3,4.3), loud [4.3,6.3), silence [6.3,8)).
+// At sensitivity 0 (-40 dB / 1.0s) only the 1.7s tail is cut; at 1
+// (-20 dB / 0.25s) the quiet tone counts as silence too and the 0.3s
+// gap qualifies, so 4.0s go in 2 gaps.
+const sensLowRes = await client.callTool({
+  name: "silence",
+  arguments: { input: path.join(root, "test/silence-sensitivity.wav"), sensitivity: 0, margin: 0, detect_only: true },
+});
+const sensLowJson = JSON.parse(sensLowRes.content[0].text);
+checkOk(sensLowRes.isError !== true && sensLowJson.sensitivity === 0 && sensLowJson.threshold_db === -40 && sensLowJson.min_duration === 1 && JSON.stringify(sensLowJson.sensitivity_values) === '{"threshold_db":-40,"min_duration":1}' && near(sensLowJson.removed_seconds, 1.7, 0.05) && sensLowJson.removed_count === 1 && JSON.stringify(sensLowJson.silences) === '[{"start":6.3,"end":8,"duration":1.7}]', "silence sensitivity 0 cuts only the 1.7s tail (quiet tone + 0.3s gap survive)", JSON.stringify({ removed: sensLowJson.removed_seconds, silences: sensLowJson.silences }));
+const sensHighRes = await client.callTool({
+  name: "silence",
+  arguments: { input: path.join(root, "test/silence-sensitivity.wav"), sensitivity: 1, margin: 0, detect_only: true },
+});
+const sensHighJson = JSON.parse(sensHighRes.content[0].text);
+checkOk(sensHighRes.isError !== true && sensHighJson.sensitivity === 1 && sensHighJson.threshold_db === -20 && sensHighJson.min_duration === 0.25 && near(sensHighJson.removed_seconds, 4.0, 0.05) && sensHighJson.removed_count === 2 && JSON.stringify(sensHighJson.silences) === '[{"start":2,"end":4.3,"duration":2.3},{"start":6.3,"end":8,"duration":1.7}]', "silence sensitivity 1 cuts 4.0s in 2 gaps (quiet tone + short gap count as silence)", JSON.stringify({ removed: sensHighJson.removed_seconds, silences: sensHighJson.silences }));
+// Sensitivity 0.5 maps to (-30, 0.5) but its removed_seconds is NOT
+// locked here: the quiet tone peaks at exactly -30.0 dBFS, the
+// threshold, so whether silencedetect flags it is build-sensitive
+// (measured: not flagged on ffmpeg 8.1.2, flagged at -25 dB).
+const sensMidRes = await client.callTool({
+  name: "silence",
+  arguments: { input: path.join(root, "test/silence-sensitivity.wav"), sensitivity: 0.5, margin: 0, detect_only: true },
+});
+const sensMidJson = JSON.parse(sensMidRes.content[0].text);
+checkOk(sensMidRes.isError !== true && sensMidJson.sensitivity === 0.5 && sensMidJson.threshold_db === -30 && sensMidJson.min_duration === 0.5 && JSON.stringify(sensMidJson.sensitivity_values) === '{"threshold_db":-30,"min_duration":0.5}', "silence sensitivity 0.5 reports the mapped -30 dB / 0.5s values", JSON.stringify({ threshold: sensMidJson.threshold_db, min_duration: sensMidJson.min_duration }));
+const sensBothRes = await client.callTool({
+  name: "silence",
+  arguments: { input: path.join(root, "test/silence-sensitivity.wav"), profile: "podcast", sensitivity: 0.5, detect_only: true },
+});
+const sensBothJson = JSON.parse(sensBothRes.content[0].text);
+checkOk(sensBothRes.isError === true && /sensitivity and profile both set/.test(sensBothJson.error ?? ""), "MCP silence refuses sensitivity + profile together", JSON.stringify(sensBothJson));
+const sensCli = await runCliJson(["silence", path.join(root, "test/silence-sensitivity.wav"), "--sensitivity", "1", "--margin", "0", "--detect-only"]);
+checkOk(near(sensCli.removed_seconds, 4.0, 0.05) && sensCli.sensitivity === 1 && sensCli.threshold_db === -20, "CLI silence --sensitivity 1 cuts 4.0s on the fixture", JSON.stringify({ removed: sensCli.removed_seconds, sensitivity: sensCli.sensitivity }));
+const sensCliBad = await runCliExpectError(["silence", path.join(root, "test/silence-sensitivity.wav"), "--sensitivity", "1", "--profile", "podcast", "--detect-only"]);
+checkOk(sensCliBad !== null && /sensitivity and profile both set/.test(sensCliBad), "CLI silence --sensitivity 1 --profile podcast is refused", (sensCliBad ?? "").slice(0, 200));
+
 // Silence smoothing (lượt 199, idea: auto-editor editutil.nim
 // `smoothing`): min_keep drops short keep fragments, min_cut fills
 // short cut gaps, iterated to a fixed point with a 2-cycle guard.
@@ -3763,6 +3828,16 @@ const silenceSmoothBatchRes = await client.callTool({
 });
 const silenceSmoothBatchJson = JSON.parse(silenceSmoothBatchRes.content[0].text);
 checkOk(silenceSmoothBatchJson.succeeded === 1 && silenceSmoothBatchJson.failed === 0 && silenceSmoothBatchJson.results[0]?.status === "ok" && silenceSmoothBatchJson.results[0]?.result?.smoothing?.removed_keeps === 1 && near(silenceSmoothBatchJson.results[0]?.result?.duration_after, 5.8, 0.05), "batch silence --min-keep 0.5 drops the blip on every file", JSON.stringify(silenceSmoothBatchJson.results.map((r) => r.result?.duration_after)));
+// Batch: sensitivity flows through the batch args list (blip fixture:
+// sensitivity 1 = -20 dB / 0.25s, so the 0.5s + 1.2s gaps go, 1.7s in
+// 2 gaps; sensitivity 0 = -40 dB / 1.0s, only the 1.2s gap goes).
+await rm(path.join(root, "outputs/mcp-batch-silence-sens-out"), { recursive: true, force: true });
+const sensBatchRes = await client.callTool({
+  name: "batch",
+  arguments: { operation: "silence", pattern: "*.wav", input_dir: path.join(root, "outputs/mcp-batch-silence-smoothing-in"), output_dir: path.join(root, "outputs/mcp-batch-silence-sens-out"), args: { sensitivity: 1, margin: 0 } },
+});
+const sensBatchJson = JSON.parse(sensBatchRes.content[0].text);
+checkOk(sensBatchJson.succeeded === 1 && sensBatchJson.failed === 0 && sensBatchJson.results[0]?.status === "ok" && sensBatchJson.results[0]?.result?.sensitivity === 1 && near(sensBatchJson.results[0]?.result?.removed_seconds, 1.7, 0.05) && sensBatchJson.results[0]?.result?.removed_count === 2, "batch silence --sensitivity 1 cuts 1.7s in 2 gaps on the blip fixture", JSON.stringify(sensBatchJson.results.map((r) => [r.result?.removed_seconds, r.result?.removed_count])));
 // Manifest: the silence step takes min_keep/min_cut through the
 // shared args list (test/manifest-silence-smoothing.json).
 await rm(path.join(root, "outputs/mcp-manifest-silence-smoothing.wav"), { force: true });
@@ -3773,6 +3848,17 @@ const smManifestRes = await client.callTool({
 });
 const smManifestJson = JSON.parse(smManifestRes.content[0].text);
 checkOk(smManifestJson.steps_run === 1 && smManifestJson.steps[0]?.status === "ok" && near(smManifestJson.final?.duration_seconds, 6.0, 0.05) && smManifestJson.steps[0]?.result?.smoothing?.removed_keeps === 1 && smManifestJson.steps[0]?.result?.smoothing?.filled_cuts === 1, "manifest silence step with min_keep 0.5 + min_cut 0.4 runs smoothing and lands at 6.0s", JSON.stringify({ steps: smManifestJson.steps_run, final: smManifestJson.final?.duration_seconds, smoothing: smManifestJson.steps[0]?.result?.smoothing }));
+// Manifest: the silence step takes sensitivity through the shared
+// args list (test/manifest-silence-sensitivity.json): sensitivity 1
+// on the sensitivity fixture cuts 4.0s, 8s -> 4.0s.
+await rm(path.join(root, "outputs/mcp-manifest-silence-sensitivity.wav"), { force: true });
+await rm(path.join(root, "outputs/.mediakit-manifest-cache"), { recursive: true, force: true });
+const sensManifestRes = await client.callTool({
+  name: "manifest",
+  arguments: { manifest_path: path.join(root, "test/manifest-silence-sensitivity.json") },
+});
+const sensManifestJson = JSON.parse(sensManifestRes.content[0].text);
+checkOk(sensManifestJson.steps_run === 1 && sensManifestJson.steps[0]?.status === "ok" && near(sensManifestJson.final?.duration_seconds, 4.0, 0.05) && sensManifestJson.steps[0]?.result?.sensitivity === 1 && near(sensManifestJson.steps[0]?.result?.removed_seconds, 4.0, 0.05), "manifest silence step with sensitivity 1 cuts the fixture 8s -> 4.0s", JSON.stringify({ steps: sensManifestJson.steps_run, final: sensManifestJson.final?.duration_seconds, removed: sensManifestJson.steps[0]?.result?.removed_seconds }));
 
 // Dir-lock (lượt 196, capcut-mcp guardrail #2): one mkdir-based lock
 // for every read-modify-write file, with a pid-liveness stale rule
@@ -3856,6 +3942,7 @@ checkOk(silenceBatchJson.succeeded === 1 && silenceBatchJson.failed === 0 && sil
 const presetsRes = await client.readResource({ uri: "presets://silence" });
 const presetsJson = JSON.parse(presetsRes.contents[0].text);
 checkOk(Array.isArray(presetsJson.profiles) && presetsJson.profiles.length === 3 && presetsJson.profiles.map((p) => p.name).join(",") === "podcast,vlog,screencast" && presetsJson.profiles.every((p) => typeof p.description === "string" && p.description.length > 0), "presets://silence lists the three profiles with descriptions", JSON.stringify(presetsJson.profiles.map((p) => p.name)));
+checkOk(JSON.stringify(presetsJson.sensitivity_anchors) === '[{"sensitivity":0,"threshold_db":-40,"min_duration":1},{"sensitivity":0.5,"threshold_db":-30,"min_duration":0.5},{"sensitivity":1,"threshold_db":-20,"min_duration":0.25}]', "presets://silence also lists the sensitivity 0 / 0.5 / 1 anchors", JSON.stringify(presetsJson.sensitivity_anchors));
 
 const cropdetectRes = await client.callTool({
   name: "cropdetect",
