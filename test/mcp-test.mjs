@@ -16,7 +16,7 @@ import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, correctDuckThreshold, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, runFfmpegWithProgress, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -3702,6 +3702,27 @@ let sensBoth = null;
 try { resolveSilenceProfile("podcast", { sensitivity: 0.5 }); } catch (e) { sensBoth = e.message; }
 checkOk(typeof sensBoth === "string" && /sensitivity and profile both set/.test(sensBoth), "resolveSilenceProfile refuses sensitivity + profile together", String(sensBoth));
 
+// mix ducking calibration (lượt 221): the sidechain threshold follows
+// the measured speech RMS, then one linear probe correction. Pure.
+const dp12 = duckParamsFor({ duckDb: 12, speechRmsDb: -16 });
+checkOk(dp12.ratio === 2.5 && dp12.thresholdDb === -36 && near(dp12.thresholdLinear, 0.015849, 0.000001) && dp12.expectedExcessDb === 20, "duckParamsFor(12 dB, RMS -16) is ratio 2.5, threshold -36 dB (20 dB excess)", JSON.stringify(dp12));
+const dp6 = duckParamsFor({ duckDb: 6, speechRmsDb: -16 });
+checkOk(dp6.ratio === 1.43 && dp6.thresholdDb === -35.95 && dp6.expectedExcessDb === 19.95, "duckParamsFor(6 dB, RMS -16) is ratio 1.43, threshold -35.95 dB (excess 19.95 from the rounded ratio)", JSON.stringify(dp6));
+const dp18 = duckParamsFor({ duckDb: 18, speechRmsDb: -16 });
+checkOk(dp18.ratio === 10 && dp18.thresholdDb === -36 && dp18.expectedExcessDb === 20, "duckParamsFor(18 dB, RMS -16) is ratio 10, threshold -36 dB", JSON.stringify(dp18));
+const dp24 = duckParamsFor({ duckDb: 24, speechRmsDb: -16 });
+checkOk(dp24.ratio === 20 && dp24.thresholdDb === -41.26 && dp24.expectedExcessDb === 25.26, "duckParamsFor(24 dB, RMS -16) caps ratio at 20 and deepens the threshold to -41.26 dB (no negative-ratio collapse)", JSON.stringify(dp24));
+const dp0 = duckParamsFor({ duckDb: 0, speechRmsDb: -16 });
+checkOk(dp0.ratio === 1 && dp0.thresholdDb === null && dp0.thresholdLinear === null && dp0.expectedExcessDb === 0, "duckParamsFor(0 dB) is ratio 1 with no threshold (no ducking)", JSON.stringify(dp0));
+const dpQuiet = duckParamsFor({ duckDb: 18, speechRmsDb: -21.6 });
+checkOk(dpQuiet.thresholdDb === -41.6, "duckParamsFor follows the real voice level, not the target (RMS -21.6 -> threshold -41.6)", JSON.stringify(dpQuiet));
+const dcOver = correctDuckThreshold({ thresholdDb: -36, duckDb: 12, ratio: 2.5, probeMeasuredDb: 12.9 });
+checkOk(dcOver.thresholdDb === -34.5 && dcOver.correctionDb === 1.5 && near(dcOver.thresholdLinear, 0.018836, 0.000001), "correctDuckThreshold raises the threshold +1.5 dB when the probe overshoots by 0.9 dB at ratio 2.5", JSON.stringify(dcOver));
+const dcUnder = correctDuckThreshold({ thresholdDb: -36, duckDb: 12, ratio: 2.5, probeMeasuredDb: 10 });
+checkOk(dcUnder.thresholdDb === -39.33 && dcUnder.correctionDb === -3.33, "correctDuckThreshold lowers the threshold -3.33 dB when the probe undershoots by 2 dB at ratio 2.5", JSON.stringify(dcUnder));
+const dcClose = correctDuckThreshold({ thresholdDb: -36, duckDb: 12, ratio: 2.5, probeMeasuredDb: 12.4 });
+checkOk(dcClose.thresholdDb === -36 && dcClose.correctionDb === 0, "correctDuckThreshold leaves the threshold alone when the probe is within 0.5 dB", JSON.stringify(dcClose));
+
 // MCP on the sensitivity fixture (test/silence-sensitivity.wav, 8s:
 // loud tone RMS -15 [0,2), digital silence 0.3s [2,2.3), quiet tone
 // RMS -33 / peak -30.0 [2.3,4.3), loud [4.3,6.3), silence [6.3,8)).
@@ -4081,6 +4102,34 @@ console.log("mix kokoro voice: output LUFS", mixKokoroJson.output_lufs, "| two_p
 checkOk(mixKokoroJson.two_pass === true, "mix kokoro voice masters two-pass", JSON.stringify(mixKokoroJson).slice(0, 200));
 checkOk(near(mixKokoroJson.output_lufs, -14, 0.5), "mix real speech masters to -14 LUFS (label-reuse regression)", `got ${mixKokoroJson.output_lufs}`);
 checkOk(mixKokoroJson.warning === undefined, "mix kokoro voice reports no off-target warning", JSON.stringify(mixKokoroJson.warning));
+
+// mix ducking calibration (lượt 221): the old fixed -30 dB threshold
+// measured 4.7/9.4/14.1/2.6 dB for duck_db 6/12/18/24 on the tone
+// fixture (~0.78x the request, and 24 collapsed to ratio 1.2). The
+// calibrated threshold + one probe correction must land within 1 dB
+// at every requested depth, including 24 (ratio capped at 20, deeper
+// threshold instead of a negative ratio).
+for (const duckDb of [6, 12, 18, 24]) {
+  const mixCalRes = await client.callTool({
+    name: "mix",
+    arguments: {
+      voice: path.join(root, "test/mix-voice.mp3"),
+      music: path.join(root, "test/mix-music.mp3"),
+      output: path.join(root, `outputs/mcp-mix-cal-${duckDb}.mp3`),
+      music_volume: 0.5,
+      duck_db: duckDb,
+    },
+  });
+  const mixCalJson = JSON.parse(mixCalRes.content[0].text);
+  const cal = mixCalJson.ducking_calibration;
+  console.log(`mix calibration duck ${duckDb}: rms ${mixCalJson.duck_speech_rms_db} dB (${mixCalJson.duck_speech_rms_source}) | threshold ${mixCalJson.sidechain_threshold_db} dB | probe ${cal?.probe_measured_db} | correction ${cal?.correction_db} | measured ${mixCalJson.ducking_measured_db} dB`);
+  checkOk(mixCalJson.isError !== true && typeof mixCalJson.ducking_measured_db === "number" && Math.abs(mixCalJson.ducking_measured_db - duckDb) <= 1 && cal?.within_1db === true, `mix duck_db ${duckDb} measures within 1 dB of requested after calibration`, `got ${mixCalJson.ducking_measured_db} for ${duckDb}`);
+  checkOk(typeof mixCalJson.sidechain_threshold_db === "number" && mixCalJson.sidechain_threshold_db < -30 && mixCalJson.duck_speech_rms_source === "speech_window" && near(mixCalJson.duck_speech_rms_db, -15.8, 1.5), `mix duck_db ${duckDb} reports a calibrated threshold below -30 dB from the measured speech RMS`, `threshold ${mixCalJson.sidechain_threshold_db}, rms ${mixCalJson.duck_speech_rms_db}`);
+  checkOk(typeof cal?.probe_measured_db === "number" && typeof cal?.correction_db === "number" && cal?.requested_db === duckDb, `mix duck_db ${duckDb} reports the probe measurement and the one-pass correction`, JSON.stringify(cal));
+  if (duckDb === 24) {
+    checkOk(mixCalJson.sidechain_ratio === 20, "mix duck_db 24 caps the ratio at 20 instead of collapsing to 1.2 (old negative-ratio bug)", `got ratio ${mixCalJson.sidechain_ratio}`);
+  }
+}
 
 // convert --gop-seconds: 10s source at 30fps, GOP 2s -> keyframes at
 // 0,2,4,6,8, measured twice (the tool's own report + the keyframes
@@ -4925,8 +4974,7 @@ checkOk(composeCliGateJson.gate === "pass" && composeCliGateJson.film_matches_wi
 // under outputs/preview-shot (gitignored).
 // Pure: the 2-round stop rule.
 const psStopImproving = stopAfterNoImprovement([1, 2, 3]);
-checkOk(psStopImproving.stop === false && psStopImproving.best_score === 3 && psStopImproving.best_index === 2 && psStopImproving.stalls === 0, "stopAfterNoImprovement on improving scores never stops (best 3 at index 2, 0 stalls)", JSON.stringify(psStopImproving));
-const psStopFlat = stopAfterNoImprovement([1, 1, 1]);
+checkOk(psStopImproving.stop === false && psStopImproving.best_score === 3 && psStopImproving.best_index === 2 && psStopImproving.stalls === 0, "stopAfterNoImprovement on improving scores never stops (best 3 at index 2, 0 stalls)", JSON.stringify(psStopImproving));const psStopFlat = stopAfterNoImprovement([1, 1, 1]);
 checkOk(psStopFlat.stop === true && psStopFlat.stopped_after_index === 2 && psStopFlat.best_score === 1 && psStopFlat.stalls === 2, "stopAfterNoImprovement on flat scores stops after 2 stalls (index 2)", JSON.stringify(psStopFlat));
 const psStopReset = stopAfterNoImprovement([1, 0.5, 2, 2, 2]);
 checkOk(psStopReset.stop === true && psStopReset.stopped_after_index === 4 && psStopReset.best_score === 2 && psStopReset.best_index === 2, "stopAfterNoImprovement resets the stall count on an improvement, then stops after 2 more stalls (index 4)", JSON.stringify(psStopReset));
@@ -9322,6 +9370,11 @@ checkOk(mixDryJson.mastering === "two-pass", "mix dry-run reports two-pass maste
 checkOk(typeof mixDryJson.voice_gain_db === "number" && mixDryJson.voice_gain_db !== 0, "mix dry-run computes a real voice gain from measurement", `got ${mixDryJson.voice_gain_db}`);
 checkOk(existsSync(mixDryPath) === false, "mix dry-run writes no file", mixDryPath);
 checkOk(existsSync(path.join(root, "outputs/mcp-mix-dry.unmastered.mp3")) === false, "mix dry-run writes no unmastered temp file", "unmastered file exists");
+checkOk(typeof mixDryJson.sidechain_threshold_db === "number" && near(mixDryJson.sidechain_threshold_db, -34.3, 1) && near(mixDryJson.duck_speech_rms_db, -15.8, 1.5) && mixDryJson.duck_speech_rms_source === "speech_window" && near(mixDryJson.duck_probe_measured_db, 12.9, 1) && near(mixDryJson.duck_correction_db, 1.5, 0.5), "mix dry-run reports the calibrated threshold (-34.3 dB) from the measured speech RMS plus the probe correction", `threshold ${mixDryJson.sidechain_threshold_db}, rms ${mixDryJson.duck_speech_rms_db}, probe ${mixDryJson.duck_probe_measured_db}, correction ${mixDryJson.duck_correction_db}`);
+checkOk(mixDryJson.commands[0].includes("sidechaincompress=threshold=0.019") && !mixDryJson.commands[0].includes("threshold=0.0316"), "mix dry-run prints the calibrated threshold in the render command, not the old fixed -30 dB", mixDryJson.commands[0].slice(0, 200));
+const mixDryCli = await execFileAsync("node", [path.join(root, "bin/mediakit.js"), "mix", path.join(root, "test/mix-voice.mp3"), "--music", path.join(root, "test/mix-music.mp3"), "-o", path.join(root, "outputs/mcp-mix-dry-cli.mp3"), "--duck-db", "12", "--dry-run"]);
+const mixDryCliJson = JSON.parse(mixDryCli.stdout);
+checkOk(mixDryCliJson.dry_run === true && near(mixDryCliJson.sidechain_threshold_db, -34.3, 1) && mixDryCliJson.commands[0].includes("sidechaincompress=threshold=0.019"), "CLI mix --dry-run reports the same calibrated threshold as MCP", `threshold ${mixDryCliJson.sidechain_threshold_db}`);
 
 // find: recursive substring search with probe info per match.
 const findContentRes = await client.callTool({

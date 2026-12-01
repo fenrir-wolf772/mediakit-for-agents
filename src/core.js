@@ -15556,13 +15556,21 @@ export async function receipt({ input, output, platform = null }) {
 // mix_sfx idea) drops short sounds at exact timestamps: each one is
 // delayed with adelay and mixed in AFTER the ducking, so a sting or
 // whoosh punches through instead of being ducked with the bed.
+// Calibration (lượt 221): the sidechain threshold is NOT fixed at
+// -30 dB — it is set from the measured RMS of the levelled voice
+// (duckParamsFor), so the bed drops by duck_db at speech level; the
+// old fixed threshold undershot by ~22% (9.4 dB measured for 12
+// requested) and collapsed entirely above 20 dB.
 
-/** Mean volume (dB) of the ducked music bed alone in [start, end). */
+/** Mean volume (dB) of the ducked music bed alone in [start, end). The
+ * duck object carries the calibrated threshold (see duckParamsFor) —
+ * the probe must use the same threshold as the render, or the reported
+ * measurement would not describe the mix that was written. */
 async function duckedBedVolume(voicePath, musicPath, voiceGainDb, musicVolume, duck, start, end) {
   const graph = [
     `[0:a]aresample=48000,acompressor=threshold=0.125:ratio=4:attack=1:release=250:detection=peak,volume=${voiceGainDb}dB[voice]`,
     `[1:a]aresample=48000,volume=${musicVolume}[bed]`,
-    `[bed][voice]sidechaincompress=threshold=0.0316:ratio=${duck.ratio}:attack=${duck.attack}:release=${duck.release}[ducked]`,
+    `[bed][voice]sidechaincompress=threshold=${duck.thresholdLinear ?? 0.0316}:ratio=${duck.ratio}:attack=${duck.attack}:release=${duck.release}[ducked]`,
     `[ducked]atrim=start=${start}:end=${end},volumedetect`,
   ].join(";");
   const { stderr } = await run(FFMPEG, [
@@ -15571,6 +15579,97 @@ async function duckedBedVolume(voicePath, musicPath, voiceGainDb, musicVolume, d
   ]);
   const m = stderr.match(/mean_volume:\s*(-?[\d.]+)\s*dB/);
   return m ? parseFloat(m[1]) : null;
+}
+
+// Ducking calibration (lượt 221 — hiệu chuẩn ratio ducking theo dB, ý
+// storia_studio + claude-video-studio, đo thật từ shortfall của mix):
+// sidechaincompress cuts the bed by (level - threshold) * (1 - 1/ratio)
+// dB at any instant, where level is the sidechain (voice) level in dB.
+// The old code fixed threshold at -30 dB (0.0316) and set ratio from
+// duckDb assuming the voice sits 20 dB above it — but the voice is
+// levelled to -16 LUFS, so the real excess is ~14 dB and the bed only
+// dropped ~0.78x the request (measured 9.4 dB for duck_db 12, 14.1 for
+// 18). duckParamsFor sets the threshold from the MEASURED speech RMS
+// instead: threshold = speechRms - excess, where excess is the dB the
+// voice must sit above threshold for the reduction at RMS level to
+// equal duckDb exactly. For duck <= 20 the ratio formula gives
+// (1 - 1/ratio) = duck/20, so excess is 20 dB (up to ratio rounding);
+// for duck > 20 the ratio formula goes negative (old code clamped it
+// to 1.2 and the duck collapsed to 2.6 dB measured) — instead the
+// ratio caps at 20 and the threshold goes deeper by duck/0.95. Pure.
+export function duckParamsFor({ duckDb, speechRmsDb }) {
+  const duck = num(duckDb, "duck_db", { min: 0, max: 24 });
+  if (duck === 0) return { ratio: 1, thresholdDb: null, thresholdLinear: null, expectedExcessDb: 0 };
+  const rms = num(speechRmsDb, "speech_rms_db", { min: -90, max: 0 });
+  const ratio = duck <= 20
+    ? Math.max(1.2, Math.min(20, +(20 / (20 - duck)).toFixed(2)))
+    : 20;
+  const excess = +(duck / (1 - 1 / ratio)).toFixed(2);
+  const thresholdDb = +(rms - excess).toFixed(2);
+  return { ratio, thresholdDb, thresholdLinear: +Math.pow(10, thresholdDb / 20).toFixed(6), expectedExcessDb: excess };
+}
+
+/** RMS (dB) of the voice AFTER mix()'s levelling chain (acompressor +
+ * gain) — the level the sidechain actually sees. Window [start, end)
+ * when given, else the whole file. Null when unmeasurable. The probe
+ * chain starts fresh at the window start while the real render's
+ * compressor has been running since the speech onset; attack is 1 ms,
+ * so the difference over a 0.4s window is negligible — and the
+ * post-render ducking measurement is the final arbiter anyway. */
+async function leveledVoiceRmsDb(voicePath, voiceGainDb, start, end) {
+  const trim = start !== null && end !== null ? `,atrim=start=${start}:end=${end}` : "";
+  const graph = `[0:a]aresample=48000,acompressor=threshold=0.125:ratio=4:attack=1:release=250:detection=peak,volume=${voiceGainDb}dB${trim},volumedetect`;
+  const { stderr } = await run(FFMPEG, ["-y", "-i", voicePath, "-vn", "-filter_complex", graph, "-f", "null", "-"]);
+  const m = stderr.match(/mean_volume:\s*(-?[\d.]+)\s*dB/);
+  return m ? parseFloat(m[1]) : null;
+}
+
+/** One linear correction step for the ducking threshold (lượt 221,
+ * step 2 of the calibration): reduction = (level - threshold) *
+ * (1 - 1/ratio), so moving the threshold by -error/(1-1/ratio) moves
+ * the reduction by +error, where error = requested - probe-measured.
+ * The RMS model of step 1 leaves a systematic overshoot (measured
+ * 12.9 dB for 12 requested on the tone fixture — the sidechain
+ * detector tracks between RMS and peak, crest-dependent, so no fixed
+ * offset can correct it); probing the real detector and correcting
+ * once lands on target instead. |error| <= 0.5 dB needs no correction.
+ * Pure. */
+export function correctDuckThreshold({ thresholdDb, duckDb, ratio, probeMeasuredDb }) {
+  const duck = num(duckDb, "duck_db", { min: 0, max: 24 });
+  const measured = num(probeMeasuredDb, "probe_measured_db", { min: -60, max: 60 });
+  const thr = num(thresholdDb, "threshold_db", { min: -90, max: 0 });
+  const r = num(ratio, "ratio", { min: 1, max: 20 });
+  const k = 1 - 1 / r;
+  const toLinear = (db) => +Math.pow(10, db / 20).toFixed(6);
+  if (k <= 0) return { thresholdDb: thr, thresholdLinear: toLinear(thr), correctionDb: 0 };
+  const error = duck - measured;
+  if (Math.abs(error) <= 0.5) return { thresholdDb: thr, thresholdLinear: toLinear(thr), correctionDb: 0 };
+  const correctionDb = +(-error / k).toFixed(2);
+  const next = +(thr + correctionDb).toFixed(2);
+  return { thresholdDb: next, thresholdLinear: toLinear(next), correctionDb };
+}
+
+/** Ducking measured on the ducked bed alone: mean volume in a speech
+ * window (0.1s into a speech stretch) vs a silence window (0.6s into
+ * a silence, past release). Null when no usable speech+gap pair
+ * exists or either probe fails — best-effort, never throws. The same
+ * windows serve the pre-render calibration probe and the post-render
+ * verification, so the two numbers are directly comparable. */
+async function measureDuckingDb(voicePath, musicPath, voiceGainDb, musicVolume, duckParams, silences, voiceDuration) {
+  const speechSegs = [];
+  let cursor = 0;
+  for (const s of silences) {
+    if (s.start > cursor) speechSegs.push([cursor, s.start]);
+    cursor = Math.max(cursor, s.end);
+  }
+  if (cursor < voiceDuration) speechSegs.push([cursor, voiceDuration]);
+  const speech = speechSegs.find(([a, b]) => b - a >= 0.6);
+  const gap = silences.find((s) => s.duration >= 1.1);
+  if (!speech || !gap) return null;
+  const speechVol = await duckedBedVolume(voicePath, musicPath, voiceGainDb, musicVolume, duckParams, +(speech[0] + 0.1).toFixed(3), +(speech[0] + 0.5).toFixed(3));
+  const gapVol = await duckedBedVolume(voicePath, musicPath, voiceGainDb, musicVolume, duckParams, +(gap.start + 0.6).toFixed(3), +(gap.start + 1.0).toFixed(3));
+  if (speechVol === null || gapVol === null) return null;
+  return +(gapVol - speechVol).toFixed(1);
 }
 
 export async function mix({
@@ -15626,11 +15725,75 @@ export async function mix({
     ? 0
     : Math.max(-12, Math.min(12, +(vTarget - voiceLufsBefore).toFixed(1)));
 
-  // sidechaincompress takes a LINEAR threshold (0-1), so -30 dB =
-  // 0.0316. Reduction for a voice ~20 dB over that threshold is
-  // (1 - 1/ratio) * 20 dB, so ratio follows from duckDb.
-  const ratio = duck === 0 ? 1 : Math.max(1.2, Math.min(20, +(20 / (20 - duck)).toFixed(2)));
-  const duckParams = { ratio, attack, release };
+  // Ducking calibration (lượt 221): the threshold follows the MEASURED
+  // speech RMS instead of a fixed -30 dB — see duckParamsFor. The RMS
+  // is measured on the first speech stretch (the same detectSilence the
+  // post-render measurement uses, run once here and reused below), so
+  // the voice the sidechain sees is the voice that sets the threshold.
+  // Fallbacks, in order: whole-file RMS, then the voice_lufs target (a
+  // voice too quiet to reach target after the +/-12 dB gain clamp still
+  // gets a threshold from its real level when measurable, not the target).
+  let speechRmsDb = null;
+  let speechRmsSource = null;
+  let silenceDet = null;
+  if (duck > 0) {
+    try {
+      silenceDet = await detectSilence(voicePath, { thresholdDb: -40, minDuration: 0.5 });
+      const speechSegs = [];
+      let cursor = 0;
+      for (const s of silenceDet.silences) {
+        if (s.start > cursor) speechSegs.push([cursor, s.start]);
+        cursor = Math.max(cursor, s.end);
+      }
+      if (cursor < voiceDuration) speechSegs.push([cursor, voiceDuration]);
+      const speech = speechSegs.find(([a, b]) => b - a >= 0.6);
+      if (speech) {
+        speechRmsDb = await leveledVoiceRmsDb(voicePath, voiceGainDb, +(speech[0] + 0.1).toFixed(3), +(speech[0] + 0.5).toFixed(3));
+        speechRmsSource = "speech_window";
+      }
+      if (speechRmsDb === null) {
+        speechRmsDb = await leveledVoiceRmsDb(voicePath, voiceGainDb, null, null);
+        speechRmsSource = "whole_file";
+      }
+    } catch {
+      speechRmsDb = null;
+      speechRmsSource = null;
+    }
+  }
+  if (speechRmsDb === null) {
+    speechRmsDb = vTarget;
+    speechRmsSource = duck > 0 ? "target" : "not_applicable";
+  }
+  const duckCal = duckParamsFor({ duckDb: duck, speechRmsDb });
+  const ratio = duckCal.ratio;
+  let thresholdDb = duckCal.thresholdDb;
+  let thresholdLinear = duckCal.thresholdLinear;
+  // Second calibration step (lượt 221): the RMS model leaves a
+  // systematic overshoot (measured 12.9 dB for 12 requested on the
+  // tone fixture — the sidechain detector tracks between RMS and peak,
+  // crest-dependent, so no fixed offset can correct it), so probe the
+  // ducking with the initial threshold and correct it once, linearly
+  // (correctDuckThreshold). One pass only, bounded and deterministic;
+  // a failed probe keeps the initial threshold and the post-render
+  // measurement reports the truth.
+  let probeMeasuredDb = null;
+  let correctionDb = 0;
+  if (duck > 0 && silenceDet) {
+    try {
+      const initial = { ratio, attack, release, thresholdLinear };
+      probeMeasuredDb = await measureDuckingDb(voicePath, musicPath, voiceGainDb, bedVol, initial, silenceDet.silences, voiceDuration);
+      if (probeMeasuredDb !== null) {
+        const corrected = correctDuckThreshold({ thresholdDb, duckDb: duck, ratio, probeMeasuredDb });
+        thresholdDb = corrected.thresholdDb;
+        thresholdLinear = corrected.thresholdLinear;
+        correctionDb = corrected.correctionDb;
+      }
+    } catch {
+      probeMeasuredDb = null;
+      correctionDb = 0;
+    }
+  }
+  const duckParams = { ratio, attack, release, thresholdLinear };
 
   const ext = path.extname(outPath).slice(1).toLowerCase();
   const audioCodec = voiceMeta.video
@@ -15662,7 +15825,7 @@ export async function mix({
   const graphParts = [
     `[0:a]aresample=48000,acompressor=threshold=0.125:ratio=4:attack=1:release=250:detection=peak,volume=${voiceGainDb}dB,asplit=2[voice][voice_sc]`,
     `[1:a]aresample=48000,volume=${bedVol}[bed]`,
-    `[bed][voice_sc]sidechaincompress=threshold=0.0316:ratio=${ratio}:attack=${attack}:release=${release}[ducked]`,
+    `[bed][voice_sc]sidechaincompress=threshold=${duckParams.thresholdLinear ?? 0.0316}:ratio=${ratio}:attack=${attack}:release=${release}[ducked]`,
     `[ducked][voice]amix=inputs=2:duration=first:normalize=0[mix]`,
   ];
   // SFX inputs are 2..N+1; each is delayed to its timestamp, then all
@@ -15739,6 +15902,11 @@ export async function mix({
       attack_ms: attack,
       release_ms: release,
       sidechain_ratio: ratio,
+      sidechain_threshold_db: thresholdDb,
+      duck_speech_rms_db: speechRmsDb,
+      duck_speech_rms_source: speechRmsSource,
+      duck_probe_measured_db: probeMeasuredDb,
+      duck_correction_db: correctionDb,
       voice_lufs_before: voiceLufsBefore,
       voice_lufs_target: vTarget,
       voice_gain_db: voiceGainDb,
@@ -15751,7 +15919,7 @@ export async function mix({
       duration_seconds: voiceDuration,
       has_video: Boolean(voiceMeta.video),
       commands,
-      note: "Dry run: no file written. Probes and the loudnorm measurement are read-only; they ran to compute voice_gain_db. With mastering on, the real run renders to <output>.unmastered<ext>, measures it, then masters with the measured values — the master command above is shown without measured_* values.",
+      note: "Dry run: no file written. Probes and the loudnorm measurement are read-only; they ran to compute voice_gain_db and the calibrated ducking threshold (speech RMS + one probe correction). With mastering on, the real run renders to <output>.unmastered<ext>, measures it, then masters with the measured values — the master command above is shown without measured_* values.",
     };
   }
   let twoPass = false;
@@ -15781,28 +15949,17 @@ export async function mix({
   // Measure the ducking actually achieved: a speech window vs a silence
   // window on the ducked bed alone. Speech windows sit 0.1s into a
   // speech stretch; silence windows 0.6s into a silence (past release),
-  // so attack/release tails do not pollute the numbers.
+  // so attack/release tails do not pollute the numbers. Same windows
+  // as the calibration probe, so this number is directly comparable to
+  // duck_probe_measured_db.
   let duckingMeasuredDb = null;
   if (duck > 0) {
     try {
-      const det = await detectSilence(voicePath, { thresholdDb: -40, minDuration: 0.5 });
-      const silences = det.silences;
-      const speechSegs = [];
-      let cursor = 0;
-      for (const s of silences) {
-        if (s.start > cursor) speechSegs.push([cursor, s.start]);
-        cursor = Math.max(cursor, s.end);
-      }
-      if (cursor < voiceDuration) speechSegs.push([cursor, voiceDuration]);
-      const speech = speechSegs.find(([a, b]) => b - a >= 0.6);
-      const gap = silences.find((s) => s.duration >= 1.1);
-      if (speech && gap) {
-        const speechVol = await duckedBedVolume(voicePath, musicPath, voiceGainDb, bedVol, duckParams, +(speech[0] + 0.1).toFixed(3), +(speech[0] + 0.5).toFixed(3));
-        const gapVol = await duckedBedVolume(voicePath, musicPath, voiceGainDb, bedVol, duckParams, +(gap.start + 0.6).toFixed(3), +(gap.start + 1.0).toFixed(3));
-        if (speechVol !== null && gapVol !== null) {
-          duckingMeasuredDb = +(gapVol - speechVol).toFixed(1);
-        }
-      }
+      // Reuse the detectSilence run from the calibration step when it
+      // succeeded — one decode, three uses (RMS, probe, measurement).
+      // A failed early run retries here.
+      const det = silenceDet ?? await detectSilence(voicePath, { thresholdDb: -40, minDuration: 0.5 });
+      duckingMeasuredDb = await measureDuckingDb(voicePath, musicPath, voiceGainDb, bedVol, duckParams, det.silences, voiceDuration);
     } catch {
       // Measurement is best-effort: the mix itself already succeeded.
       duckingMeasuredDb = null;
@@ -15819,6 +15976,9 @@ export async function mix({
     attack_ms: attack,
     release_ms: release,
     sidechain_ratio: ratio,
+    sidechain_threshold_db: thresholdDb,
+    duck_speech_rms_db: speechRmsDb,
+    duck_speech_rms_source: speechRmsSource,
     voice_lufs_before: voiceLufsBefore,
     voice_lufs_target: vTarget,
     voice_gain_db: voiceGainDb,
@@ -15828,6 +15988,9 @@ export async function mix({
     output_lufs: outputLufs,
     ...(warning ? { warning } : {}),
     ducking_measured_db: duckingMeasuredDb,
+    ducking_calibration: duck > 0
+      ? { requested_db: duck, measured_db: duckingMeasuredDb, within_1db: duckingMeasuredDb === null ? null : Math.abs(duckingMeasuredDb - duck) <= 1, probe_measured_db: probeMeasuredDb, correction_db: correctionDb }
+      : null,
     sfx: sfxList,
     sfx_count: sfxList.length,
     duration_seconds: outMeta.duration_seconds,

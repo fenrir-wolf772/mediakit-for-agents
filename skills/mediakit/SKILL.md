@@ -351,10 +351,18 @@ unzipping; never re-zip by hand (the checksums would no longer match).
 ### 11. Mix voice over music: duck, don't just turn the bed down
 A flat `music_volume` buries the voice or leaves the bed inaudible in
 gaps. `mix` ducks instead: the bed sits at `music_volume` in gaps and
-drops by `duck_db` under speech. Trust `ducking_measured_db`, not the
-parameter — the compressor's real reduction depends on the voice level,
-so if the measured depth is far from `duck_db`, raise/lower `duck_db`
-and re-run. If the voice is much quieter than the bed, level it first
+drops by `duck_db` under speech. The threshold is calibrated, not
+fixed — `mix` measures the levelled voice's RMS in the first speech
+stretch, sets the sidechain threshold from it, then corrects once by
+probing the ducking the real detector achieves — so the bed drops by
+`duck_db` within 1 dB (measured 6.4/12.0/18.0/24.1 for 6/12/18/24 on
+the tone fixture), including `duck_db` above 20. Trust
+`ducking_measured_db` and `ducking_calibration.within_1db`, not the
+parameter: if the measured depth is far from `duck_db`, the result
+says so instead of silently undershooting. A continuous voice with no
+silence gap ≥ 1.1s cannot be probe-verified (`measured_db` null) — the
+threshold is still RMS-calibrated, but the number is unproven. If the
+voice is much quieter than the bed, level it first
 (`loudness` on the voice alone, or `mix`'s own `voice_lufs` levelling).
 If the voice file is a video, its video stream is copied through, so
 `mix` can be the last audio step before `check`/`package`.
