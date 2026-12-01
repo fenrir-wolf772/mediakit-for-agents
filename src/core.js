@@ -240,7 +240,35 @@ export class MediaKitError extends Error {
     // the admission gate's computed wait, in whole seconds.
     if (opts.retryable === true) this.retryable = true;
     if (opts.retryAfterSeconds != null) this.retryAfterSeconds = opts.retryAfterSeconds;
+    // Run timing (lượt 223, ý mrdainami/ffmpeg-mcp: run() returns
+    // durationMs/timedOut/signal): when an ffmpeg/ffprobe spawn fails,
+    // the error carries how long the spawn lived and whether the
+    // timeout killed it — the envelope surfaces it, so a failure
+    // names its cost instead of only its message.
+    if (opts.timing) this.timing = opts.timing;
   }
+}
+
+// Wall-clock timing for one ffmpeg/ffprobe spawn (lượt 223): pure,
+// unit-tested without spawning. `err` is the execFile callback error
+// (null on success). A timeout kill is the only way our spawns die
+// by signal — execFile kills with SIGTERM past `timeout` (measured:
+// 200 ms timeout → {code: null, signal: "SIGTERM", killed: true}
+// after 212 ms) — so killed === true means timed_out. `signal` is
+// the signal that ended the child, null when it exited normally.
+export function timingForRun(startedMs, err = null) {
+  return {
+    duration_ms: Math.max(0, Date.now() - startedMs),
+    timed_out: err?.killed === true,
+    signal: err?.signal ?? null,
+  };
+}
+
+function runError(cmd, err, stderr, startedMs) {
+  const detail = (stderr || "").trim().split("\n").slice(-5).join(" | ");
+  const timing = timingForRun(startedMs, err);
+  const message = `${cmd} failed: ${err.message}${detail ? ` — ${detail}` : ""}`;
+  return new MediaKitError(message, "FFMPEG_FAILED", { timing });
 }
 
 // Which error codes are transient by construction — a caller that
@@ -376,32 +404,35 @@ export function explainError(err, { tool = null, args = null } = {}) {
   return { kind: fixes.length ? fixes[0].kind : "none", fixes };
 }
 
-function runCapture(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
+export function runCapture(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
   // Like run(), but for non-ffmpeg helpers (the ASR python script):
   // same timeout/buffer discipline, a neutral error code, and the
   // helper's own stderr instead of an ffmpeg-labelled message.
+  // Timing rides along (lượt 223): success resolves with it, failure
+  // carries it on the error.
   return new Promise((resolve, reject) => {
+    const startedMs = Date.now();
     execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         const detail = (stderr || "").trim().split("\n").filter(Boolean).slice(-5).join(" | ");
-        reject(new MediaKitError(`${cmd} failed: ${err.message}${detail ? ` — ${detail}` : ""}`, "ASR_FAILED"));
+        reject(new MediaKitError(`${cmd} failed: ${err.message}${detail ? ` — ${detail}` : ""}`, "ASR_FAILED", { timing: timingForRun(startedMs, err) }));
       } else {
-        resolve({ stdout, stderr });
+        resolve({ stdout, stderr, ...timingForRun(startedMs) });
       }
     });
   });
 }
 
-function run(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
+export function run(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
   return new Promise((resolve, reject) => {
+    const startedMs = Date.now();
     // -threads is an ffmpeg-only knob (ffprobe rejects it): inject
     // only for the ffmpeg binary, never for ffprobe/ASR helpers.
     execFile(cmd, cmd === FFMPEG ? withFfmpegThreads(args) : args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
-        const detail = (stderr || "").trim().split("\n").slice(-5).join(" | ");
-        reject(new MediaKitError(`${cmd} failed: ${err.message}${detail ? ` — ${detail}` : ""}`, "FFMPEG_FAILED"));
+        reject(runError(cmd, err, stderr, startedMs));
       } else {
-        resolve({ stdout, stderr });
+        resolve({ stdout, stderr, ...timingForRun(startedMs) });
       }
     });
   });
@@ -411,14 +442,14 @@ function run(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
 // string — for rawvideo pixel data, where decoding as text would
 // corrupt the bytes. Used by the extract_frames --dedup pass (16x16
 // gray thumbs, one decode, 256 bytes per frame).
-function runRaw(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
+export function runRaw(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
   return new Promise((resolve, reject) => {
+    const startedMs = Date.now();
     execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, encoding: "buffer" }, (err, stdout, stderr) => {
       if (err) {
-        const detail = (stderr || "").toString().trim().split("\n").slice(-5).join(" | ");
-        reject(new MediaKitError(`${cmd} failed: ${err.message}${detail ? ` — ${detail}` : ""}`, "FFMPEG_FAILED"));
+        reject(runError(cmd, err, (stderr || "").toString(), startedMs));
       } else {
-        resolve({ stdout, stderr: (stderr || "").toString() });
+        resolve({ stdout, stderr: (stderr || "").toString(), ...timingForRun(startedMs) });
       }
     });
   });
@@ -541,11 +572,12 @@ export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgr
       const fraction = parsed.outTimeMs === null ? lastFraction < 0 ? 0 : lastFraction : parsed.outTimeMs / 1000 / totalSeconds;
       emit(fraction, { frame: parsed.frame, fps: parsed.fps, speed: parsed.speed, outTimeMs: parsed.outTimeMs }, parsed.done);
     };
+    const startedMs = Date.now();
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
       try { child.kill("SIGKILL"); } catch { /* already gone */ }
-      reject(new MediaKitError(`ffmpeg timed out after ${timeoutMs} ms`, "FFMPEG_FAILED"));
+      reject(new MediaKitError(`ffmpeg timed out after ${timeoutMs} ms`, "FFMPEG_FAILED", { timing: { duration_ms: Math.max(0, Date.now() - startedMs), timed_out: true, signal: "SIGKILL" } }));
     }, timeoutMs);
     child.stdout.on("data", (chunk) => {
       stdoutBuf += chunk.toString("utf8");
@@ -579,9 +611,9 @@ export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgr
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      reject(new MediaKitError(`ffmpeg failed to start: ${err.message}`, "FFMPEG_FAILED"));
+      reject(new MediaKitError(`ffmpeg failed to start: ${err.message}`, "FFMPEG_FAILED", { timing: timingForRun(startedMs) }));
     });
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -592,10 +624,10 @@ export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgr
       }
       if (code === 0) {
         emit(1, { frame: null, fps: null, speed: null, outTimeMs: null }, true);
-        resolve({ stdout: "", stderr: stderrLines.join("\n") });
+        resolve({ stdout: "", stderr: stderrLines.join("\n"), ...timingForRun(startedMs) });
       } else {
         const detail = stderrLines.join(" | ");
-        reject(new MediaKitError(`ffmpeg failed: exited with code ${code}${detail ? ` — ${detail}` : ""}`, "FFMPEG_FAILED"));
+        reject(new MediaKitError(`ffmpeg failed: exited with code ${code}${detail ? ` — ${detail}` : ""}`, "FFMPEG_FAILED", { timing: { duration_ms: Math.max(0, Date.now() - startedMs), timed_out: false, signal: signal ?? null } }));
       }
     });
   });
@@ -21570,7 +21602,7 @@ export async function manifest({ manifestPath, output = null, cache = true, dryR
           r = await s.spec.run(curInput, s.spec.probeOnly ? null : stepOut, s.resolved);
         } catch (e) {
           const code = e instanceof MediaKitError ? e.code : "ERROR";
-          throw new MediaKitError(`manifest step ${s.index + 1} (${s.tool}) failed: ${e.message} [${code}] — intermediates kept in ${tmpDir}`, code);
+          throw new MediaKitError(`manifest step ${s.index + 1} (${s.tool}) failed: ${e.message} [${code}] — intermediates kept in ${tmpDir}`, code, e?.timing ? { timing: e.timing } : {});
         }
         stepResults.push({ index: s.index, tool: s.tool, args: s.args, status: "ok", elapsed_ms: Date.now() - stepStarted, output: s.spec.probeOnly ? curInput : stepOut, result: r });
         if (cache) {
@@ -27884,11 +27916,22 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         checkpointDoc = assembleCheckpointBase({ plan, mode, previewSeconds: isPreview ? renderTotalSeconds : null, opts, outputDir: outDirAbs });
       }
     }
+    // Render timing (lượt 223): wall-clock per phase, so the director
+    // sees which phase ate the render — a cached shot reports its
+    // small copy time honestly instead of pretending to encode.
+    const shotTimings = [];
+    let joinMs = 0;
+    let audioMs = 0;
+    let muxMs = 0;
+    let captionsMs = 0;
+    let qaMs = null;
     for (const [i, shot] of renderShotsBuilt.entries()) {
       emitProgress("shots", i / renderShotsBuilt.length, shot.id);
+      const shotStartedMs = Date.now();
       const r = await assembleCachedShot(plan, shot, opts, tmpDir, (frac, detail) => {
         emitProgress("shots", (i + frac) / renderShotsBuilt.length, detail);
       });
+      shotTimings.push({ id: shot.id, kind: shot.kind, duration_ms: Math.max(0, Date.now() - shotStartedMs), cached: r.cached });
       if (r.cached) cacheHits++;
       segmentPaths.push(r.path);
       if (checkpointAbs) {
@@ -27907,6 +27950,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     emitProgress("shots", 1);
     const videoOnlyPath = path.join(tmpDir, "video-only.mp4");
     emitProgress("join", 0);
+    const joinStartedMs = Date.now();
     if (joins.length === 0) {
       const listPath = path.join(tmpDir, "concat.txt");
       await writeFile(listPath, segmentPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n") + "\n", "utf8");
@@ -27916,6 +27960,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         emitProgress("join", frac, p?.speed != null ? `join · ${p.speed}x` : "join");
       }, renderTotalSeconds, timeouts.join_ms);
     }
+    joinMs = Math.max(0, Date.now() - joinStartedMs);
     emitProgress("join", 1);
     const concatFrames = await countVideoFrames(videoOnlyPath);
     if (concatFrames !== renderTotalFrames) {
@@ -27926,6 +27971,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     // so it reports 0..0.5 of the stage and the mix completes it — an
     // approximation of the work split, stated here, not a measurement.
     emitProgress("audio", 0);
+    const audioStartedMs = Date.now();
     const paddedPath = path.join(tmpDir, "voice-padded.m4a");
     await buildPaddedVoice(plan, renderTotalSeconds, paddedPath, (frac, p) => {
       emitProgress("audio", frac * 0.5, p?.speed != null ? `voice · ${p.speed}x` : "voice");
@@ -27957,6 +28003,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       audioLevelsApplied = leveled.applied;
       audioPath = leveledPath;
     }
+    audioMs = Math.max(0, Date.now() - audioStartedMs);
     emitProgress("audio", 1);
     // Chapters (render only): an ffmetadata sidecar with one
     // [CHAPTER] per entry — the last chapter runs to the film end.
@@ -27980,11 +28027,14 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     muxArgs.push("-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "copy", "-t", String(renderTotalSeconds));
     if (chapterPath) muxArgs.push("-map_metadata", "2", "-map_chapters", "2");
     muxArgs.push("-movflags", "+faststart", muxedPath);
+    const muxStartedMs = Date.now();
     await run(FFMPEG, muxArgs);
+    muxMs = Math.max(0, Date.now() - muxStartedMs);
     emitProgress("mux", 1);
     const finalName = isPreview ? "preview.mp4" : "final.mp4";
     const finalPath = path.join(outDirAbs, finalName);
     emitProgress("captions", 0);
+    const captionsStartedMs = Date.now();
     if (plan.captions) {
       const bv = plan.styleValues?.burn_captions ?? { font_size: null, margin_v: null, style: "background" };
       // Locked burn values are tuned for the manifest size
@@ -28017,6 +28067,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     } else {
       await copyFile(muxedPath, finalPath);
     }
+    captionsMs = Math.max(0, Date.now() - captionsStartedMs);
     emitProgress("captions", 1);
     const finalProbe = await probe(finalPath);
     const finalFrames = await countVideoFrames(finalPath);
@@ -28024,7 +28075,22 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       throw new MediaKitError(`assemble ${finalName} has ${finalFrames} frames, expected ${renderTotalFrames}`, "ASSEMBLE_FRAME_MISMATCH");
     }
     const finalLufs = finalProbe.audio ? await measureLoudness(finalPath) : null;
-    const elapsed = +((Date.now() - startedAt) / 1000).toFixed(1);
+    const totalMs = Math.max(0, Date.now() - startedAt);
+    let elapsed = +(totalMs / 1000).toFixed(1);
+    // Render timing (lượt 223): per-phase wall-clock. The phases are
+    // sequential and disjoint inside the total window, so total_ms is
+    // always >= their sum (probes and frame counts sit outside the
+    // phases but inside the total). Preview runs no QA pass, so its
+    // qa_ms is null, not 0 — 0 would claim a pass that never ran.
+    const renderTiming = {
+      total_ms: totalMs,
+      shots: shotTimings,
+      join_ms: joinMs,
+      audio_ms: audioMs,
+      mux_ms: muxMs,
+      captions_ms: captionsMs,
+      qa_ms: qaMs,
+    };
     if (isPreview) {
       const previewDoc = {
         ...base,
@@ -28037,6 +28103,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         ...(audioLevelsApplied.length ? { audio_levels: audioLevelsApplied } : {}),
         transition_warnings: previewWarnings,
         timeout: timeouts,
+        timing: renderTiming,
         elapsed_seconds: elapsed,
         ...(planDoc ? { plan_file: planAbs, ...(planDoc.exportable === false ? { plan_blockers: planDoc.blockers ?? [] } : {}) } : {}),
       };
@@ -28048,7 +28115,16 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       };
     }
     emitProgress("qa", 0);
+    const qaStartedMs = Date.now();
     const qa = await qaReport({ input: finalPath, target: "any", expectedDuration: plan.total_seconds });
+    qaMs = Math.max(0, Date.now() - qaStartedMs);
+    renderTiming.qa_ms = qaMs;
+    // The total covers the whole render including QA (the preview
+    // total above stops before QA because a preview runs none) — so
+    // elapsed_seconds moves with it, and total_ms stays >= the sum
+    // of the sequential phases.
+    renderTiming.total_ms = Math.max(0, Date.now() - startedAt);
+    elapsed = +(renderTiming.total_ms / 1000).toFixed(1);
     emitProgress("qa", 1);
     const finalSha = await hashFile(finalPath);
     const receipt = {
@@ -28088,6 +28164,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       shots_run: renderShots.length,
       ...(audioLevelsApplied.length ? { audio_levels: audioLevelsApplied } : {}),
       joins: joins.map((j) => ({ into_shot: renderShotsBuilt[j.index]?.id ?? null, type: j.type, duration_seconds: j.durationSeconds, offset_seconds: j.offsetSeconds })),
+      timing: renderTiming,
       elapsed_seconds: elapsed,
       final: {
         duration_seconds: finalProbe.duration_seconds,
@@ -28124,7 +28201,9 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     // Intermediates are kept on failure so the broken shot can be
     // inspected and re-run by hand; the error names the directory.
     if (e instanceof MediaKitError && !e.message.includes(tmpDir)) {
-      throw new MediaKitError(`${e.message} — intermediates kept in ${tmpDir}`, e.code);
+      // A re-wrap must not drop the run timing the original error
+      // carried (lượt 223) — the failure still names its cost.
+      throw new MediaKitError(`${e.message} — intermediates kept in ${tmpDir}`, e.code, e.timing ? { timing: e.timing } : {});
     }
     throw e;
   } finally {

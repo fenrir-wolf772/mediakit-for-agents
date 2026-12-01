@@ -31,7 +31,10 @@ async function safe(fn) {
     // from core.explainError (retry / switch / fix-arg / check-env /
     // none); safe() has no tool/args context, so a retry fix here is
     // label-only and the transport wrappers fill in tool + args.
-    const body = { error: err.message, code: err.code ?? "ERROR", ...core.errorRetryInfo(err), explain: core.explainError(err) };
+    // Run timing (lượt 223): when the failure came from an ffmpeg /
+    // ffprobe spawn, the body names how long that spawn lived and
+    // whether the timeout killed it — the same fields run() returns.
+    const body = { error: err.message, code: err.code ?? "ERROR", ...(err.timing ? { timing: err.timing } : {}), ...core.errorRetryInfo(err), explain: core.explainError(err) };
     return {
       content: [{ type: "text", text: JSON.stringify(body, null, 2) }],
       isError: true,

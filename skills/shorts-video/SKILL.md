@@ -237,7 +237,7 @@ when too early to tell) with `estimate_basis` naming how it was
 derived — `progress-rate` from the rate over the most recent 30s of
 the percent history when that window holds at least 2 points, else
 the whole-run average rate — a guide for the user, never a promise. Long renders get an adaptive ffmpeg timeout, estimated from duration × resolution × fps × pass kind × preset (floor 300s, cap 1h — disclosed as `timeout` in the plan and the receipts), so a long film no longer dies on the flat 300s cap; a busy machine can still exceed the estimate, so raise the cap further with
-`MEDIAKIT_FFMPEG_TIMEOUT_MS` (60000–3600000). A shot after the first may carry
+`MEDIAKIT_FFMPEG_TIMEOUT_MS` (60000–3600000). Preview and render receipts also carry `timing` — per-phase wall-clock for the render just run (`total_ms`, per-shot `duration_ms` + `cached`, `join_ms`/`audio_ms`/`mux_ms`/`captions_ms`/`qa_ms`; preview `qa_ms` is null, not 0) — read it to see which phase ate the render before guessing at a fix. And when a render fails inside ffmpeg, the error body carries the same shape for that one spawn (`timing: {duration_ms, timed_out, signal}`): a timeout kill reports `timed_out: true`, and `duration_ms` is measured until the child actually exits, not until the timeout fires (ffmpeg with `-threads` takes ~1s to die after SIGTERM, so the number runs past the timeout). A shot after the first may carry
 `transition: {type, duration}` (one of the 58 xfade names — see the
 `transitions` tool for the catalog grouped by family,
 centered on the cut, video-only — the audio never moves); a

@@ -256,6 +256,7 @@ export async function invokeTool(name, args) {
     err.retry = { tool: name, arguments: parsed.data };
     err.retryable = body.retryable === true;
     if (body.retry_after_seconds != null) err.retry_after_seconds = body.retry_after_seconds;
+    if (body.timing) err.timing = body.timing;
     record(body, "error", err.code);
     throw err;
   }
@@ -280,6 +281,7 @@ function sendJson(res, status, obj) {
 function sendError(res, err) {
   const status = err.status ?? STATUS_BY_CODE[err.code] ?? 500;
   const body = { error: err.message, code: err.code ?? "ERROR" };
+  if (err.timing) body.timing = err.timing;
   if (err.retry) body.retry = err.retry;
   if (err.retryable !== undefined) body.retryable = err.retryable;
   if (err.retry_after_seconds != null) body.retry_after_seconds = err.retry_after_seconds;
