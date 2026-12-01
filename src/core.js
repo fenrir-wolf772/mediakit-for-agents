@@ -2681,7 +2681,7 @@ function sharpnessPercentile(sorted, p) {
 // fps/duration are unknown, or when the decode yields no values
 // (callers decide whether null is a loud failure or a soft one —
 // the tool fails loudly, stabilize treats it as unavailable proof).
-export async function measureSharpnessCurve(inPath, samples = 10) {
+export async function measureSharpnessCurve(inPath, samples = 10, diag = null) {
   const meta = await probe(inPath);
   if (!meta.video || meta.video.fps == null || meta.duration_seconds == null) return null;
   const fps = meta.video.fps;
@@ -2695,9 +2695,21 @@ export async function measureSharpnessCurve(inPath, samples = 10) {
     ({ stderr } = await run(FFMPEG, [
       "-hide_banner", "-nostats", "-i", inPath,
       "-vf", `select='${sel}',scale=${SHARPNESS_PROBE_WIDTH}:-2,format=gray,convolution=${LAPLACIAN_KERNEL},signalstats,metadata=print:key=lavfi.signalstats.YAVG`,
-      "-vsync", "0", "-f", "null", "-",
+      // -fps_mode passthrough, NOT -vsync 0: ffmpeg removed -vsync
+      // in master (BtbN N-129410, 2026-11-30) — "Unrecognized
+      // option 'vsync'", exit 8 — which broke CI L226 when apt
+      // failed 3x and the runner fell back to the master build.
+      // passthrough is the exact equivalent of vsync 0 (each
+      // selected frame passes through once, no CFR resampling);
+      // YAVG values verified identical on 8.1.2 and N-129410.
+      "-fps_mode", "passthrough", "-f", "null", "-",
     ]));
-  } catch {
+  } catch (err) {
+    // `diag` (optional, caller-owned) receives the ffmpeg failure
+    // text — the tool surfaces it, stabilize keeps treating null
+    // as "proof unavailable". A bare null hid the real cause on
+    // CI L226 (no ffmpeg stderr anywhere in the log).
+    if (diag) diag.error = err.message;
     return null;
   }
   const vals = [...stderr.matchAll(/lavfi\.signalstats\.YAVG=([0-9.]+)/g)].map((m) => +m[1]);
@@ -2720,8 +2732,9 @@ export async function sharpness({ input, samples = 10 }) {
   const n = num(samples, "samples", { min: 2, max: 60, integer: true });
   const meta = await probe(inPath);
   if (!meta.video) throw new MediaKitError("sharpness needs a video input", "INVALID_ARG");
-  const curve = await measureSharpnessCurve(inPath, n);
-  if (!curve) throw new MediaKitError(`could not measure sharpness of ${inPath}`, "MEASURE_FAILED");
+  const diag = {};
+  const curve = await measureSharpnessCurve(inPath, n, diag);
+  if (!curve) throw new MediaKitError(`could not measure sharpness of ${inPath}${diag.error ? ` — ${String(diag.error).slice(-300)}` : ""}`, "MEASURE_FAILED");
   const blurryThreshold = +(curve.p90 * SHARPNESS_BLURRY_FRACTION).toFixed(4);
   const blurrySamples = curve.samples.filter((s) => s.value < blurryThreshold).length;
   return {

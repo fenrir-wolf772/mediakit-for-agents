@@ -264,8 +264,9 @@ only when no template fits — template params merge over
 defaults, unknown names fail validate. Each template also declares
 `faceSafe` + `timingHint` (only `rings` keeps the frame center clear;
 title-card/slide-in/spring-in are hook cards, bounce is a core beat),
-and `readiness` (`ready` — a shipped film verified its cuts;
-`preview` — renders but unverified: slide-in; `draft` —
+and `readiness` (`ready` — a shipped film verified its cuts; all
+five templates are ready since luot 227, so `preview` — renders but
+unverified — currently matches nothing; `draft` —
 never shipped). `list-templates` shows only ready templates by
 default (`--readiness all` to see the whole shelf), and `diagnose`
 warns when a template is used in the wrong slot or role, or when a
