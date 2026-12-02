@@ -15849,12 +15849,24 @@ export function correctDuckThreshold({ thresholdDb, duckDb, ratio, probeMeasured
   const r = num(ratio, "ratio", { min: 1, max: 20 });
   const k = 1 - 1 / r;
   const toLinear = (db) => +Math.pow(10, db / 20).toFixed(6);
-  if (k <= 0) return { thresholdDb: thr, thresholdLinear: toLinear(thr), correctionDb: 0 };
+  if (k <= 0) return { thresholdDb: thr, thresholdLinear: toLinear(thr), correctionDb: 0, probeDistrusted: false };
   const error = duck - measured;
-  if (Math.abs(error) <= 0.5) return { thresholdDb: thr, thresholdLinear: toLinear(thr), correctionDb: 0 };
+  if (Math.abs(error) <= 0.5) return { thresholdDb: thr, thresholdLinear: toLinear(thr), correctionDb: 0, probeDistrusted: false };
+  // Lượt 230, two guards. (1) A wild probe reading is a measurement
+  // artifact, not ducking: on a bursty bed the speech/gap windows
+  // catch drum hits, not the ducked level (bpm-drum-120: the probe
+  // read 24.7 dB for 8 requested, which would have "corrected" the
+  // threshold to +5.89 dB and crashed ffmpeg — sidechaincompress
+  // rejects a linear threshold above 1). The probe exists to fix the
+  // systematic ~1 dB overshoot of the RMS model (lượt 221), so an
+  // error over 6 dB — 6x that regime — is distrusted and the
+  // RMS-model threshold is kept instead. (2) The corrected threshold
+  // is clamped to [-90, 0] dB in any case: the function must never
+  // return a threshold ffmpeg cannot use, whatever the inputs are.
+  if (Math.abs(error) > 6) return { thresholdDb: thr, thresholdLinear: toLinear(thr), correctionDb: 0, probeDistrusted: true };
   const correctionDb = +(-error / k).toFixed(2);
-  const next = +(thr + correctionDb).toFixed(2);
-  return { thresholdDb: next, thresholdLinear: toLinear(next), correctionDb };
+  const next = Math.min(0, Math.max(-90, +(thr + correctionDb).toFixed(2)));
+  return { thresholdDb: next, thresholdLinear: toLinear(next), correctionDb, probeDistrusted: false };
 }
 
 /** Ducking measured on the ducked bed alone: mean volume in a speech
@@ -15862,7 +15874,14 @@ export function correctDuckThreshold({ thresholdDb, duckDb, ratio, probeMeasured
  * a silence, past release). Null when no usable speech+gap pair
  * exists or either probe fails — best-effort, never throws. The same
  * windows serve the pre-render calibration probe and the post-render
- * verification, so the two numbers are directly comparable. */
+ * verification, so the two numbers are directly comparable. Lượt 230:
+ * each window spans up to 2s, not 0.4s — a 0.4s window on a bursty
+ * bed catches 0 or 1 hits depending on phase (the drum bed's hits
+ * sit on the 0.5s grid, so the old speech window [0.1,0.5) caught
+ * only a decay tail while the gap window [2.62,3.02) caught a full
+ * hit at 3.0s, and the probe read 24.7 dB of "ducking" for 8
+ * requested). Over ~2s each window holds several hits and the phase
+ * error washes out to ~1 dB. */
 async function measureDuckingDb(voicePath, musicPath, voiceGainDb, musicVolume, duckParams, silences, voiceDuration) {
   const speechSegs = [];
   let cursor = 0;
@@ -15871,11 +15890,11 @@ async function measureDuckingDb(voicePath, musicPath, voiceGainDb, musicVolume, 
     cursor = Math.max(cursor, s.end);
   }
   if (cursor < voiceDuration) speechSegs.push([cursor, voiceDuration]);
-  const speech = speechSegs.find(([a, b]) => b - a >= 0.6);
-  const gap = silences.find((s) => s.duration >= 1.1);
+  const speech = speechSegs.find(([a, b]) => b - a >= 1.1);
+  const gap = silences.find((s) => s.duration >= 1.6);
   if (!speech || !gap) return null;
-  const speechVol = await duckedBedVolume(voicePath, musicPath, voiceGainDb, musicVolume, duckParams, +(speech[0] + 0.1).toFixed(3), +(speech[0] + 0.5).toFixed(3));
-  const gapVol = await duckedBedVolume(voicePath, musicPath, voiceGainDb, musicVolume, duckParams, +(gap.start + 0.6).toFixed(3), +(gap.start + 1.0).toFixed(3));
+  const speechVol = await duckedBedVolume(voicePath, musicPath, voiceGainDb, musicVolume, duckParams, +(speech[0] + 0.1).toFixed(3), +Math.min(speech[1], speech[0] + 2.1).toFixed(3));
+  const gapVol = await duckedBedVolume(voicePath, musicPath, voiceGainDb, musicVolume, duckParams, +(gap.start + 0.6).toFixed(3), +Math.min(gap.end, gap.start + 2.6).toFixed(3));
   if (speechVol === null || gapVol === null) return null;
   return +(gapVol - speechVol).toFixed(1);
 }
@@ -15885,33 +15904,53 @@ export async function mix({
   musicVolume = 0.3, duckDb = 12, attackMs = 100, releaseMs = 400,
   voiceLufs = -16, targetLufs = -14, master = true, dryRun = false,
   sfx = [],
+  musicFadeInSeconds = 0, musicFadeOutSeconds = 0,
 }) {
   const voicePath = await requireInput(voice, "voice file");
-  const musicPath = await requireInput(music, "music file");
-  const outPath = await prepareOutput(output, [voicePath, musicPath]);
+  // The bed is optional since lượt 230: a film that only asks for
+  // SFX (no music_beat/music_query, no explicit music.path) still
+  // mixes — voice + SFX, no sidechain. A voice alone is not a mix:
+  // it goes through loudness() instead.
+  const hasMusic = music !== null && music !== undefined;
+  const musicPath = hasMusic ? await requireInput(music, "music file") : null;
+  const outPath = await prepareOutput(output, hasMusic ? [voicePath, musicPath] : [voicePath]);
   const bedVol = num(musicVolume, "music_volume", { min: 0, max: 1 });
   const duck = num(duckDb, "duck_db", { min: 0, max: 24 });
   const attack = num(attackMs, "attack_ms", { min: 1, max: 1000, integer: true });
   const release = num(releaseMs, "release_ms", { min: 10, max: 5000, integer: true });
   const vTarget = num(voiceLufs, "voice_lufs", { min: -70, max: 0 });
   const mTarget = master ? num(targetLufs, "target_lufs", { min: -70, max: 0 }) : null;
+  const fadeIn = num(musicFadeInSeconds, "music_fade_in_seconds", { min: 0, max: 300 });
+  const fadeOut = num(musicFadeOutSeconds, "music_fade_out_seconds", { min: 0, max: 300 });
 
   const voiceMeta = await probe(voicePath);
   if (!voiceMeta.audio) throw new MediaKitError("mix needs an audio stream in the voice file", "INVALID_ARG");
-  const musicMeta = await probe(musicPath);
-  if (!musicMeta.audio) throw new MediaKitError("mix needs an audio stream in the music file", "INVALID_ARG");
+  const musicMeta = hasMusic ? await probe(musicPath) : null;
+  if (hasMusic && !musicMeta.audio) throw new MediaKitError("mix needs an audio stream in the music file", "INVALID_ARG");
   const voiceDuration = voiceMeta.duration_seconds;
   if (voiceDuration === null) throw new MediaKitError("could not read voice duration", "PROBE_FAILED");
+  // Fades live on the bed branch, so they need a bed — and they must
+  // fit inside the voice: a fade-out starting past the voice end
+  // would never trigger, and overlapping fades would fight each
+  // other, so both are refused loudly instead of silently doing
+  // nothing.
+  if (hasMusic && fadeIn >= voiceDuration) throw new MediaKitError(`music_fade_in_seconds (${fadeIn}s) must be shorter than the voice (${voiceDuration}s)`, "INVALID_ARG");
+  if (hasMusic && fadeOut >= voiceDuration) throw new MediaKitError(`music_fade_out_seconds (${fadeOut}s) must be shorter than the voice (${voiceDuration}s)`, "INVALID_ARG");
+  if (hasMusic && fadeIn + fadeOut >= voiceDuration) throw new MediaKitError(`music fades (${fadeIn}s in + ${fadeOut}s out) must fit inside the voice (${voiceDuration}s)`, "INVALID_ARG");
 
-  // SFX list: [{ file, at (seconds or MM:SS), volume 0-1 }]. Each file
-  // must have audio, and the timestamp must fall inside the voice —
-  // a sting landing after the mix ends would be silently cut by
-  // amix duration=first, so refuse it loudly instead.
-  if (!Array.isArray(sfx)) throw new MediaKitError("sfx must be a list of {file, at, volume}", "INVALID_ARG");
+  // SFX list: [{ file, at (seconds or MM:SS), volume 0-1, duration? }].
+  // Each file must have audio, and the timestamp must fall inside
+  // the voice — a sting landing after the mix ends would be silently
+  // cut by amix duration=first, so refuse it loudly instead. A
+  // duration trims the SFX with atrim (an SFX longer than its slot
+  // is cut, not kept) and the same rule applies to the trimmed end:
+  // a duration running past the voice end is refused, not clipped.
+  if (!Array.isArray(sfx)) throw new MediaKitError("sfx must be a list of {file, at, volume, duration?}", "INVALID_ARG");
   if (sfx.length > 16) throw new MediaKitError(`at most 16 sfx entries, got ${sfx.length}`, "INVALID_ARG");
+  if (!hasMusic && sfx.length === 0) throw new MediaKitError("mix needs a music bed or at least one sfx — a voice alone goes through loudness()", "INVALID_ARG");
   const sfxList = [];
   for (const [i, entry] of sfx.entries()) {
-    if (!entry || typeof entry !== "object") throw new MediaKitError(`sfx[${i}] must be an object {file, at, volume}`, "INVALID_ARG");
+    if (!entry || typeof entry !== "object") throw new MediaKitError(`sfx[${i}] must be an object {file, at, volume, duration?}`, "INVALID_ARG");
     const sfxPath = await requireInput(entry.file, `sfx[${i}] file`);
     const sfxMeta = await probe(sfxPath);
     if (!sfxMeta.audio) throw new MediaKitError(`sfx[${i}] needs an audio stream in ${entry.file}`, "INVALID_ARG");
@@ -15919,10 +15958,16 @@ export async function mix({
     if (atSeconds >= voiceDuration) {
       throw new MediaKitError(`sfx[${i}] at ${atSeconds}s is past the voice end (${voiceDuration}s) — it would be cut off`, "INVALID_ARG");
     }
+    const durRaw = entry.duration ?? entry.duration_seconds ?? null;
+    const dur = durRaw === null || durRaw === undefined ? null : num(durRaw, `sfx[${i}] duration`, { min: 0.05, max: 3600 });
+    if (dur !== null && atSeconds + dur > voiceDuration + 0.05) {
+      throw new MediaKitError(`sfx[${i}] at ${atSeconds}s with duration ${dur}s ends at ${(atSeconds + dur).toFixed(3)}s, past the voice end (${voiceDuration}s) — trim the duration or move the sting earlier`, "INVALID_ARG");
+    }
     sfxList.push({
       file: sfxPath,
       at_seconds: +atSeconds.toFixed(3),
       volume: num(entry.volume ?? 1, `sfx[${i}] volume`, { min: 0, max: 1 }),
+      duration_seconds: dur === null ? null : +dur.toFixed(3),
     });
   }
 
@@ -15944,7 +15989,7 @@ export async function mix({
   let speechRmsDb = null;
   let speechRmsSource = null;
   let silenceDet = null;
-  if (duck > 0) {
+  if (hasMusic && duck > 0) {
     try {
       silenceDet = await detectSilence(voicePath, { thresholdDb: -40, minDuration: 0.5 });
       const speechSegs = [];
@@ -15970,7 +16015,7 @@ export async function mix({
   }
   if (speechRmsDb === null) {
     speechRmsDb = vTarget;
-    speechRmsSource = duck > 0 ? "target" : "not_applicable";
+    speechRmsSource = (hasMusic && duck > 0) ? "target" : "not_applicable";
   }
   const duckCal = duckParamsFor({ duckDb: duck, speechRmsDb });
   const ratio = duckCal.ratio;
@@ -15983,9 +16028,12 @@ export async function mix({
   // ducking with the initial threshold and correct it once, linearly
   // (correctDuckThreshold). One pass only, bounded and deterministic;
   // a failed probe keeps the initial threshold and the post-render
-  // measurement reports the truth.
+  // measurement reports the truth. Lượt 230: a wild probe reading
+  // (|error| > 6 dB) is distrusted the same way — the probe caught
+  // bed transients, not ducking.
   let probeMeasuredDb = null;
   let correctionDb = 0;
+  let probeDistrusted = false;
   if (duck > 0 && silenceDet) {
     try {
       const initial = { ratio, attack, release, thresholdLinear };
@@ -15995,10 +16043,12 @@ export async function mix({
         thresholdDb = corrected.thresholdDb;
         thresholdLinear = corrected.thresholdLinear;
         correctionDb = corrected.correctionDb;
+        probeDistrusted = corrected.probeDistrusted === true;
       }
     } catch {
       probeMeasuredDb = null;
       correctionDb = 0;
+      probeDistrusted = false;
     }
   }
   const duckParams = { ratio, attack, release, thresholdLinear };
@@ -16030,24 +16080,43 @@ export async function mix({
   // ~15 dB and the master lands on -14.0. The master measures the
   // finished mix, so the small level shift from compression is
   // corrected there, not here.
-  const graphParts = [
-    `[0:a]aresample=48000,acompressor=threshold=0.125:ratio=4:attack=1:release=250:detection=peak,volume=${voiceGainDb}dB,asplit=2[voice][voice_sc]`,
-    `[1:a]aresample=48000,volume=${bedVol}[bed]`,
-    `[bed][voice_sc]sidechaincompress=threshold=${duckParams.thresholdLinear ?? 0.0316}:ratio=${ratio}:attack=${attack}:release=${release}[ducked]`,
-    `[ducked][voice]amix=inputs=2:duration=first:normalize=0[mix]`,
-  ];
-  // SFX inputs are 2..N+1; each is delayed to its timestamp, then all
-  // are mixed with the voice+bed mix. duration=first keeps the voice
-  // length, so an SFX longer than the remaining mix is cut, not kept.
+  // The voice feeds TWO filters when there is a bed (sidechain-
+  // compress's sidechain AND the final amix), so it MUST be split
+  // explicitly (see the asplit note below). With no bed there is no
+  // sidechain, so the voice goes straight to the SFX amix.
+  const voiceFilter = `[0:a]aresample=48000,acompressor=threshold=0.125:ratio=4:attack=1:release=250:detection=peak,volume=${voiceGainDb}dB${hasMusic ? ",asplit=2[voice][voice_sc]" : "[voice]"}`;
+  const graphParts = [voiceFilter];
+  if (hasMusic) {
+    // Fades live on the bed branch, before the sidechain: the fade
+    // shapes the bed the ducking hears, and the fade-out start is
+    // measured from the voice end because the bed is looped
+    // infinitely and cut to the voice length by amix duration=first.
+    const bedFilters = [`aresample=48000`, `volume=${bedVol}`];
+    if (fadeIn > 0) bedFilters.push(`afade=t=in:st=0:d=${fadeIn}`);
+    if (fadeOut > 0) bedFilters.push(`afade=t=out:st=${+(voiceDuration - fadeOut).toFixed(3)}:d=${fadeOut}`);
+    graphParts.push(
+      `[1:a]${bedFilters.join(",")}[bed]`,
+      `[bed][voice_sc]sidechaincompress=threshold=${duckParams.thresholdLinear ?? 0.0316}:ratio=${ratio}:attack=${attack}:release=${release}[ducked]`,
+      `[ducked][voice]amix=inputs=2:duration=first:normalize=0[mix]`,
+    );
+  }
+  // SFX inputs follow the voice (+ the bed when there is one); each
+  // is trimmed to its duration first (atrim — a long SFX with a
+  // short slot stops at the slot end instead of ringing on), then
+  // delayed to its timestamp, then all are mixed with the voice+bed
+  // mix. duration=first keeps the voice length, so an SFX longer
+  // than the remaining mix is cut, not kept.
   const sfxLabels = [];
+  const sfxBase = hasMusic ? 2 : 1;
   sfxList.forEach((s, i) => {
     const label = `[sfx${i}]`;
     sfxLabels.push(label);
-    graphParts.push(`[${2 + i}:a]aresample=48000,adelay=${Math.round(s.at_seconds * 1000)}:all=1,volume=${s.volume}${label}`);
+    const trim = s.duration_seconds !== null ? `atrim=0:${s.duration_seconds},` : "";
+    graphParts.push(`[${sfxBase + i}:a]${trim}aresample=48000,adelay=${Math.round(s.at_seconds * 1000)}:all=1,volume=${s.volume}${label}`);
   });
-  let finalLabel = "[mix]";
+  let finalLabel = hasMusic ? "[mix]" : "[voice]";
   if (sfxLabels.length) {
-    graphParts.push(`[mix]${sfxLabels.join("")}amix=inputs=${1 + sfxLabels.length}:duration=first:normalize=0[final]`);
+    graphParts.push(`${finalLabel}${sfxLabels.join("")}amix=inputs=${1 + sfxLabels.length}:duration=first:normalize=0[final]`);
     finalLabel = "[final]";
   }
   // Mastering is two-pass (the loudness() tool's approach): the mix is
@@ -16059,7 +16128,8 @@ export async function mix({
   // lượt 44). master=false (--no-master) keeps the old one-render path.
   const graph = graphParts.join(";");
   const mixLabel = finalLabel;
-  const renderArgs = ["-y", "-i", voicePath, "-stream_loop", "-1", "-i", musicPath];
+  const renderArgs = ["-y", "-i", voicePath];
+  if (hasMusic) renderArgs.push("-stream_loop", "-1", "-i", musicPath);
   for (const s of sfxList) renderArgs.push("-i", s.file);
   renderArgs.push("-filter_complex", graph);
   if (voiceMeta.video) {
@@ -16106,11 +16176,13 @@ export async function mix({
       music: musicPath,
       output: outPath,
       music_volume: bedVol,
+      music_fade_in_seconds: fadeIn,
+      music_fade_out_seconds: fadeOut,
       duck_db: duck,
       attack_ms: attack,
       release_ms: release,
-      sidechain_ratio: ratio,
-      sidechain_threshold_db: thresholdDb,
+      sidechain_ratio: hasMusic ? ratio : null,
+      sidechain_threshold_db: hasMusic ? thresholdDb : null,
       duck_speech_rms_db: speechRmsDb,
       duck_speech_rms_source: speechRmsSource,
       duck_probe_measured_db: probeMeasuredDb,
@@ -16161,7 +16233,7 @@ export async function mix({
   // as the calibration probe, so this number is directly comparable to
   // duck_probe_measured_db.
   let duckingMeasuredDb = null;
-  if (duck > 0) {
+  if (hasMusic && duck > 0) {
     try {
       // Reuse the detectSilence run from the calibration step when it
       // succeeded — one decode, three uses (RMS, probe, measurement).
@@ -16180,11 +16252,13 @@ export async function mix({
     music: musicPath,
     output: outPath,
     music_volume: bedVol,
+    music_fade_in_seconds: fadeIn,
+    music_fade_out_seconds: fadeOut,
     duck_db: duck,
     attack_ms: attack,
     release_ms: release,
-    sidechain_ratio: ratio,
-    sidechain_threshold_db: thresholdDb,
+    sidechain_ratio: hasMusic ? ratio : null,
+    sidechain_threshold_db: hasMusic ? thresholdDb : null,
     duck_speech_rms_db: speechRmsDb,
     duck_speech_rms_source: speechRmsSource,
     voice_lufs_before: voiceLufsBefore,
@@ -16196,8 +16270,8 @@ export async function mix({
     output_lufs: outputLufs,
     ...(warning ? { warning } : {}),
     ducking_measured_db: duckingMeasuredDb,
-    ducking_calibration: duck > 0
-      ? { requested_db: duck, measured_db: duckingMeasuredDb, within_1db: duckingMeasuredDb === null ? null : Math.abs(duckingMeasuredDb - duck) <= 1, probe_measured_db: probeMeasuredDb, correction_db: correctionDb }
+    ducking_calibration: (hasMusic && duck > 0)
+      ? { requested_db: duck, measured_db: duckingMeasuredDb, within_1db: duckingMeasuredDb === null ? null : Math.abs(duckingMeasuredDb - duck) <= 1, probe_measured_db: probeMeasuredDb, correction_db: correctionDb, probe_distrusted: probeDistrusted }
       : null,
     sfx: sfxList,
     sfx_count: sfxList.length,
@@ -27616,6 +27690,242 @@ export async function resolveFilmAudioPlan(plan) {
   return { catalog: catalogInfo, music, music_not_found: musicNotFound, sfx, sfx_not_found: sfxNotFound, notes };
 }
 
+// Render uses the audio pick (lượt 230 — the L229 follow-up: the
+// plan only disclosed the picks, the render ignored them). The three
+// pieces, each measured, never guessed:
+//   1. the bed loops the HOOK SLICE, not the whole track
+//      (hookSliceForTrack, quantized to whole beats below so the
+//      beat phase holds across loops);
+//   2. SFX land at the (snapped) shot starts, trimmed to their
+//      clamped slot by mix's duration;
+//   3. shot boundaries snap to the bed's beat grid — capped, so a
+//      cut never moves farther than verify_cuts can still confirm
+//      (±0.25s tolerance, 0.05s kept as frame-rounding headroom).
+
+// Beat-snap cap: a cut may move at most 0.2s. verify_cuts confirms a
+// hard cut within ±0.25s of its promised (manifest) time, so a nudge
+// past 0.2s risks failing the release gate on the render's own
+// cuts — a boundary whose nearest beat is farther stays where the
+// manifest puts it, with the reason recorded.
+export const FILM_AUDIO_MAX_SNAP_NUDGE_SECONDS = 0.2;
+
+// Snap a film's shot boundaries to a beat grid (pure — wraps
+// snapBeatsToGrid, which already anchors the first/last boundary
+// and reports bar/beat-in-bar). minGap is 0 here on purpose: the
+// grid helper's merge would DROP a boundary that lands too close to
+// the previous one, and a dropped boundary is a deleted shot. The
+// cap + the collision guard below keep every boundary instead:
+// a boundary past the cap, or one that would collapse onto the
+// previous kept boundary, stays at its requested time.
+export function snapFilmBoundariesToBeat({ boundaries, bpm, firstBeatSeconds = 0, maxNudgeSeconds = FILM_AUDIO_MAX_SNAP_NUDGE_SECONDS }) {
+  const cap = num(maxNudgeSeconds, "max_nudge_seconds", { min: 0, max: 5 });
+  const grid = snapBeatsToGrid({ bpm, boundaries, firstBeat: firstBeatSeconds, minGap: 0 });
+  const out = [];
+  let prev = -Infinity;
+  for (const [i, row] of grid.snapped_boundaries.entries()) {
+    const far = Math.abs(row.nudge) > cap + 1e-9;
+    const collide = row.snapped <= prev + 1e-9;
+    const applied = !row.anchor && !far && !collide;
+    out.push({
+      boundary_index: i,
+      requested: row.requested,
+      snapped: applied ? row.snapped : row.requested,
+      nudge: applied ? row.nudge : 0,
+      applied,
+      bar: row.bar,
+      beat_in_bar: row.beat_in_bar,
+      anchor: row.anchor,
+      ...(!applied && !row.anchor ? { reason: far ? `nearest beat ${Math.abs(row.nudge).toFixed(3)}s away — beyond the ${cap}s cap that keeps verify_cuts inside its ±0.25s tolerance` : "snapping here would collapse the previous shot onto this boundary" } : {}),
+    });
+    prev = applied ? row.snapped : row.requested;
+  }
+  return {
+    operation: "snap_film_boundaries",
+    bpm: grid.bpm,
+    beat_period_seconds: grid.beat_period_seconds,
+    first_beat_seconds: grid.first_beat_seconds,
+    max_nudge_seconds: cap,
+    boundaries: out,
+    applied_count: out.filter((b) => b.applied).length,
+  };
+}
+
+// Quantize a hook slice to a whole number of beats (pure): the bed
+// loops, so a slice that is not a whole number of beats shifts the
+// beat phase on every loop — a cut snapped to loop 1's grid would
+// land off-beat in loop 2. Rounds DOWN to whole beats (never longer
+// than the hook, never past the track end); the hook start — the
+// drop — never moves. When the slice is shorter than one beat, or
+// there is not one whole beat left after the start, quantization is
+// refused with a reason instead of a shortened or shifted slice.
+export function quantizeHookSliceToBeats({ hook, bpm, trackDurationSeconds }) {
+  const period = 60 / num(bpm, "bpm", { min: 20, max: 300 });
+  const trackDur = num(trackDurationSeconds, "track_duration_seconds", { min: 0.01 });
+  const start = num(hook.start, "hook.start", { min: 0 });
+  const want = num(hook.duration_seconds, "hook.duration_seconds", { min: 0.01 });
+  const available = +(trackDur - start).toFixed(3);
+  if (available <= 0) return { start, duration_seconds: want, beat_quantized: false, reason: "hook starts at/past the track end — cannot quantize" };
+  let beats = Math.floor(want / period);
+  if (beats < 1) return { start, duration_seconds: want, beat_quantized: false, reason: `hook slice ${want}s is shorter than one beat (${period.toFixed(3)}s) — cannot quantize without moving the hook start` };
+  let duration = +(beats * period).toFixed(3);
+  if (duration > available) {
+    beats = Math.floor(available / period);
+    if (beats < 1) return { start, duration_seconds: want, beat_quantized: false, reason: "not enough track left after the hook start for one whole beat" };
+    duration = +(beats * period).toFixed(3);
+  }
+  return { start, duration_seconds: duration, beats, beat_period_seconds: +period.toFixed(3), beat_quantized: true };
+}
+
+// Re-place the recommended SFX at new shot starts (pure): the plan
+// resolved them at the MANIFEST starts, but the render moves the
+// starts when it snaps — an SFX that keeps its old timestamp would
+// land up to 0.2s before/after its shot's cut. The clamp is
+// re-run at the new start (same 0.15–3.5s rule, same +0.05s film
+// overrun allowance as computePlanBlockers), so a moved SFX still
+// fits the film.
+export function resnapRecommendedSfx(sfx, snappedStarts, totalSeconds) {
+  return (sfx ?? []).map((entry) => {
+    const at = snappedStarts[entry.shot_index];
+    const remaining = +(totalSeconds - at).toFixed(3);
+    const clamped = Math.min(Math.max(entry.source_duration_seconds, FILM_AUDIO_SFX_MIN_SECONDS), FILM_AUDIO_SFX_MAX_SECONDS, remaining);
+    return {
+      ...entry,
+      at_seconds: at,
+      duration_seconds: +clamped.toFixed(3),
+      clamped: clamped !== entry.source_duration_seconds,
+      end_seconds: +(at + clamped).toFixed(3),
+    };
+  });
+}
+
+// Apply snapped boundaries to a validated plan (pure — the frame-grid
+// rule from auto-beat-video-engine's beat_sync: round each CUMULATIVE
+// boundary to frames and take differences, never round each shot
+// separately, so the total frame count cannot drift). The film start
+// and end are anchored, so total_seconds/total_frames are unchanged;
+// only interior shot durations move, by at most the snap cap. Voice,
+// captions and chapters are absolute times, so they need no shift —
+// only the shots (and the SFX at-times, handled by the caller) move.
+export function applySnappedBoundariesToPlan(plan, snap) {
+  const fps = plan.fps;
+  const bounds = snap.boundaries.map((b) => b.snapped);
+  const shots = plan.shots.map((s, i) => {
+    const startFrame = Math.round(bounds[i] * fps);
+    const endFrame = Math.round(bounds[i + 1] * fps);
+    const frames = Math.max(1, endFrame - startFrame);
+    return { ...s, duration: +(frames / fps).toFixed(3), frames };
+  });
+  return { ...plan, shots, total_seconds: plan.total_seconds, total_frames: plan.total_frames };
+}
+
+// Resolve the film's audio intent into what the RENDER will actually
+// do (async — measures the bed's beat grid). Single source of truth
+// for plan mode (disclosure) and render mode (action), so the plan
+// file a director approves describes exactly the render that runs.
+// The plan's duck_db is a SIGNED dB change (-8 = the bed drops 8 dB);
+// mix takes the magnitude, so the render passes 8 — the conversion
+// lives here, in one place, not in every caller.
+//   - no intent at all → { recommended: null, beat_snap: null, bed: null }
+//   - music, grid reliable → snap computed, slice quantized, SFX
+//     re-placed at the snapped starts
+//   - music, grid unreliable (tone, drone, speech — detectBpm says
+//     so) → the bed still loops its hook slice and the SFX still
+//     land, but the cuts stay where the manifest puts them, with the
+//     reason recorded instead of a guessed grid
+//   - SFX only → no bed to snap to, beat_snap says so
+export async function resolveFilmAudioForRender(plan) {
+  const recommended = await resolveFilmAudioPlan(plan);
+  if (!recommended) return { recommended: null, beat_snap: null, bed: null };
+  const music = recommended.music;
+  // Shot starts, frame-exact like the plan timeline (the same math
+  // resolveFilmAudioPlan uses for the SFX at-times).
+  let frame = 0;
+  const starts = plan.shots.map((s) => {
+    const start = frame / plan.fps;
+    frame += s.frames;
+    return +start.toFixed(3);
+  });
+  const boundaries = [0, ...starts.slice(1), plan.total_seconds];
+  if (!music) {
+    return {
+      recommended,
+      beat_snap: { applied: false, applied_count: 0, reason: "no music bed — the film asks for SFX only, so there is no beat grid to snap the cuts to" },
+      bed: null,
+    };
+  }
+  const hook = music.hook;
+  let grid = null;
+  try {
+    grid = await detectBpm({ input: music.path });
+  } catch {
+    grid = null;
+  }
+  const unreliableReason = !grid
+    ? "could not measure the bed's beat grid — the bed file could not be read for tempo"
+    : grid.bpm === null || !grid.reliable
+      ? `no reliable beat grid — bpm measured ${grid.bpm ?? "unknown"} (confidence ${grid.confidence}, reliable: false); this audio has no steady beat, so the cuts stay where the manifest puts them`
+      : null;
+  const bedBase = {
+    path: music.path, id: music.id, title: music.title,
+    slice_start_seconds: hook.start, slice_duration_seconds: hook.duration_seconds,
+    beat_quantized: false,
+    bpm: grid?.bpm ?? null,
+    first_beat_seconds: null,
+    loops: Math.ceil(plan.total_seconds / hook.duration_seconds),
+    fade_in_seconds: FILM_AUDIO_MUSIC_FADE_IN_SECONDS,
+    fade_out_seconds: FILM_AUDIO_MUSIC_FADE_OUT_SECONDS,
+    duck_db: FILM_AUDIO_MUSIC_DUCK_DB,
+  };
+  if (unreliableReason) {
+    return {
+      recommended,
+      beat_snap: { applied: false, applied_count: 0, reason: unreliableReason },
+      bed: bedBase,
+    };
+  }
+  const period = 60 / grid.bpm;
+  // Film-time phase of the first beat in loop 1: the looped bed
+  // starts at hook.start, so a beat at track time b lands at film
+  // time ((b - hook.start) mod period). The slice is quantized to
+  // whole beats, so this phase holds across every loop.
+  const firstBeatTrack = grid.first_beat_seconds ?? 0;
+  const phase = +((((firstBeatTrack - hook.start) % period) + period) % period).toFixed(3);
+  const quantized = quantizeHookSliceToBeats({ hook, bpm: grid.bpm, trackDurationSeconds: music.duration_seconds });
+  const snap = snapFilmBoundariesToBeat({ boundaries, bpm: grid.bpm, firstBeatSeconds: phase });
+  const snappedStarts = snap.boundaries.slice(0, -1).map((b) => b.snapped);
+  const bed = {
+    ...bedBase,
+    slice_start_seconds: quantized.start,
+    slice_duration_seconds: quantized.duration_seconds,
+    ...(quantized.beat_quantized ? { beats: quantized.beats, beat_period_seconds: quantized.beat_period_seconds } : { quantize_reason: quantized.reason }),
+    beat_quantized: quantized.beat_quantized,
+    first_beat_seconds: phase,
+    loops: Math.ceil(plan.total_seconds / quantized.duration_seconds),
+  };
+  return {
+    recommended: { ...recommended, sfx: resnapRecommendedSfx(recommended.sfx, snappedStarts, plan.total_seconds) },
+    beat_snap: { ...snap, bpm: grid.bpm, beat_period_seconds: +period.toFixed(3), first_beat_seconds: phase, applied: snap.applied_count > 0 },
+    bed,
+  };
+}
+
+// Build the loopable bed file for a render: extract the hook slice
+// [slice_start, slice_start + slice_duration] from the picked track
+// into the render tmp dir (AAC 192k, like every other assemble
+// encode). The render then hands this file to mix, which loops it
+// with -stream_loop -1 — so the loop repeats the HOOK, not the
+// track's intro. Returns the bed path + the probed slice duration.
+export async function buildHookSliceBed({ trackPath, sliceStartSeconds, sliceDurationSeconds, outputPath }) {
+  const inPath = await requireInput(trackPath, "music track");
+  const outPath = await prepareOutput(outputPath, [inPath]);
+  const start = num(sliceStartSeconds, "slice_start_seconds", { min: 0 });
+  const dur = num(sliceDurationSeconds, "slice_duration_seconds", { min: 0.05 });
+  await run(FFMPEG, ["-y", "-ss", String(start), "-t", String(dur), "-i", inPath, "-vn", "-c:a", "aac", ...audioBitrateArgs("aac"), outPath]);
+  const meta = await probe(outPath);
+  if (!meta.audio) throw new MediaKitError("hook slice bed has no audio stream", "PROBE_FAILED");
+  return { path: outPath, duration_seconds: meta.duration_seconds };
+}
+
 // Blockers that stop a film from exporting, computed from a plan's
 // already-probed audio timeline (MakeMyClip's checkExportable idea,
 // lượt 156 — a plan that cannot render must say so BEFORE the render,
@@ -28287,8 +28597,13 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     // above are the plan branch's own probes, so the blockers cost
     // no extra decode. Audio intent (lượt 229) adds its own
     // blockers: an asked-for bed or SFX the catalog cannot supply
-    // is a missing ingredient, not a silent skip.
-    const audioPlan = await resolveFilmAudioPlan(plan);
+    // is a missing ingredient, not a silent skip. The render
+    // disclosure (lượt 230) resolves the SAME audio the render will
+    // use — beat_snap + bed — so the plan a director approves
+    // describes exactly the render that runs, including the cuts
+    // the snap moves and the hook slice the bed loops.
+    const audioRender = await resolveFilmAudioForRender(plan);
+    const audioPlan = audioRender.recommended;
     const blockers = computePlanBlockers({ totalSeconds: plan.total_seconds, music: musicPlan, sfx: sfxPlan });
     if (audioPlan?.music_not_found) {
       blockers.push({ code: "music_not_found", detail: `no music asset in the catalog matches beat ${JSON.stringify(audioPlan.music_not_found.beat)} / query ${JSON.stringify(audioPlan.music_not_found.query)} — the film asks for music the catalog cannot supply` });
@@ -28319,6 +28634,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         music: musicPlan,
         sfx: sfxPlan,
         recommended: audioPlan,
+        ...(audioPlan ? { beat_snap: audioRender.beat_snap, bed: audioRender.bed } : {}),
       },
       captions: plan.captions,
       chapters: chaptersPlan,
@@ -28410,16 +28726,29 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     }
   }
 
+  // Audio intent (lượt 230): resolve what the render will actually
+  // play BEFORE the shots are built — the beat snap moves shot
+  // boundaries, so the shot list below is built from the SNAPPED
+  // plan when the snap moved anything. The resolution is the same
+  // function plan mode discloses, so preview and render snap
+  // identically from the same inputs (deterministic: same catalog,
+  // same bed, same bpm measurement). Films with no intent, or with
+  // an explicit music.path and no intent, render exactly as before.
+  // Snap follows the RECOMMENDED bed only — an explicit bed's grid
+  // is a follow-up, not a silent change to existing films.
+  const audioRender = await resolveFilmAudioForRender(plan);
+  const renderPlan = audioRender.beat_snap?.applied ? applySnappedBoundariesToPlan(plan, audioRender.beat_snap) : plan;
+
   // Clip shots to the preview window (preview only): the last
   // intersecting shot is cut to the exact preview frame count.
   // A transition is dropped (hard cut, with a warning) when the
   // next shot is clipped below its incoming handle.
-  let renderShots = plan.shots;
+  let renderShots = renderPlan.shots;
   let renderTotalSeconds = plan.total_seconds;
   let renderTotalFrames = plan.total_frames;
   let previewWarnings = [];
   if (isPreview) {
-    ({ renderShots, renderTotalSeconds, renderTotalFrames, previewWarnings } = clipAssembleShotsForPreview(plan, previewSeconds));
+    ({ renderShots, renderTotalSeconds, renderTotalFrames, previewWarnings } = clipAssembleShotsForPreview(renderPlan, previewSeconds));
   }
   const videoPlan = planAssembleVideo(renderShots, plan.fps);
   const renderShotsBuilt = videoPlan.shots;
@@ -28545,6 +28874,13 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     // The pad is the first of two audio steps (pad, then mix/loudness),
     // so it reports 0..0.5 of the stage and the mix completes it — an
     // approximation of the work split, stated here, not a measurement.
+    // Recommended audio (lượt 230): the bed is the hook slice built
+    // above (not the whole track), faded 0.6s in / 1.4s out and
+    // ducked 8 dB under the voice — the plan's duck_db is a signed
+    // dB change (-8), mix takes the magnitude. Recommended SFX ride
+    // along at the snapped shot starts, trimmed to their clamped
+    // slots. A film with SFX but no bed mixes voice + SFX with no
+    // sidechain; a film with neither still goes through loudness().
     emitProgress("audio", 0);
     const audioStartedMs = Date.now();
     const paddedPath = path.join(tmpDir, "voice-padded.m4a");
@@ -28553,15 +28889,48 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     });
     const previewSfx = isPreview ? plan.sfx.filter((s) => s.at_seconds < renderTotalSeconds) : plan.sfx;
     const mixedPath = path.join(tmpDir, "mixed.m4a");
+    const recommendedSfx = audioRender.recommended?.sfx ?? [];
+    const placedSfx = (isPreview ? recommendedSfx.filter((s) => s.at_seconds < renderTotalSeconds) : recommendedSfx)
+      .map((s) => ({ file: s.path, at: s.at_seconds, volume: 1, duration: s.duration_seconds }));
+    const allSfx = [
+      ...previewSfx.map((s) => ({ file: s.file, at: s.at_seconds, volume: s.volume })),
+      ...placedSfx,
+    ];
+    let audioUsed = null;
     if (plan.music) {
       await mix({
         voice: paddedPath, music: plan.music.path, output: mixedPath,
         musicVolume: plan.music.volume, duckDb: plan.music.duck_db,
-        sfx: previewSfx.map((s) => ({ file: s.file, at: s.at_seconds, volume: s.volume })),
+        sfx: allSfx,
       });
+      audioUsed = { music: "explicit", sfx_explicit: previewSfx.length, sfx_recommended: placedSfx.length };
+    } else if (audioRender.bed) {
+      const bedFile = await buildHookSliceBed({
+        trackPath: audioRender.bed.path,
+        sliceStartSeconds: audioRender.bed.slice_start_seconds,
+        sliceDurationSeconds: audioRender.bed.slice_duration_seconds,
+        outputPath: path.join(tmpDir, "bed-hook.m4a"),
+      });
+      await mix({
+        voice: paddedPath, music: bedFile.path, output: mixedPath,
+        musicVolume: 0.3, duckDb: Math.abs(audioRender.bed.duck_db),
+        musicFadeInSeconds: audioRender.bed.fade_in_seconds,
+        musicFadeOutSeconds: audioRender.bed.fade_out_seconds,
+        sfx: allSfx,
+      });
+      audioUsed = { music: "recommended", bed_slice_seconds: bedFile.duration_seconds, sfx_explicit: previewSfx.length, sfx_recommended: placedSfx.length };
+    } else if (allSfx.length) {
+      await mix({
+        voice: paddedPath, music: null, output: mixedPath, sfx: allSfx,
+      });
+      audioUsed = { music: null, sfx_explicit: previewSfx.length, sfx_recommended: placedSfx.length };
     } else {
       await loudness({ input: paddedPath, output: mixedPath, targetLufs: -14 });
+      audioUsed = { music: null, sfx_explicit: 0, sfx_recommended: 0 };
     }
+    const audioRenderReport = audioRender.recommended
+      ? { recommended: audioRender.recommended, beat_snap: audioRender.beat_snap, bed: audioRender.bed, used: audioUsed }
+      : null;
     // Per-shot audio levels (lượt 124): a post-master gain envelope
     // over the mixed audio, only when some rendered shot is not
     // level 1 — otherwise the mixed file goes straight to the mux,
@@ -28676,6 +29045,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         cache_hits: cacheHits,
         ...(checkpointAbs ? { checkpoint_file: checkpointAbs, checkpoint: { mode, shots_done: checkpointShotsDone, shots_total: renderShotsBuilt.length, lock_path: checkpointLockPath, locked_by_pid: process.pid, ...(checkpointResetFrom ? { reset_from_mode: checkpointResetFrom } : {}) } } : {}),
         ...(audioLevelsApplied.length ? { audio_levels: audioLevelsApplied } : {}),
+        ...(audioRenderReport ? { audio_render: audioRenderReport } : {}),
         transition_warnings: previewWarnings,
         timeout: timeouts,
         timing: renderTiming,
@@ -28737,6 +29107,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       chapters: plan.chapters,
       hook: plan.hook,
       shots_run: renderShots.length,
+      ...(audioRenderReport ? { audio_render: audioRenderReport } : {}),
       ...(audioLevelsApplied.length ? { audio_levels: audioLevelsApplied } : {}),
       joins: joins.map((j) => ({ into_shot: renderShotsBuilt[j.index]?.id ?? null, type: j.type, duration_seconds: j.durationSeconds, offset_seconds: j.offsetSeconds })),
       timing: renderTiming,

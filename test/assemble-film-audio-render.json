@@ -1,0 +1,49 @@
+{
+  "audio_catalog": "../catalogs/audio-catalog.example.json",
+  "fps": 30,
+  "height": 1920,
+  "music_beat": "build",
+  "music_query": "drum",
+  "shots": [
+    {
+      "duration": 3.3,
+      "id": "s1",
+      "kind": "canvas_scene",
+      "params": {
+        "text": "SNAP TO THE BEAT"
+      },
+      "sfx_beat": "reveal",
+      "sfx_query": "beep",
+      "template": "slide-in"
+    },
+    {
+      "duration": 3.4,
+      "id": "s2",
+      "kind": "canvas_scene",
+      "params": {
+        "text": "HOOK LOOPS"
+      },
+      "sfx_query": "beep",
+      "template": "spring-in"
+    },
+    {
+      "duration": 3.3,
+      "id": "s3",
+      "kind": "canvas_scene",
+      "params": {
+        "apex": 0.3,
+        "bounces": 3
+      },
+      "template": "bounce",
+      "source": "test/logo.png"
+    }
+  ],
+  "title": "Assemble demo \u2014 render uses the audio pick",
+  "version": 1,
+  "voice": {
+    "lead": 0.5,
+    "path": "mix-voice.mp3",
+    "tail": 0.5
+  },
+  "width": 1080
+}

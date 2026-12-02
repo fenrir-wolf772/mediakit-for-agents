@@ -820,20 +820,22 @@ const COMMANDS = {
     ],
   },
   mix: {
-    usage: "mediakit mix <voice> --music <file> -o <output> [--music-volume 0.3] [--duck-db 12] [--attack-ms 100] [--release-ms 400] [--voice-lufs -16] [--target-lufs -14] [--no-master] [--dry-run] [--sfx <file>@<s|MM:SS>[@<volume>]]",
-    desc: "Mix voice over a music bed with sidechain ducking (bed drops under speech), then master to target LUFS. --sfx drops a short sound at an exact timestamp (repeatable, mixed after ducking). --dry-run prints the exact ffmpeg command and writes nothing.",
+    usage: "mediakit mix <voice> [--music <file>] -o <output> [--music-volume 0.3] [--duck-db 12] [--attack-ms 100] [--release-ms 400] [--voice-lufs -16] [--target-lufs -14] [--music-fade-in 0] [--music-fade-out 0] [--no-master] [--dry-run] [--sfx <file>@<s|MM:SS>[@<volume>][@<duration>]]",
+    desc: "Mix voice over a music bed with sidechain ducking (bed drops under speech), then master to target LUFS. --music is optional when --sfx is given (voice + SFX, no bed, no ducking). --music-fade-in/--music-fade-out fade the bed at the film ends. --sfx drops a short sound at an exact timestamp (repeatable, mixed after ducking); a 4th @<duration> trims the sound to that slot. --dry-run prints the exact ffmpeg command and writes nothing.",
     args: [{ name: "voice", required: true }],
     options: [
-      ["--music", "Music bed audio file (required, looped to voice length)"],
+      ["--music", "Music bed audio file (looped to voice length; optional when --sfx is given)"],
       ["--music-volume", "Bed level when voice is silent, 0-1 (default 0.3)"],
       ["--duck-db", "How far the bed drops under speech, dB (default 12, 0 = no ducking)"],
       ["--attack-ms", "Ducking attack in ms (default 100)"],
       ["--release-ms", "Ducking release in ms (default 400)"],
+      ["--music-fade-in", "Fade the bed in over this many seconds at the start (default 0)"],
+      ["--music-fade-out", "Fade the bed out over this many seconds at the end (default 0)"],
       ["--voice-lufs", "Voice level target before mixing (default -16)"],
       ["--target-lufs", "Master the mix to this LUFS (default -14)"],
       ["--no-master", "Skip mastering, leave raw mix levels"],
       ["--dry-run", "Print the exact ffmpeg command that would run, write no file"],
-      ["--sfx", "Short sound at a timestamp: <file>@<seconds|MM:SS>[@<volume 0-1>] — repeatable, max 16"],
+      ["--sfx", "Short sound at a timestamp: <file>@<seconds|MM:SS>[@<volume 0-1>][@<duration s>] — repeatable, max 16"],
       ["-o, --output", "Output file (required)"],
     ],
   },
@@ -1660,13 +1662,23 @@ const tripleOpt = (opts, key) => {
 // Parse --sfx specs: <file>@<seconds|MM:SS>[@<volume 0-1>]. Split from
 // the right, so a file path may itself contain "@". Volume defaults
 // to 1; the time is left as a string for core.parseTime (MM:SS works).
+// Parse --sfx specs: <file>@<seconds|MM:SS>[@<volume>][@<duration>].
+// Split from the right, so a file path may itself contain "@". The
+// 3-part form keeps its old meaning (<volume>); a 4th part is the
+// trim duration in seconds — a duration without a volume is not
+// expressible, pass @1@<duration> for full level.
 function parseSfxSpecs(raw) {
   if (raw === undefined) return [];
   const specs = Array.isArray(raw) ? raw : [raw];
   return specs.map((spec) => {
     if (typeof spec !== "string") fail(`bad --sfx value: ${spec}`);
     const parts = spec.split("@");
-    if (parts.length < 2) fail(`bad --sfx value (want <file>@<seconds>[@<volume>]): ${spec}`);
+    if (parts.length < 2) fail(`bad --sfx value (want <file>@<seconds>[@<volume>][@<duration>]): ${spec}`);
+    let duration = null;
+    if (parts.length >= 4) {
+      duration = Number(parts.pop());
+      if (!Number.isFinite(duration)) fail(`bad --sfx duration in: ${spec}`);
+    }
     let volume = 1;
     if (parts.length >= 3) {
       volume = Number(parts.pop());
@@ -1674,8 +1686,8 @@ function parseSfxSpecs(raw) {
     }
     const at = parts.pop();
     const file = parts.join("@");
-    if (!file || !at) fail(`bad --sfx value (want <file>@<seconds>[@<volume>]): ${spec}`);
-    return { file, at, volume };
+    if (!file || !at) fail(`bad --sfx value (want <file>@<seconds>[@<volume>][@<duration>]): ${spec}`);
+    return { file, at, volume, ...(duration !== null ? { duration } : {}) };
   });
 }
 
@@ -2442,15 +2454,17 @@ async function main() {
         break;
       }
       case "mix": {
-        if (!opts.music) fail("missing required option: --music <file>");
+        if (!opts.music && !(opts.sfx && (Array.isArray(opts.sfx) ? opts.sfx.length : 1))) fail("mix needs --music <file> or at least one --sfx <file>@<s> — a voice alone goes through loudness()");
         result = await core.mix({
-          voice: needInput(), music: opts.music, output: needOutput(opts),
+          voice: needInput(), music: opts.music ?? null, output: needOutput(opts),
           musicVolume: numOpt(opts, "music_volume") ?? 0.3,
           duckDb: numOpt(opts, "duck_db") ?? 12,
           attackMs: numOpt(opts, "attack_ms") ?? 100,
           releaseMs: numOpt(opts, "release_ms") ?? 400,
           voiceLufs: numOpt(opts, "voice_lufs") ?? -16,
           targetLufs: numOpt(opts, "target_lufs") ?? -14,
+          musicFadeInSeconds: numOpt(opts, "music_fade_in") ?? 0,
+          musicFadeOutSeconds: numOpt(opts, "music_fade_out") ?? 0,
           master: opts.master !== false,
           dryRun: opts.dry_run === true,
           sfx: parseSfxSpecs(opts.sfx),

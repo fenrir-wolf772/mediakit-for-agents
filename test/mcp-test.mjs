@@ -17,7 +17,7 @@ import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, correctDuckThreshold, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quietestWindow, recommendAudio, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, applySnappedBoundariesToPlan, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildHookSliceBed, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, correctDuckThreshold, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quantizeHookSliceToBeats, quietestWindow, recommendAudio, resnapRecommendedSfx, resolveFilmAudioForRender, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapFilmBoundariesToBeat, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -3842,6 +3842,17 @@ const dcUnder = correctDuckThreshold({ thresholdDb: -36, duckDb: 12, ratio: 2.5,
 checkOk(dcUnder.thresholdDb === -39.33 && dcUnder.correctionDb === -3.33, "correctDuckThreshold lowers the threshold -3.33 dB when the probe undershoots by 2 dB at ratio 2.5", JSON.stringify(dcUnder));
 const dcClose = correctDuckThreshold({ thresholdDb: -36, duckDb: 12, ratio: 2.5, probeMeasuredDb: 12.4 });
 checkOk(dcClose.thresholdDb === -36 && dcClose.correctionDb === 0, "correctDuckThreshold leaves the threshold alone when the probe is within 0.5 dB", JSON.stringify(dcClose));
+// Lượt 230: a wild probe reading is distrusted, and the corrected
+// threshold can never leave [-90, 0] dB (sidechaincompress rejects a
+// linear threshold above 1). The drum-bed case: probe 24.7 dB for 8
+// requested — the old code "corrected" the threshold to +5.89 dB and
+// ffmpeg refused the render.
+const dcWild = correctDuckThreshold({ thresholdDb: -35.74, duckDb: 8, ratio: 1.67, probeMeasuredDb: 24.7 });
+checkOk(dcWild.thresholdDb === -35.74 && dcWild.correctionDb === 0 && dcWild.probeDistrusted === true && near(dcWild.thresholdLinear, 0.016331, 0.000001), "correctDuckThreshold distrusts a wild probe (24.7 dB for 8 requested): threshold kept, correction 0, probeDistrusted true", JSON.stringify(dcWild));
+const dcWildLow = correctDuckThreshold({ thresholdDb: -36, duckDb: 12, ratio: 2.5, probeMeasuredDb: -5 });
+checkOk(dcWildLow.thresholdDb === -36 && dcWildLow.correctionDb === 0 && dcWildLow.probeDistrusted === true, "correctDuckThreshold also distrusts a probe that reads the bed louder in speech than in silence (-5 dB for 12 requested)", JSON.stringify(dcWildLow));
+const dcClamp = correctDuckThreshold({ thresholdDb: -2, duckDb: 12, ratio: 2.5, probeMeasuredDb: 17 });
+checkOk(dcClamp.thresholdDb === 0 && dcClamp.thresholdLinear === 1 && dcClamp.correctionDb === 8.33 && dcClamp.probeDistrusted === false, "correctDuckThreshold clamps a correction that would push the threshold past 0 dB (from -2 dB, +8.33 dB correction stops at 0 dB, linear 1)", JSON.stringify(dcClamp));
 
 // MCP on the sensitivity fixture (test/silence-sensitivity.wav, 8s:
 // loud tone RMS -15 [0,2), digital silence 0.3s [2,2.3), quiet tone
@@ -4250,6 +4261,84 @@ for (const duckDb of [6, 12, 18, 24]) {
     checkOk(mixCalJson.sidechain_ratio === 20, "mix duck_db 24 caps the ratio at 20 instead of collapsing to 1.2 (old negative-ratio bug)", `got ratio ${mixCalJson.sidechain_ratio}`);
   }
 }
+
+// mix SFX duration + bed fades + SFX-only (lượt 230): window levels
+// are measured with pcmSamples/windowRmsDb (exact sample windows).
+// meanVolume's input `-ss` mis-seeks MP3 — verified this run:
+// `-ss 2 -t 0.5 -i file.mp3` reads -83.3 dB where the true window
+// is -39.5 dB (output-seek), so no window assert here uses it.
+const silentVoice = path.join(root, "outputs/mcp-mix-silent-voice.wav");
+await execFileAsync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "9", silentVoice]);
+// SFX duration: a 12s drum loop at 2s, trimmed to 1s, must be heard
+// inside its slot and gone after it; untrimmed it must keep playing.
+// --no-master (master:false) so the three mixes share one level.
+const durBase = { voice: silentVoice, music: path.join(root, "test/mix-music.mp3"), duck_db: 0, master: false };
+const durCtlRes = await client.callTool({ name: "mix", arguments: { ...durBase, output: path.join(root, "outputs/mcp-mix-dur-ctl.mp3") } });
+const durCtlJson = JSON.parse(durCtlRes.content[0].text);
+const durTrimRes = await client.callTool({ name: "mix", arguments: { ...durBase, output: path.join(root, "outputs/mcp-mix-dur-trim.mp3"), sfx: [{ file: path.join(root, "test/bpm-drum-120.wav"), at_seconds: 2, volume: 1, duration_seconds: 1 }] } });
+const durTrimJson = JSON.parse(durTrimRes.content[0].text);
+const durFullRes = await client.callTool({ name: "mix", arguments: { ...durBase, output: path.join(root, "outputs/mcp-mix-dur-full.mp3"), sfx: [{ file: path.join(root, "test/bpm-drum-120.wav"), at_seconds: 2, volume: 1 }] } });
+const durFullJson = JSON.parse(durFullRes.content[0].text);
+checkOk(durCtlJson.isError !== true && durTrimJson.isError !== true && durFullJson.isError !== true && durTrimJson.sfx?.[0]?.duration_seconds === 1 && durFullJson.sfx?.[0]?.duration_seconds === null, "mix SFX duration: the trimmed call echoes duration_seconds 1, the untrimmed call echoes null (no duration)", JSON.stringify([durTrimJson.sfx, durFullJson.sfx]));
+const durCtlPcm = await pcmSamples(path.join(root, "outputs/mcp-mix-dur-ctl.mp3"));
+const durTrimPcm = await pcmSamples(path.join(root, "outputs/mcp-mix-dur-trim.mp3"));
+const durFullPcm = await pcmSamples(path.join(root, "outputs/mcp-mix-dur-full.mp3"));
+const durCtlIn = windowRmsDb(durCtlPcm, 2.2, 2.9), durCtlAfter = windowRmsDb(durCtlPcm, 4.2, 4.9);
+const durTrimIn = windowRmsDb(durTrimPcm, 2.2, 2.9), durTrimAfter = windowRmsDb(durTrimPcm, 4.2, 4.9);
+const durFullIn = windowRmsDb(durFullPcm, 2.2, 2.9), durFullAfter = windowRmsDb(durFullPcm, 4.2, 4.9);
+console.log(`mix SFX duration windows: ctl [2.2,2.9) ${durCtlIn?.toFixed(1)} [4.2,4.9) ${durCtlAfter?.toFixed(1)} | trim ${durTrimIn?.toFixed(1)} / ${durTrimAfter?.toFixed(1)} | full ${durFullIn?.toFixed(1)} / ${durFullAfter?.toFixed(1)}`);
+checkOk(durTrimIn - durCtlIn > 10 && durFullIn - durCtlIn > 10, "mix SFX duration: the drum loop is heard inside its slot in both the trimmed and untrimmed mixes (>10 dB over the bed-only control)", `trim ${durTrimIn?.toFixed(1)} full ${durFullIn?.toFixed(1)} vs ctl ${durCtlIn?.toFixed(1)}`);
+checkOk(Math.abs(durTrimAfter - durCtlAfter) < 2, "mix SFX duration: after the 1s slot ends (3.0s) the trimmed mix matches the bed-only control (<2 dB) — the SFX really stopped", `trim ${durTrimAfter?.toFixed(1)} vs ctl ${durCtlAfter?.toFixed(1)}`);
+checkOk(durFullAfter - durCtlAfter > 10, "mix SFX duration: without duration_seconds the same loop is still heard at [4.2,4.9) (>10 dB over control)", `full ${durFullAfter?.toFixed(1)} vs ctl ${durCtlAfter?.toFixed(1)}`);
+// Bed fades: the click bed lands on the 0.5s grid (first click at
+// 0.0s — verified by a 100ms scan this run), so [0,0.5) sits inside
+// the 0.6s fade-in, [2,2.5)/[5,5.5) are untouched mid-file, and
+// [8.5,9) sits inside the 1.4s fade-out.
+const fadeRes = await client.callTool({ name: "mix", arguments: { voice: silentVoice, music: path.join(root, "test/bpm-click-120.wav"), output: path.join(root, "outputs/mcp-mix-fade.mp3"), duck_db: 0, master: false, music_fade_in_seconds: 0.6, music_fade_out_seconds: 1.4 } });
+const fadeJson = JSON.parse(fadeRes.content[0].text);
+const nofadeRes = await client.callTool({ name: "mix", arguments: { voice: silentVoice, music: path.join(root, "test/bpm-click-120.wav"), output: path.join(root, "outputs/mcp-mix-nofade.mp3"), duck_db: 0, master: false } });
+const nofadeJson = JSON.parse(nofadeRes.content[0].text);
+checkOk(fadeJson.isError !== true && nofadeJson.isError !== true && fadeJson.music_fade_in_seconds === 0.6 && fadeJson.music_fade_out_seconds === 1.4, "mix fades: the call echoes fade in 0.6s / fade out 1.4s", JSON.stringify({ in: fadeJson.music_fade_in_seconds, out: fadeJson.music_fade_out_seconds }));
+const bedFadePcm = await pcmSamples(path.join(root, "outputs/mcp-mix-fade.mp3"));
+const bedNofadePcm = await pcmSamples(path.join(root, "outputs/mcp-mix-nofade.mp3"));
+const fadeStart = windowRmsDb(bedFadePcm, 0, 0.5), nofadeStart = windowRmsDb(bedNofadePcm, 0, 0.5);
+const fadeMid = windowRmsDb(bedFadePcm, 2, 2.5), nofadeMid = windowRmsDb(bedNofadePcm, 2, 2.5);
+const fadeEnd = windowRmsDb(bedFadePcm, 8.5, 9), nofadeEnd = windowRmsDb(bedNofadePcm, 8.5, 9);
+console.log(`mix fade windows: start fade ${fadeStart?.toFixed(1)} vs nofade ${nofadeStart?.toFixed(1)} | mid ${fadeMid?.toFixed(1)} vs ${nofadeMid?.toFixed(1)} | end ${fadeEnd?.toFixed(1)} vs ${nofadeEnd?.toFixed(1)}`);
+checkOk(nofadeStart - fadeStart > 20, "mix fade-in: [0,0.5) is >20 dB quieter with a 0.6s fade-in than without (the click at 0.0s is faded in)", `fade ${fadeStart?.toFixed(1)} vs nofade ${nofadeStart?.toFixed(1)}`);
+checkOk(Math.abs(fadeMid - nofadeMid) < 2, "mix fade-in/out: mid-file [2,2.5) is untouched by the fades (<2 dB)", `fade ${fadeMid?.toFixed(1)} vs nofade ${nofadeMid?.toFixed(1)}`);
+checkOk(nofadeEnd - fadeEnd > 5, "mix fade-out: [8.5,9) is >5 dB quieter with a 1.4s fade-out than without (the click at 8.5s is faded out)", `fade ${fadeEnd?.toFixed(1)} vs nofade ${nofadeEnd?.toFixed(1)}`);
+// Bursty-bed ducking (lượt 230 regression): the drum bed's hits sit
+// on the 0.5s grid, so the old 0.4s probe windows read 24.7 dB of
+// "ducking" for 8 requested and the correction pushed the threshold
+// to +5.89 dB — ffmpeg refused the render (sidechain threshold out
+// of range). With the ~2s probe windows the probe reads the real
+// ducking and the mix lands within 1 dB.
+const drumRes = await client.callTool({ name: "mix", arguments: { voice: path.join(root, "test/mix-voice.mp3"), music: path.join(root, "test/bpm-drum-120.wav"), output: path.join(root, "outputs/mcp-mix-drum.mp3"), duck_db: 8, music_fade_in_seconds: 0.6, music_fade_out_seconds: 1.4 } });
+const drumJson = JSON.parse(drumRes.content[0].text);
+const drumCal = drumJson.ducking_calibration;
+console.log(`mix drum bed duck 8: threshold ${drumJson.sidechain_threshold_db} dB | probe ${drumCal?.probe_measured_db} | correction ${drumCal?.correction_db} | measured ${drumJson.ducking_measured_db} dB | distrusted ${drumCal?.probe_distrusted}`);
+checkOk(drumJson.isError !== true && drumJson.sidechain_threshold_db === -35.74 && drumCal?.probe_measured_db === 8.5 && drumCal?.correction_db === 0 && drumCal?.probe_distrusted === false && typeof drumJson.ducking_measured_db === "number" && Math.abs(drumJson.ducking_measured_db - 8) <= 1 && drumCal?.within_1db === true && near(drumJson.output_lufs, -14, 0.5), "mix on the drum bed: probe reads 8.5 dB (not 24.7), threshold stays at the RMS model -35.74 dB, measured ducking within 1 dB of 8, LUFS -14", JSON.stringify({ thr: drumJson.sidechain_threshold_db, probe: drumCal?.probe_measured_db, measured: drumJson.ducking_measured_db, lufs: drumJson.output_lufs }));
+// SFX-only: voice + beep, no bed — no sidechain, still mastered.
+const sfxOnlyRes = await client.callTool({ name: "mix", arguments: { voice: path.join(root, "test/mix-voice.mp3"), output: path.join(root, "outputs/mcp-mix-sfxonly.mp3"), sfx: [{ file: path.join(root, "test/sfx-beep.mp3"), at_seconds: 3, volume: 1 }] } });
+const sfxOnlyJson = JSON.parse(sfxOnlyRes.content[0].text);
+checkOk(sfxOnlyJson.isError !== true && sfxOnlyJson.music === null && sfxOnlyJson.sfx_count === 1 && near(sfxOnlyJson.output_lufs, -14, 0.5) && sfxOnlyJson.sidechain_ratio === null && sfxOnlyJson.ducking_calibration === null && sfxOnlyJson.duck_speech_rms_source === "not_applicable", "mix SFX-only: music null, 1 SFX, LUFS -14, no sidechain fields (ratio/calibration null, rms source not_applicable)", JSON.stringify({ music: sfxOnlyJson.music, lufs: sfxOnlyJson.output_lufs, ratio: sfxOnlyJson.sidechain_ratio }));
+const sfxOnlyCtlRes = await client.callTool({ name: "loudness", arguments: { input: path.join(root, "test/mix-voice.mp3"), output: path.join(root, "outputs/mcp-mix-sfxonly-ctl.mp3") } });
+const sfxOnlyCtlJson = JSON.parse(sfxOnlyCtlRes.content[0].text);
+const sfxOnlyPcm = await pcmSamples(path.join(root, "outputs/mcp-mix-sfxonly.mp3"));
+const sfxOnlyCtlPcm = await pcmSamples(path.join(root, "outputs/mcp-mix-sfxonly-ctl.mp3"));
+const sfxOnlyBeep = windowRmsDb(sfxOnlyPcm, 3, 3.5), sfxOnlyCtlBeep = windowRmsDb(sfxOnlyCtlPcm, 3, 3.5);
+checkOk(sfxOnlyCtlJson.isError !== true && sfxOnlyBeep - sfxOnlyCtlBeep > 5, "mix SFX-only: the beep at 3s is heard over the voice's silent stretch (>5 dB over a loudness-only control)", `sfx ${sfxOnlyBeep?.toFixed(1)} vs ctl ${sfxOnlyCtlBeep?.toFixed(1)}`);
+// Refusals: a voice alone, and a fade-out as long as the voice.
+const voiceAloneRes = await client.callTool({ name: "mix", arguments: { voice: path.join(root, "test/mix-voice.mp3"), output: path.join(root, "outputs/mcp-mix-alone.mp3") } });
+const voiceAloneJson = JSON.parse(voiceAloneRes.content[0].text);
+checkOk(voiceAloneRes.isError === true && /goes through loudness/.test(voiceAloneJson.error ?? ""), "mix refuses a voice alone (no music, no SFX) — it goes through loudness()", (voiceAloneJson.error ?? "").slice(0, 120));
+const fadeBadRes = await client.callTool({ name: "mix", arguments: { voice: path.join(root, "test/mix-voice.mp3"), music: path.join(root, "test/mix-music.mp3"), output: path.join(root, "outputs/mcp-mix-fadebad.mp3"), music_fade_out_seconds: 9 } });
+const fadeBadJson = JSON.parse(fadeBadRes.content[0].text);
+checkOk(fadeBadRes.isError === true && /shorter than the voice/.test(fadeBadJson.error ?? ""), "mix refuses a fade-out as long as the 9s voice", (fadeBadJson.error ?? "").slice(0, 120));
+// CLI dry-run: the 4-part --sfx form + fades land in the commands.
+const mixCliDryJson = await runCliJson(["mix", path.join(root, "test/mix-voice.mp3"), "--music", path.join(root, "test/mix-music.mp3"), "-o", path.join(root, "outputs/mcp-mix-cli-dry.mp3"), "--sfx", `${path.join(root, "test/mix-music.mp3")}@2@1@3.5`, "--music-fade-in", "0.6", "--music-fade-out", "1.4", "--dry-run"]);
+checkOk(mixCliDryJson.dry_run === true && mixCliDryJson.commands?.[0]?.includes("afade=t=in:st=0:d=0.6") && mixCliDryJson.commands?.[0]?.includes("afade=t=out:st=7.6:d=1.4") && mixCliDryJson.commands?.[0]?.includes("atrim=0:3.5") && !existsSync(path.join(root, "outputs/mcp-mix-cli-dry.mp3")), "CLI mix --dry-run: 4-part --sfx + fades produce afade in/out and atrim=0:3.5 in the command, and write no file", JSON.stringify(mixCliDryJson.commands?.[0] ?? "").slice(0, 200));
 
 // convert --gop-seconds: 10s source at 30fps, GOP 2s -> keyframes at
 // 0,2,4,6,8, measured twice (the tool's own report + the keyframes
@@ -6427,6 +6516,54 @@ checkOk(slicePullback.start === 5 && slicePullback.end === 25 && slicePullback.d
 let sliceBad = null;
 try { hookSliceForTrack({ trackDurationSeconds: 200, trackEnergyMean: 1.5, loopable: false, videoDurationSeconds: 30 }); } catch (e) { sliceBad = e.message; }
 checkOk(/track_energy_mean must be <= 1/.test(sliceBad ?? ""), "hookSliceForTrack: an energy mean above 1 is refused", (sliceBad ?? "").slice(0, 120));
+
+// Beat-snap for a film (lượt 230): snapFilmBoundariesToBeat wraps
+// snapBeatsToGrid with the verify_cuts cap (0.2s) + a collision
+// guard, so no boundary is ever dropped. 120 BPM, grid on the half
+// second: 3.3 and 6.7 both sit exactly 0.2s from a beat — applied,
+// at the cap. 60 BPM: 3.3 sits 0.3s from the nearest beat — past
+// the cap, so it stays put with the reason recorded.
+const snap120 = snapFilmBoundariesToBeat({ boundaries: [0, 3.3, 6.7, 10], bpm: 120, firstBeatSeconds: 0 });
+checkOk(snap120.applied_count === 2 && snap120.boundaries[1]?.snapped === 3.5 && snap120.boundaries[1]?.nudge === 0.2 && snap120.boundaries[1]?.applied === true && snap120.boundaries[2]?.snapped === 6.5 && snap120.boundaries[2]?.nudge === -0.2 && snap120.boundaries[2]?.applied === true && snap120.boundaries[0]?.anchor === true && snap120.boundaries[3]?.anchor === true && snap120.boundaries[0]?.snapped === 0 && snap120.boundaries[3]?.snapped === 10, "snapFilmBoundariesToBeat at 120 BPM: 3.3→3.5 (+0.2) and 6.7→6.5 (−0.2), both applied at the cap; ends anchored", JSON.stringify(snap120.boundaries.map((b) => `${b.requested}→${b.snapped}`)));
+const snap60 = snapFilmBoundariesToBeat({ boundaries: [0, 3.3, 6.7, 10], bpm: 60, firstBeatSeconds: 0 });
+checkOk(snap60.applied_count === 0 && snap60.boundaries[1]?.applied === false && snap60.boundaries[1]?.snapped === 3.3 && /beyond the 0.2s cap/.test(snap60.boundaries[1]?.reason ?? "") && snap60.boundaries[2]?.applied === false && snap60.boundaries[2]?.snapped === 6.7, "snapFilmBoundariesToBeat at 60 BPM: 3.3 and 6.7 are 0.3s from the nearest beat — past the cap, both stay with the reason", JSON.stringify(snap60.boundaries.map((b) => `${b.requested}→${b.snapped}:${b.applied}`)));
+// Two boundaries 0.3s apart both within the cap of the same beat:
+// the first takes it, the second stays — a shot is never collapsed.
+const snapCollide = snapFilmBoundariesToBeat({ boundaries: [0, 5.0, 5.3, 10], bpm: 120, firstBeatSeconds: 0.15 });
+checkOk(snapCollide.boundaries[1]?.applied === true && snapCollide.boundaries[1]?.snapped === 5.15 && snapCollide.boundaries[2]?.applied === false && snapCollide.boundaries[2]?.snapped === 5.3 && /collapse/.test(snapCollide.boundaries[2]?.reason ?? ""), "snapFilmBoundariesToBeat collision: 5.0 and 5.3 both want beat 5.15 — the first takes it, the second stays", JSON.stringify(snapCollide.boundaries.map((b) => `${b.requested}→${b.snapped}:${b.applied}`)));
+
+// quantizeHookSliceToBeats (lượt 230): a 12s slice at 120 BPM is
+// exactly 24 beats (no change); a 10s slice at 115 BPM rounds DOWN
+// to 19 beats (9.913s); a slice shorter than one beat refuses
+// instead of shifting the hook start.
+const q120 = quantizeHookSliceToBeats({ hook: { start: 0, duration_seconds: 12 }, bpm: 120, trackDurationSeconds: 12 });
+checkOk(q120.beat_quantized === true && q120.duration_seconds === 12 && q120.beats === 24 && q120.beat_period_seconds === 0.5, "quantizeHookSliceToBeats: 12s at 120 BPM is exactly 24 beats — unchanged", JSON.stringify(q120));
+const q115 = quantizeHookSliceToBeats({ hook: { start: 0, duration_seconds: 10 }, bpm: 115, trackDurationSeconds: 60 });
+checkOk(q115.beat_quantized === true && q115.beats === 19 && q115.duration_seconds === 9.913, "quantizeHookSliceToBeats: 10s at 115 BPM rounds down to 19 beats (9.913s), never longer than the hook", JSON.stringify(q115));
+const qShort = quantizeHookSliceToBeats({ hook: { start: 0, duration_seconds: 0.4 }, bpm: 120, trackDurationSeconds: 12 });
+checkOk(qShort.beat_quantized === false && qShort.duration_seconds === 0.4 && /shorter than one beat/.test(qShort.reason ?? ""), "quantizeHookSliceToBeats: a 0.4s slice at 120 BPM cannot hold one beat — refused, hook unchanged", JSON.stringify(qShort));
+const qEnd = quantizeHookSliceToBeats({ hook: { start: 11.8, duration_seconds: 12 }, bpm: 120, trackDurationSeconds: 12 });
+checkOk(qEnd.beat_quantized === false && qEnd.duration_seconds === 12 && /not enough track left/.test(qEnd.reason ?? ""), "quantizeHookSliceToBeats: only 0.2s of track left after the hook start — refused, hook unchanged", JSON.stringify(qEnd));
+
+// resnapRecommendedSfx (lượt 230): SFX follow the snapped starts
+// and the clamp is re-run there — a 12s SFX at a snapped 3.244s
+// start still clamps to 3.5s and ends at 6.744s; a short SFX keeps
+// its own duration.
+const resnapped = resnapRecommendedSfx([
+  { shot_index: 0, shot_id: "s1", source_duration_seconds: 0.5 },
+  { shot_index: 1, shot_id: "s2", source_duration_seconds: 12 },
+], [0, 3.244, 6.743], 10);
+checkOk(resnapped[0]?.at_seconds === 0 && resnapped[0]?.duration_seconds === 0.5 && resnapped[0]?.end_seconds === 0.5 && resnapped[1]?.at_seconds === 3.244 && resnapped[1]?.duration_seconds === 3.5 && resnapped[1]?.clamped === true && resnapped[1]?.end_seconds === 6.744, "resnapRecommendedSfx: s1 stays at 0s/0.5s, s2 moves to 3.244s and its 12s source still clamps to 3.5s (ends 6.744s)", JSON.stringify(resnapped.map((s) => `${s.shot_id}@${s.at_seconds}/${s.duration_seconds}`)));
+
+// applySnappedBoundariesToPlan (lượt 230, auto-beat-video-engine's
+// frame-grid rule): cumulative boundaries are rounded to frames and
+// differenced, so the total frame count cannot drift — 3.3/3.4/3.3s
+// at 30fps becomes 97/105/98 frames (3.233/3.5/3.267s), total 300.
+const snapPlan = applySnappedBoundariesToPlan(
+  { fps: 30, total_seconds: 10, total_frames: 300, shots: [{ id: "s1", duration: 3.3, frames: 99 }, { id: "s2", duration: 3.4, frames: 102 }, { id: "s3", duration: 3.3, frames: 99 }] },
+  { boundaries: [{ snapped: 0 }, { snapped: 3.244 }, { snapped: 6.743 }, { snapped: 10 }] },
+);
+checkOk(JSON.stringify(snapPlan.shots.map((s) => s.frames)) === "[97,105,98]" && snapPlan.total_frames === 300 && snapPlan.total_seconds === 10 && snapPlan.shots[0]?.duration === 3.233 && snapPlan.shots[1]?.duration === 3.5 && snapPlan.shots[2]?.duration === 3.267, "applySnappedBoundariesToPlan: 3.3/3.4/3.3s becomes 97/105/98 frames, total stays 300 frames / 10s", JSON.stringify(snapPlan.shots.map((s) => `${s.id}:${s.frames}f/${s.duration}s`)));
 
 // Encoder probe failure reasons + cache (lượt 194, mcp-video-studio
 // probe cache): probeFailureReason is pure — tested on captured
@@ -13020,8 +13157,10 @@ checkOk(planCli.mode === "plan" && planCli.timeline?.length === 4 && planCli.joi
 // recommendAudio feeding the plan + sonic-match's hook_slice + NC
 // exclusion): music_beat/music_query + per-shot sfx_query resolve
 // against the catalog and the plan discloses the picks with scores,
-// hook slices and clamp decisions, before any render. The render does
-// not use them yet — the plan is the disclosure.
+// hook slices and clamp decisions, before any render. Lượt 230:
+// the render now USES the picks (hook-slice bed, clamped SFX at
+// snapped starts, cuts snapped to the beat grid) — see the
+// audio-render fixture below.
 const audioIntentStage = await stageAssembleManifest("assemble-film-audio-intent.json");
 const audioIntentRes = await client.callTool({ name: "assemble", arguments: { manifest_path: audioIntentStage.manifestPath, mode: "plan" } });
 const audioIntentJson = JSON.parse(audioIntentRes.content[0].text);
@@ -13033,6 +13172,54 @@ checkOk(aiSfx?.length === 2 && aiSfx[0]?.id === "sfx-beep" && aiSfx[0]?.shot_id 
 checkOk(audioIntentJson.audio?.recommended?.music_not_found === null && JSON.stringify(audioIntentJson.audio?.recommended?.sfx_not_found) === "[]" && audioIntentJson.audio?.recommended?.notes?.some((n) => /example catalog/.test(n)), "plan audio: no not-found entries, and the example-catalog note warns these are test tones", JSON.stringify(audioIntentJson.audio?.recommended?.notes));
 checkOk(/^[0-9a-f]{64}$/.test(audioIntentJson.fingerprint_parts?.audio_catalog ?? ""), "plan fingerprint_parts carries the audio catalog content hash (editing the catalog re-plans the film)", String(audioIntentJson.fingerprint_parts?.audio_catalog ?? "").slice(0, 16));
 checkOk(planJson.audio?.recommended === null, "assemble plan on a film with no audio intent reports recommended null (existing films unchanged)", JSON.stringify(planJson.audio?.recommended));
+// Lượt 230: the render USES the picks. Two plan cases first. The
+// ambient-bed film has no reliable beat grid (tone, bpm 40.4,
+// confidence 0.055): the cuts stay where the manifest puts them,
+// but the bed still loops its hook slice and the SFX still land.
+checkOk(audioIntentJson.audio?.beat_snap?.applied === false && audioIntentJson.audio?.beat_snap?.applied_count === 0 && /no reliable beat grid/.test(audioIntentJson.audio?.beat_snap?.reason ?? "") && audioIntentJson.audio?.bed?.slice_duration_seconds === 12 && audioIntentJson.audio?.bed?.beat_quantized === false && audioIntentJson.audio?.bed?.loops === 1, "plan on the ambient-bed film: no beat snap (no reliable grid), but the bed is still disclosed — 12s hook slice, unquantized, 1 loop", JSON.stringify({ snap: audioIntentJson.audio?.beat_snap, bed: audioIntentJson.audio?.bed }));
+checkOk(JSON.stringify(audioIntentJson.audio?.recommended?.sfx?.map((s) => [s.shot_id, s.at_seconds, s.duration_seconds])) === JSON.stringify([["s1", 0, 0.5], ["s2", 4, 3.5]]) && JSON.stringify(audioIntentJson.timeline?.map((t) => [t.id, t.start_seconds, t.end_seconds, t.frames])) === JSON.stringify([["s1", 0, 4, 120], ["s2", 4, 8, 120], ["s3", 8, 10, 60]]), "plan on the ambient-bed film: SFX stay at the manifest starts (0s, 4s) and the timeline is unchanged when nothing snaps", JSON.stringify(audioIntentJson.audio?.recommended?.sfx?.map((s) => `${s.shot_id}@${s.at_seconds}s`)));
+// The audio-render film (drum bed, 120 BPM, first beat 0.244s):
+// 3.3 snaps to 3.244 (-0.056), 6.7 to 6.744 (+0.044); the hook
+// slice quantizes to exactly 24 beats (12.0s); the round-robin SFX
+// re-place onto the snapped starts (s2's click moves 4s -> 3.244s).
+// The plan timeline still shows the manifest times — the snap is
+// disclosed in audio.beat_snap and applied by the render.
+const audioRenderStage = await stageAssembleManifest("assemble-film-audio-render.json");
+const audioRenderPlanRes = await client.callTool({ name: "assemble", arguments: { manifest_path: audioRenderStage.manifestPath, mode: "plan" } });
+const audioRenderPlanJson = JSON.parse(audioRenderPlanRes.content[0].text);
+const arSnap = audioRenderPlanJson.audio?.beat_snap;
+checkOk(audioRenderPlanJson.exportable === true && arSnap?.applied === true && arSnap?.applied_count === 2 && arSnap?.bpm === 120 && arSnap?.beat_period_seconds === 0.5 && arSnap?.first_beat_seconds === 0.244 && arSnap?.boundaries?.[1]?.requested === 3.3 && arSnap?.boundaries?.[1]?.snapped === 3.244 && arSnap?.boundaries?.[1]?.nudge === -0.056 && arSnap?.boundaries?.[2]?.requested === 6.7 && arSnap?.boundaries?.[2]?.snapped === 6.744 && arSnap?.boundaries?.[2]?.nudge === 0.044, "plan on the audio-render film: 3.3->3.244 (-0.056) and 6.7->6.744 (+0.044) at 120 BPM, first beat 0.244s, both applied", JSON.stringify(arSnap?.boundaries?.map((b) => `${b.requested}->${b.snapped}`)));
+const arBed = audioRenderPlanJson.audio?.bed;
+checkOk(arBed?.id === "bpm-drum-120" && arBed?.slice_duration_seconds === 12 && arBed?.beat_quantized === true && arBed?.beats === 24 && arBed?.beat_period_seconds === 0.5 && arBed?.loops === 1 && arBed?.fade_in_seconds === 0.6 && arBed?.fade_out_seconds === 1.4 && arBed?.duck_db === -8, "plan bed: bpm-drum-120 hook quantizes to 24 beats (12.0s), 1 loop, fades 0.6/1.4, duck -8", JSON.stringify(arBed));
+const arMusic = audioRenderPlanJson.audio?.recommended?.music;
+checkOk(arMusic?.id === "bpm-drum-120" && arMusic?.score === 10 && arMusic?.score_breakdown?.role === 5 && arMusic?.score_breakdown?.query === 5, "plan music: bpm-drum-120 wins build+drum at 10 (role 5 + query 5)", JSON.stringify(arMusic));
+const arSfx = audioRenderPlanJson.audio?.recommended?.sfx;
+checkOk(arSfx?.length === 2 && arSfx[0]?.id === "sfx-beep" && arSfx[0]?.shot_id === "s1" && arSfx[0]?.at_seconds === 0 && arSfx[0]?.duration_seconds === 0.5 && arSfx[1]?.id === "sfx-click" && arSfx[1]?.shot_id === "s2" && arSfx[1]?.at_seconds === 3.244 && arSfx[1]?.duration_seconds === 3.5 && arSfx[1]?.clamped === true && arSfx[1]?.end_seconds === 6.744, "plan SFX re-placed on the snapped starts: s1 beep at 0s/0.5s, s2 click at 3.244s (was 4s), 12s source clamped to 3.5s, ends 6.744s", JSON.stringify(arSfx?.map((s) => `${s.shot_id}:${s.id}@${s.at_seconds}s/${s.duration_seconds}s`)));
+checkOk(JSON.stringify(audioRenderPlanJson.timeline?.map((t) => [t.id, t.start_seconds, t.end_seconds, t.frames])) === JSON.stringify([["s1", 0, 3.3, 99], ["s2", 3.3, 6.7, 102], ["s3", 6.7, 10, 99]]), "plan timeline still shows the manifest times (99/102/99 frames) — the snap is disclosed separately and applied by the render", JSON.stringify(audioRenderPlanJson.timeline?.map((t) => `${t.id}:${t.frames}f`)));
+// Full force-render of the audio-render film: the receipt proves the
+// render used the pick (beat_snap applied, quantized bed, music
+// "recommended", 2 recommended SFX), the final is 300 frames at
+// -14 LUFS, and verify_cuts finds both cuts AT the snapped times
+// (3.233s / 6.733s, drifts -0.067 / +0.033 — inside the 0.25s
+// tolerance). Fixture note: s2 is spring-in and s3 is bounce (not
+// the reverse) so both cuts have visible content on both sides —
+// bounce-then-spring-in left the 6.7s cut invisible (the ball
+// vanishes against the dark background and the card only springs
+// in 0.1s later, so verify_cuts read it missing).
+const audioRenderOut = path.join(audioRenderStage.dir, "out");
+const audioRenderRes = await client.callTool({ name: "assemble", arguments: { manifest_path: audioRenderStage.manifestPath, mode: "render", output_dir: audioRenderOut, force: true } }, undefined, { timeout: 300000 });
+const audioRenderJson = JSON.parse(audioRenderRes.content[0].text);
+const audioRenderFinalPath = path.join(audioRenderOut, "final.mp4");
+const audioRenderFinalProbe = await probeStreams(audioRenderFinalPath);
+const audioRenderFinalFrames = await countFrames(audioRenderFinalPath);
+const audioRenderFinalLufs = await measureLufs(audioRenderFinalPath);
+checkOk(audioRenderJson.isError !== true && audioRenderJson.final?.frames === 300 && audioRenderFinalFrames === 300 && near(parseFloat(audioRenderFinalProbe?.format?.duration), 10, 0.15) && audioRenderFinalLufs !== null && near(audioRenderFinalLufs, -14, 0.5), "audio-render film renders 10s / 300 frames at -14 LUFS", `frames=${audioRenderFinalFrames} duration=${audioRenderFinalProbe?.format?.duration} LUFS=${audioRenderFinalLufs}`);
+const audioRenderReceipt = JSON.parse(await readFile(path.join(audioRenderOut, "assemble-receipt.json"), "utf8"));
+const arUsed = audioRenderReceipt.audio_render;
+checkOk(arUsed?.beat_snap?.applied === true && arUsed?.beat_snap?.applied_count === 2 && arUsed?.bed?.beat_quantized === true && arUsed?.bed?.slice_duration_seconds === 12 && arUsed?.used?.music === "recommended" && arUsed?.used?.bed_slice_seconds === 12 && arUsed?.used?.sfx_recommended === 2 && arUsed?.used?.sfx_explicit === 0, "assemble receipt records the render using the pick: beat snap applied (2), bed quantized 12s, music recommended, 2 recommended SFX, 0 explicit", JSON.stringify(arUsed?.used));
+const arVcRes = await client.callTool({ name: "verify_cuts", arguments: { manifest_path: audioRenderStage.manifestPath, video: audioRenderFinalPath } }, undefined, { timeout: 300000 });
+const arVcJson = JSON.parse(arVcRes.content[0].text);
+checkOk(arVcJson.ok === true && arVcJson.cuts?.length === 2 && arVcJson.cuts?.[0]?.status === "confirmed" && arVcJson.cuts?.[0]?.measured_seconds === 3.233 && arVcJson.cuts?.[0]?.drift_seconds === -0.067 && arVcJson.cuts?.[1]?.status === "confirmed" && arVcJson.cuts?.[1]?.measured_seconds === 6.733 && arVcJson.cuts?.[1]?.drift_seconds === 0.033 && arVcJson.unexpected_cuts?.length === 0 && arVcJson.duration_ok === true, "verify_cuts on the audio-render film: both cuts confirmed AT the snapped times (3.233s drift -0.067, 6.733s drift +0.033), no unexpected cuts", JSON.stringify(arVcJson.cuts?.map((c) => `${c.expected_seconds}->${c.measured_seconds} (${c.drift_seconds})`)));
 // Not-found intents become blockers, not silent skips: a catalog
 // whose only music bed is outro and whose only SFX is reveal cannot
 // serve a reveal music ask or an outro SFX ask.

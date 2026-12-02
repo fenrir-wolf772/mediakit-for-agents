@@ -365,7 +365,11 @@ fixed — `mix` measures the levelled voice's RMS in the first speech
 stretch, sets the sidechain threshold from it, then corrects once by
 probing the ducking the real detector achieves — so the bed drops by
 `duck_db` within 1 dB (measured 6.4/12.0/18.0/24.1 for 6/12/18/24 on
-the tone fixture), including `duck_db` above 20. Trust
+the tone fixture), including `duck_db` above 20. A probe reading more
+than 6 dB off the requested duck is distrusted — the threshold is kept,
+`probe_distrusted: true` — and the corrected threshold is clamped to
+[−90, 0] dB, so a bursty bed (hits landing inside one probe window)
+can never push the threshold out of ffmpeg's range. Trust
 `ducking_measured_db` and `ducking_calibration.within_1db`, not the
 parameter: if the measured depth is far from `duck_db`, the result
 says so instead of silently undershooting. A continuous voice with no
@@ -828,11 +832,14 @@ keyframe every 2 seconds, exactly (scene-cut keyframes are disabled for
 libx264/libx265/mpeg4), and the result reports the measured gap stats —
 verify them before you trust a snap. `--gop` needs a re-encode; with
 stream-copy it is refused. For sound design, `mix --sfx <file>@<s>`
-(repeatable, max 16, optional `[@<volume>]`) drops a short sound at an
+(repeatable, max 16, optional `[@<volume>][@<duration>]`) drops a short sound at an
 exact timestamp — a sting, whoosh or ding — mixed in *after* the ducking,
 so it punches through instead of being ducked with the bed. A timestamp
 past the voice end is refused rather than silently cut; the mix still
-masters to target LUFS and still reports the measured ducking.
+masters to target LUFS and still reports the measured ducking. `--music`
+is optional when `--sfx` is given (voice + SFX, no bed, no sidechain),
+and `--music-fade-in/--music-fade-out` fade the bed in/out (each <
+the voice length, their sum < the voice length).
 
 ### 30. Transcribe locally — never upload speech to get captions
 When the words already exist as recorded speech, don't type them:
@@ -2852,10 +2859,14 @@ NOT skipped silently: it becomes a plan blocker
 catalog's content hash sits in `fingerprint_parts.audio_catalog`,
 so editing the catalog re-plans (and re-approves) the film. A film
 with no intent reports `recommended: null` and behaves exactly as
-before. The render does not use the picks yet — the plan only
-discloses them; wiring the mix is the follow-up, and when it lands
-the render must loop the disclosed hook slice, not the track from
-0:00.
+before. The render uses the picks: it loops the disclosed hook
+slice as the bed (not the track from 0:00), places the clamped SFX
+at the (snapped) shot starts, and snaps shot boundaries onto the
+beat grid when the bed's grid is reliable (max nudge 0.2s,
+frame-exact, total frames unchanged); the plan discloses the snap
+under `audio.beat_snap` and the bed under `audio.bed`, and both
+receipts carry `audio_render`. Snap follows the recommended bed
+only — a film with explicit `music.path` keeps its manifest cuts.
 
 ## Workflow: vertical captioned clip from a landscape source
 
