@@ -1633,7 +1633,18 @@ async function smartCutTrim({ inPath, outPath, s, dur, dryRun = false, checkFram
     const tailArgs = ["-y", "-ss", String(tailStart), "-i", inPath, "-t", String(tailDur)];
     if (meta.video.fps) tailArgs.push("-frames:v", String(Math.max(1, Math.round(tailDur * meta.video.fps))));
     tailArgs.push("-c", "copy", tailPath);
-    await writeFile(listPath, `file '${headPath}'\nfile '${tailPath}'\n`, "utf8");
+    // Pin the head's length in the concat list (lượt 233, CI L232):
+    // the concat demuxer offsets the tail by the head file's own
+    // duration, but the head re-encode's last frame can carry a short
+    // duration on some ffmpeg builds (measured 2026-12-02: BtbN
+    // master N-129410 writes 3.9667s for a 4.0s head, local 8.1.2
+    // writes 4.0s), which shifts the whole tail one frame late on VFR
+    // sources (output frame at 7.967s was source 9.0, not 8.967 —
+    // cut_verified false on CI, true locally). The head's content ends
+    // at headDur by construction (-t headDur), so the `duration`
+    // directive states the true length; it is a no-op when the file's
+    // own duration already equals headDur (the CFR case).
+    await writeFile(listPath, `file '${headPath}'\nduration ${headDur}\nfile '${tailPath}'\n`, "utf8");
     const joinArgs = ["-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy"];
     if (["mp4", "mov", "m4v"].includes(ext)) joinArgs.push("-movflags", "+faststart");
     joinArgs.push(outPath);
@@ -8952,14 +8963,34 @@ async function lastFramePts(file, fps) {
 async function frameDiffMean(file, t1, t2, fps, file2 = file) {
   try {
     const w = fps ? +(1 / fps).toFixed(4) : 0.04;
+    // Windows stay [t, t+w): one nominal frame wide, so each side
+    // contributes exactly one frame and the blend emits exactly one
+    // YAVG line. DO NOT widen the windows (tried lượt 233, reverted):
+    // a multi-frame window makes the blend emit several YAVG lines in
+    // DECODE order, and the first is not the first frame in
+    // presentation order — freeze's red/blue boundary read 47 instead
+    // of 0 (B-frame 150 decodes after I-frame 151), and select
+    // eq(n,0) picks the same wrong frame for the same reason.
+    // Instead the empty-window case is guarded here: on VFR sources a
+    // window can hold NO frame (measured 2026-12-02: the source has no
+    // frame at 8.967s — frames at 8.9333 and 9.0 — and the blend then
+    // still emits a YAVG, ~126, which is the first input's frame
+    // against black, i.e. its own mean luma, not a real difference;
+    // that phantom number failed cut_verified on BtbN master while
+    // local 8.1.2 passed). A showinfo after each trim prints one line
+    // per frame that reaches the blend, tagged with its filter
+    // instance; fewer than two distinct instances means one side was
+    // empty, so return null and let checkFrames step back a frame.
     const { stderr } = await run(FFMPEG, [
       "-hide_banner", "-nostats", "-i", file, "-i", file2,
       "-filter_complex",
-      `[0:v]trim=start=${t1}:end=${+(t1 + w).toFixed(4)},setpts=PTS-STARTPTS,format=rgb24[a];` +
-      `[1:v]trim=start=${t2}:end=${+(t2 + w).toFixed(4)},setpts=PTS-STARTPTS,format=rgb24[b];` +
+      `[0:v]trim=start=${t1}:end=${+(t1 + w).toFixed(4)},showinfo,setpts=PTS-STARTPTS,format=rgb24[a];` +
+      `[1:v]trim=start=${t2}:end=${+(t2 + w).toFixed(4)},showinfo,setpts=PTS-STARTPTS,format=rgb24[b];` +
       `[a][b]blend=all_mode=difference,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YAVG`,
       "-frames:v", "1", "-f", "null", "-",
     ]);
+    const seen = new Set([...stderr.matchAll(/Parsed_showinfo_(\d+).*pts_time/g)].map((m) => m[1]));
+    if (seen.size < 2) return null;
     const m = stderr.match(/lavfi\.signalstats\.YAVG=([0-9.]+)/);
     return m ? +parseFloat(m[1]).toFixed(2) : null;
   } catch {
@@ -16106,7 +16137,24 @@ export async function mix({
   // compress's sidechain AND the final amix), so it MUST be split
   // explicitly (see the asplit note below). With no bed there is no
   // sidechain, so the voice goes straight to the SFX amix.
-  const voiceFilter = `[0:a]aresample=48000,acompressor=threshold=0.125:ratio=4:attack=1:release=250:detection=peak,volume=${voiceGainDb}dB${hasMusic ? ",asplit=2[voice][voice_sc]" : "[voice]"}`;
+  // Tail pad (lượt 233, CI L232 docs-run): sidechaincompress on
+  // ffmpeg 8.0.1 randomly truncates its output tail by up to ~1.4s
+  // (measured 2026-12-02: ducked-bed-only renders landed 7.59–9.00s
+  // for a 9s voice, on 8.0.1 only — 8.1.2 and BtbN master never do;
+  // padding the sidechain, threading limits, and removing the loop
+  // or the fades did NOT fix it). The truncation eats the END of
+  // whatever the filter sees, so both branches are padded with
+  // MIX_TAIL_PAD_SECONDS of silence past the voice end and the final
+  // mix is trimmed back to exactly the voice length: the bug can
+  // only eat pad, never content. Proven 20/20 clean on 8.0.1 (full
+  // mix) and 20/20 exactly 11.00s (ducked-bed-only, pad 2s — zero
+  // truncation at all once both inputs end in apad-generated
+  // silence). The pad costs ~2s of silence through the graph and
+  // changes nothing in [0, voiceDuration): the gain envelope is
+  // causal and the final atrim restores the exact length.
+  const MIX_TAIL_PAD_SECONDS = 2;
+  const padTo = +(voiceDuration + MIX_TAIL_PAD_SECONDS).toFixed(3);
+  const voiceFilter = `[0:a]aresample=48000,acompressor=threshold=0.125:ratio=4:attack=1:release=250:detection=peak,volume=${voiceGainDb}dB${hasMusic ? `,apad=whole_dur=${padTo},asplit=2[voice][voice_sc]` : "[voice]"}`;
   const graphParts = [voiceFilter];
   if (hasMusic) {
     // Fades live on the bed branch, before the sidechain: the fade
@@ -16134,6 +16182,10 @@ export async function mix({
     if (fadeIn > 0) bedFilters.push(`afade=t=in:st=0:d=${fadeIn}`);
     if (fadeOut > 0) bedFilters.push(`afade=t=out:st=${+(voiceDuration - fadeOut).toFixed(3)}:d=${fadeOut}`);
     bedFilters.push(`atrim=0:${+voiceDuration.toFixed(3)}`);
+    // Pad the bed past the voice end too (same tail-pad as the voice,
+    // lượt 233): sidechaincompress must see pad on BOTH inputs, or
+    // the 8.0.1 tail truncation still eats the bed's last second.
+    bedFilters.push(`apad=whole_dur=${padTo}`);
     graphParts.push(
       `[1:a]${bedFilters.join(",")}[bed]`,
       `[bed][voice_sc]sidechaincompress=threshold=${duckParams.thresholdLinear ?? 0.0316}:ratio=${ratio}:attack=${attack}:release=${release}[ducked]`,
@@ -16158,6 +16210,14 @@ export async function mix({
   if (sfxLabels.length) {
     graphParts.push(`${finalLabel}${sfxLabels.join("")}amix=inputs=${1 + sfxLabels.length}:duration=first:normalize=0[final]`);
     finalLabel = "[final]";
+  }
+  // Trim the padded mix back to exactly the voice length (lượt 233):
+  // the voice and bed branches both run MIX_TAIL_PAD_SECONDS past the
+  // voice end so the 8.0.1 sidechaincompress truncation can only eat
+  // pad — this atrim is what restores the exact output length.
+  if (hasMusic) {
+    graphParts.push(`${finalLabel}atrim=0:${+voiceDuration.toFixed(3)}[mixout]`);
+    finalLabel = "[mixout]";
   }
   // Mastering is two-pass (the loudness() tool's approach): the mix is
   // rendered unmastered first, measured, then normalised with the

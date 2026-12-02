@@ -4339,6 +4339,12 @@ checkOk(fadeAJson.isError !== true && fadeBJson.isError !== true && near(parseFl
 const boundDryRes = await client.callTool({ name: "mix", arguments: { voice: silentVoice, music: path.join(root, "test/bpm-click-120.wav"), output: path.join(root, "outputs/mcp-mix-bound.mp3"), duck_db: 0, master: false, music_fade_in_seconds: 0.6, music_fade_out_seconds: 1.4, dry_run: true } });
 const boundDryJson = JSON.parse(boundDryRes.content[0].text);
 checkOk(boundDryJson.isError !== true && boundDryJson.dry_run === true && boundDryJson.commands?.[0]?.includes("atrim=0:9") && boundDryJson.music_credit === null && boundDryJson.music_duration_seconds === 12, "mix bed bound: the dry-run graph carries atrim=0:9 (looped bed finite at the voice length) and reports music_credit null + probed music duration 12s with no provenance", boundDryJson.commands?.[0]?.slice(0, 120) ?? "");
+// Tail pad (lượt 233, CI L232 docs-run): sidechaincompress on ffmpeg
+// 8.0.1 randomly truncates its tail by up to ~1.4s, so both branches
+// are padded 2s past the voice end and the final mix is trimmed back
+// to the voice length — the dry-run graph must show both the pads and
+// the two atrim=0:9 (bed bound + final trim).
+checkOk(boundDryJson.isError !== true && (boundDryJson.commands?.[0]?.match(/apad=whole_dur=11/g) ?? []).length === 2 && (boundDryJson.commands?.[0]?.match(/atrim=0:9/g) ?? []).length === 2, "mix tail pad: the dry-run graph pads both branches to 11s (voice + bed) and trims the final mix back to 9s (two atrim=0:9)", boundDryJson.commands?.[0]?.slice(0, 200) ?? "");
 // Silent voice + ducking (lượt 232): volumedetect reports -91 dB
 // for digital silence, below duckParamsFor's -90 floor, and mix()
 // used to throw INVALID_ARG — a silent voice is an edge case, not
