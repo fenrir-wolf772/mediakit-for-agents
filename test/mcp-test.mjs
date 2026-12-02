@@ -13535,8 +13535,8 @@ async function cutsBadCase(label, mutate, pattern) {
   const text = await callExpectThrow("assemble", { manifest_path: p, mode: "validate" });
   checkOk(pattern.test(text ?? ""), `assemble validate refuses bad cuts (${label})`, (text ?? "").slice(0, 160));
 }
-await cutsBadCase("dup", (d) => { d.cuts = [{ id: "teaser", shots: [0] }, { id: "teaser", shots: [1] }]; }, /duplicate cut id "teaser"/);
-await cutsBadCase("full", (d) => { d.cuts = [{ id: "full", shots: [0] }]; }, /duplicate cut id "full".*implicit full-film cut/);
+await cutsBadCase("dup", (d) => { d.cuts = [{ id: "teaser", shots: [0] }, { id: "teaser", shots: [1] }]; }, /duplicate cut id \\"teaser\\"/);
+await cutsBadCase("full", (d) => { d.cuts = [{ id: "full", shots: [0] }]; }, /duplicate cut id \\"full\\".*implicit full-film cut/);
 await cutsBadCase("range", (d) => { d.cuts = [{ id: "teaser", shots: [0, 3] }]; }, /shot index 3 is outside 0\.\.2/);
 await cutsBadCase("order", (d) => { d.cuts = [{ id: "teaser", shots: [2, 0] }]; }, /shot indices must be strictly increasing/);
 await cutsBadCase("slug", (d) => { d.cuts = [{ id: "Teaser!", shots: [0] }]; }, /needs an id matching .*lowercase slug/);
@@ -13544,7 +13544,7 @@ await cutsBadCase("empty", (d) => { d.cuts = [{ id: "teaser", shots: [] }]; }, /
 const cutsModeText = await callExpectThrow("assemble", { manifest_path: cutsStage.manifestPath, mode: "validate", cut: "teaser" });
 checkOk(/--cut needs --mode preview, approve, render or status/.test(cutsModeText ?? ""), "assemble --cut on validate is refused (validate/plan/preflight are film-level)", (cutsModeText ?? "").slice(0, 160));
 const cutsUnknownText = await callExpectThrow("assemble", { manifest_path: cutsStage.manifestPath, mode: "preview", cut: "nope", output_dir: path.join(cutsStage.dir, "out-nope") });
-checkOk(/cut "nope" is not defined in this film/.test(cutsUnknownText ?? ""), "assemble preview with an unknown cut id is refused", (cutsUnknownText ?? "").slice(0, 160));
+checkOk(/cut \\"nope\\" is not defined in this film/.test(cutsUnknownText ?? ""), "assemble preview with an unknown cut id is refused", (cutsUnknownText ?? "").slice(0, 160));
 // .ass captions cannot be re-based: a non-full cut refuses, the
 // full cut still renders (it never re-bases).
 const cutsAssDoc = JSON.parse(JSON.stringify(cutsBaseDoc));
