@@ -1047,8 +1047,8 @@ const COMMANDS = {
     ],
   },
   snap_beats: {
-    usage: "mediakit snap_beats --bpm 120 --boundaries 0,4.2,9.8 [--bed music.mp3] [--first-beat 0] [--bar-length 4] [--min-gap 0.25] [--method grid|dp] [--energy energy.json] [--no-anchor-ends]",
-    desc: "Snap shot boundaries onto the music's beat grid (sonic-match's suggest_cuts idea): interior cuts move to the nearest beat. Give --bpm (a known tempo, 20-300) or --bed (a file to measure, like beat_grid) — exactly one — plus --boundaries, the comma-separated shot-boundary list in seconds (at least 2, strictly ascending). Each interior boundary snaps to the nearest beat (period 60/bpm, anchored on --first-beat — the measured first beat for a bed, 0 for a bpm; a tie snaps to the earlier beat) and reports requested/snapped/nudge, bar and beat_in_bar. The first and last boundaries are anchors by default: a voice-led film fixes its start (0) and its total, so only interior cuts move — --no-anchor-ends snaps every boundary. Bounds landing closer than --min-gap (default 0.25s) merge, keeping the earlier one. --energy is a JSON file of audio_levels buckets {start, end, rms_db} — with it, the EDL acts come back too (intro/peak/outro around the loudest span, or a single act for films of 20s or less); without it acts is null. --method dp follows the DP tracker's real onset beats and needs --bed. A bed with no steady beat refuses. Probe-only, writes no file.",
+    usage: "mediakit snap_beats --bpm 120 --boundaries 0,4.2,9.8 [--bed music.mp3] [--first-beat 0] [--bar-length 4] [--min-gap 0.25] [--method grid|dp] [--energy energy.json] [--no-anchor-ends] [--prefer-downbeat] [--max-nudge-seconds 0.35]",
+    desc: "Snap shot boundaries onto the music's beat grid (sonic-match's suggest_cuts idea): interior cuts move to the nearest beat. Give --bpm (a known tempo, 20-300) or --bed (a file to measure, like beat_grid) — exactly one — plus --boundaries, the comma-separated shot-boundary list in seconds (at least 2, strictly ascending). Each interior boundary snaps to the nearest beat (period 60/bpm, anchored on --first-beat — the measured first beat for a bed, 0 for a bpm; a tie snaps to the earlier beat) and reports requested/snapped/nudge, bar and beat_in_bar. The first and last boundaries are anchors by default: a voice-led film fixes its start (0) and its total, so only interior cuts move — --no-anchor-ends snaps every boundary. Bounds landing closer than --min-gap (default 0.25s) merge, keeping the earlier one. --energy is a JSON file of audio_levels buckets {start, end, rms_db} — with it, the EDL acts come back too (intro/peak/outro around the loudest span, or a single act for films of 20s or less); without it acts is null. --method dp follows the DP tracker's real onset beats and needs --bed. A bed with no steady beat refuses. With --prefer-downbeat a downbeat within --max-nudge-seconds (default half the beat period) wins over the nearest beat — with the default cap it only wins when it is already the nearest beat or on an exact tie where it is the later beat — and the row reports preferred_downbeat and nearest_nudge. Probe-only, writes no file.",
     args: [],
     options: [
       ["--bpm", "Known tempo in BPM (20-300); exactly one of --bpm or --bed"],
@@ -1060,6 +1060,8 @@ const COMMANDS = {
       ["--method", "grid (default, one steady tempo) or dp (DP tracker, follows real onsets — needs --bed)"],
       ["--energy", "JSON file of audio_levels buckets {start, end, rms_db} for the EDL acts"],
       ["--no-anchor-ends", "Snap every boundary, including the first and last"],
+      ["--prefer-downbeat", "Prefer a downbeat (beat_in_bar 1, bars counted from the first beat — assumed 4/4) within the nudge cap over the nearest beat"],
+      ["--max-nudge-seconds", "How far a downbeat may pull a boundary (default: half the beat period; ignored unless --prefer-downbeat)"],
     ],
   },
   mux: {
@@ -1174,8 +1176,8 @@ const COMMANDS = {
     ],
   },
   "verify-cuts": {
-    usage: "mediakit verify-cuts <film.json> <video.mp4> [--tolerance 0.25] [--threshold 0.05] [--draft-height 270] [--keep-draft] [--strips] [--strips-dir <dir>] [--audio] [--cut-sheet] [--cut-sheet-path <path>]",
-    desc: "Verify an assemble render cuts where its film manifest promises: downscale the video to a 270p draft, measure the real hard cuts with the content scene detector, and compare them against the manifest's shot boundaries — a hard cut must land within --tolerance (default 0.25s) of its promised time, a transition must show a real visual change across its blend window (a fade fires no scene cut, so the frames just outside the window are diffed instead), and any extra cut is reported as unexpected. Duration is checked against the voice timeline (±0.2s). Probe-only: writes nothing except a temp draft, removed afterwards unless --keep-draft. With --strips it also writes one 4-tile review strip per boundary (frames at cut-0.5/-0.1/+0.1/+0.5s from the delivered video) into <video-stem>.cut-strips/ next to the video, or into --strips-dir when given. With --cut-sheet it writes ONE overview image (<video-stem>.cut-sheet.png, or --cut-sheet-path when given): one row per boundary (max 12), two columns — the last frame of the outgoing clip (cut-0.1s) and the first frame of the incoming clip (cut+0.1s) — read it before opening individual strips. With --audio it also measures the SOUND at every hard cut (RMS energy 0.06s each side, above -30 dBFS flags suspect_word; largest sample jump ±40ms around the seam, above 0.35 flags click) — either flag warns and fails the check, and each suspect seam carries a suggested_fix (a click gets a 25ms crossfade, a cut through loud audio gets move_cut_to_silence); opt-in because a canvas_scene film mixes one continuous voice across every visual cut by design, so this is for dialogue edits, where cuts belong in silence.",
+    usage: "mediakit verify-cuts <film.json> <video.mp4> [--tolerance 0.25] [--threshold 0.05] [--draft-height 270] [--keep-draft] [--strips] [--strips-dir <dir>] [--audio] [--cut-sheet] [--cut-sheet-path <path>] [--beat-grid] [--beat-grid-file <bed>]",
+    desc: "Verify an assemble render cuts where its film manifest promises: downscale the video to a 270p draft, measure the real hard cuts with the content scene detector, and compare them against the manifest's shot boundaries — a hard cut must land within --tolerance (default 0.25s) of its promised time, a transition must show a real visual change across its blend window (a fade fires no scene cut, so the frames just outside the window are diffed instead), and any extra cut is reported as unexpected. Duration is checked against the voice timeline (±0.2s). Probe-only: writes nothing except a temp draft, removed afterwards unless --keep-draft. With --strips it also writes one 4-tile review strip per boundary (frames at cut-0.5/-0.1/+0.1/+0.5s from the delivered video) into <video-stem>.cut-strips/ next to the video, or into --strips-dir when given. With --cut-sheet it writes ONE overview image (<video-stem>.cut-sheet.png, or --cut-sheet-path when given): one row per boundary (max 12), two columns — the last frame of the outgoing clip (cut-0.1s) and the first frame of the incoming clip (cut+0.1s) — read it before opening individual strips. With --audio it also measures the SOUND at every hard cut (RMS energy 0.06s each side, above -30 dBFS flags suspect_word; largest sample jump ±40ms around the seam, above 0.35 flags click) — either flag warns and fails the check, and each suspect seam carries a suggested_fix (a click gets a 25ms crossfade, a cut through loud audio gets move_cut_to_silence); opt-in because a canvas_scene film mixes one continuous voice across every visual cut by design, so this is for dialogue edits, where cuts belong in silence. With --beat-grid it also scores the confirmed hard cuts against the music's beat grid (the delivered video's own audio by default, or --beat-grid-file when given): drift to the nearest beat, on_beat within a quarter beat period, on_beat_fraction + median drift + verdict pass (>= 75% on-beat) / warn (50–75%) / fail (< 50%) — a confirmed_by_diff cut is localized first by scanning the draft for the sharpest frame step near its expected time, and the row says which time it scored. An unreliable grid returns {available: false, reason} and a film with no confirmed cuts returns beat_grid null with a note; the beat-grid verdict never flips ok.",
     args: [{ name: "manifest", required: true }, { name: "video", required: true }],
     options: [
       ["--tolerance", "How far a measured cut may drift from its promised time, in seconds (default 0.25)"],
@@ -1187,6 +1189,8 @@ const COMMANDS = {
       ["--audio", "Also measure the SOUND at every hard cut: peak 0.06s each side (above -30 dBFS flags suspect_word) and the largest sample jump ±40ms around the seam (above 0.35 flags click) — for dialogue edits, where cuts belong in silence"],
       ["--cut-sheet", "Also write ONE overview image (<video-stem>.cut-sheet.png): one row per boundary (max 12), two columns — the last frame of the outgoing clip (cut-0.1s) and the first frame of the incoming clip (cut+0.1s)"],
       ["--cut-sheet-path", "Path for the cut-sheet overview image (default <video-stem>.cut-sheet.png next to the video; ignored unless --cut-sheet)"],
+      ["--beat-grid", "Also score the confirmed hard cuts against the music's beat grid (the video's own audio by default): drift to the nearest beat, on_beat within a quarter beat period, verdict pass/warn/fail — never flips ok"],
+      ["--beat-grid-file", "Bed audio file to measure the beat grid from (default: the video's own audio; ignored unless --beat-grid)"],
     ],
   },
   review: {
@@ -2728,6 +2732,8 @@ async function main() {
           method: opts.method ?? "grid",
           energy,
           anchorEnds: opts.anchor_ends !== false,
+          preferDownbeat: opts.prefer_downbeat === true,
+          maxNudgeSeconds: numOpt(opts, "max_nudge_seconds") ?? null,
         });
         break;
       }
@@ -2922,6 +2928,8 @@ async function main() {
           audio: opts.audio === true,
           cutSheet: opts.cut_sheet === true,
           cutSheetPath: opts.cut_sheet_path ?? null,
+          beatGrid: opts.beat_grid === true,
+          beatGridFile: opts.beat_grid_file ?? null,
         });
         break;
       }

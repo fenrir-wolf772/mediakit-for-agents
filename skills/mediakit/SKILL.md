@@ -2147,6 +2147,39 @@ too. `bpm` and `beat_grid` are probe-only steps in `batch` and
 it through unchanged, so a manifest can record the grid before the
 `trim --snap-beat` step that cuts on it.
 
+`verify_cuts --beat-grid` scores the confirmed hard cuts against
+the music's beat grid after the picture check — drift to the
+nearest beat, `on_beat` within a quarter beat period (125ms at 120
+BPM, tighter than the ±0.25s picture tolerance), `on_beat_fraction`
++ median drift + verdict `pass` (>= 75% on-beat) / `warn` (50–75%)
+/ `fail` (< 50%). The grid comes from the delivered video's own
+audio by default, or `--beat-grid-file` (the clean bed) when the
+mix's voice confuses the tempo measurement — a voice-over-drum mix
+reads 90.1 BPM unreliable where the bed alone reads 120. A
+`confirmed_by_diff` cut is localized first by scanning the draft
+for the sharpest frame step near its expected time (the manifest
+time can sit a snap cap away from the rendered cut), and the row
+says which time it scored (`measured` / `localized_by_diff` /
+`expected`). The grid is extended past the bed file's end — the bed
+is looped under a longer film, so the rigid grid continues with
+the same tempo and phase. An unreliable grid returns `{available:
+false, reason}` and a film with no confirmed cuts returns
+`beat_grid` null with a note; the verdict never flips the verify's
+`ok` — it is a musical-alignment score, not a release gate.
+
+`snap_beats --prefer-downbeat` (and the film snap in `assemble`,
+which enables it with its 0.2s cap) lets a downbeat — beat 1 of a
+bar, bars of 4 counted from the first beat, assumed 4/4, never a
+measured meter — within `--max-nudge-seconds` win over the nearest
+beat, so a cut lands on a bar where a phrase turns. The default
+cap is half the beat period: with it a downbeat only wins when it
+is already the nearest beat or on an exact tie where it is the
+later beat — pass a larger cap to let a downbeat pull a boundary
+farther than the nearest beat. Every row reports
+`preferred_downbeat` and `nearest_nudge` (the plain snap's nudge),
+and the plan discloses `prefer_downbeat: true` in
+`audio.beat_snap`. Off, the output is the old shape byte-identical.
+
 ### 58. Check whether the tempo moves before trusting the grid — `tempo_drift`
 `bpm` gives one number for the whole file and `beat_grid` assumes
 it holds; a live take that speeds up breaks both. `tempo_drift

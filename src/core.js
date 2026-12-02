@@ -16090,14 +16090,22 @@ export async function mix({
     // Fades live on the bed branch, before the sidechain: the fade
     // shapes the bed the ducking hears, and the fade-out start is
     // measured from the voice end because the bed is looped
-    // infinitely and cut to the voice length by amix duration=first.
+    // infinitely. duration=first anchors the mix on the FIRST amix
+    // input, so that input must be the finite voice — never the
+    // looped bed: an infinite first input makes amix's stop point
+    // float, and the tail truncates nondeterministically (measured
+    // 2026-12-02: the same fade mix rendered 9.000s seven times
+    // and 8.916s once — the short run shrank the [8.5,9) fade-out
+    // window and nearly failed the 5 dB fade assert in CI).
+    // amix is a sum (normalize=0), so the input order does not
+    // change the audio — only which stream sets the length.
     const bedFilters = [`aresample=48000`, `volume=${bedVol}`];
     if (fadeIn > 0) bedFilters.push(`afade=t=in:st=0:d=${fadeIn}`);
     if (fadeOut > 0) bedFilters.push(`afade=t=out:st=${+(voiceDuration - fadeOut).toFixed(3)}:d=${fadeOut}`);
     graphParts.push(
       `[1:a]${bedFilters.join(",")}[bed]`,
       `[bed][voice_sc]sidechaincompress=threshold=${duckParams.thresholdLinear ?? 0.0316}:ratio=${ratio}:attack=${attack}:release=${release}[ducked]`,
-      `[ducked][voice]amix=inputs=2:duration=first:normalize=0[mix]`,
+      `[voice][ducked]amix=inputs=2:duration=first:normalize=0[mix]`,
     );
   }
   // SFX inputs follow the voice (+ the bed when there is one); each
@@ -19429,6 +19437,284 @@ export async function detectBeatGrid({ input, minBpm = 40, maxBpm = 240, method 
   return detectBpm({ input, minBpm, maxBpm, fullGrid: true, method });
 }
 
+// Beat-grid verdict thresholds (verify_cuts --beat-grid, lượt 231):
+// the auto-beat-video-engine verify_sync numbers (PASS >= 75% cuts
+// on-beat) as named thresholds, not a bare boolean.
+export const BEAT_GRID_PASS_FRACTION = 0.75;
+export const BEAT_GRID_WARN_FRACTION = 0.5;
+
+// Score confirmed cut times against a beat grid (pure — the
+// verify-sync half of verify_cuts --beat-grid, auto-beat-video-
+// engine's verify_sync.py idea: tolerance 1/4 of a beat, % cuts
+// on-beat, median drift, PASS >= 75%). cuts are the cut times in
+// seconds (measured or localized by the caller); beats is the grid
+// (detectBpm fullGrid beats, ascending); bpm is the grid tempo.
+// A cut is on_beat when its drift to the nearest beat is within a
+// quarter beat period (125ms at 120 BPM — tighter than verify_cuts'
+// ±0.25s cut tolerance, because musical alignment is a stricter
+// standard than picture alignment). on_downbeat marks a cut whose
+// nearest beat opens a bar (beat_in_bar 1, bars of barLength counted
+// from the first beat — assumed 4/4, never a measured meter).
+// Verdict is pass (>= 0.75 on-beat) / warn (0.5–0.75) / fail
+// (< 0.5); the thresholds ride along so the reader sees them.
+export function scoreBeatGrid({ cuts, beats, bpm, barLength = 4 }) {
+  const tempo = num(bpm, "bpm", { min: 20, max: 300 });
+  const barLen = num(barLength, "bar_length", { min: 1, max: 16, integer: true });
+  if (!Array.isArray(cuts) || cuts.length === 0) {
+    throw new MediaKitError("scoreBeatGrid needs at least 1 cut time to score", "INVALID_ARG");
+  }
+  if (!Array.isArray(beats) || beats.length === 0) {
+    throw new MediaKitError("scoreBeatGrid needs at least 1 beat in the grid", "INVALID_ARG");
+  }
+  for (let i = 0; i < cuts.length; i++) {
+    if (typeof cuts[i] !== "number" || !Number.isFinite(cuts[i]) || cuts[i] < 0) {
+      throw new MediaKitError(`scoreBeatGrid cut ${i} must be a finite number of seconds >= 0, got: ${JSON.stringify(cuts[i])}`, "INVALID_ARG");
+    }
+  }
+  for (let i = 0; i < beats.length; i++) {
+    if (typeof beats[i] !== "number" || !Number.isFinite(beats[i]) || beats[i] < 0) {
+      throw new MediaKitError(`scoreBeatGrid beat ${i} must be a finite number >= 0`, "INVALID_ARG");
+    }
+    if (i > 0 && beats[i] <= beats[i - 1]) {
+      throw new MediaKitError("scoreBeatGrid beats must be strictly ascending", "INVALID_ARG");
+    }
+  }
+  const period = 60 / tempo;
+  const tolerance = period / 4;
+  const r3 = (v) => +(v.toFixed(3));
+  const rows = cuts.map((c) => {
+    let best = 0;
+    let bestD = Math.abs(beats[0] - c);
+    for (let i = 1; i < beats.length; i++) {
+      const d = Math.abs(beats[i] - c);
+      if (d < bestD - 1e-9) { best = i; bestD = d; }
+    }
+    const drift = Math.abs(c - beats[best]);
+    return {
+      cut_seconds: r3(c),
+      nearest_beat_seconds: r3(beats[best]),
+      drift_seconds: r3(drift),
+      on_beat: drift <= tolerance + 1e-9,
+      on_downbeat: best % barLen === 0,
+    };
+  });
+  const onCount = rows.filter((r) => r.on_beat).length;
+  const drifts = rows.map((r) => r.drift_seconds).sort((a, b) => a - b);
+  const mid = Math.floor(drifts.length / 2);
+  const median = drifts.length % 2 === 1 ? drifts[mid] : (drifts[mid - 1] + drifts[mid]) / 2;
+  const fraction = onCount / rows.length;
+  return {
+    cuts: rows,
+    on_beat_count: onCount,
+    cut_count: rows.length,
+    on_beat_fraction: r3(fraction),
+    median_drift_seconds: r3(median),
+    verdict: fraction >= BEAT_GRID_PASS_FRACTION ? "pass" : fraction >= BEAT_GRID_WARN_FRACTION ? "warn" : "fail",
+    tolerance_seconds: r3(tolerance),
+    beat_period_seconds: r3(period),
+    beat_count: beats.length,
+    verdict_thresholds: { pass_on_beat_fraction: BEAT_GRID_PASS_FRACTION, warn_on_beat_fraction: BEAT_GRID_WARN_FRACTION },
+  };
+}
+
+// Pick the localized cut time out of an adjacent-frame diff series
+// (pure — the decision half of localizeCutByDiff): the same step
+// rule verify_cuts' confirmed_by_diff uses (diff >= 1.0 and >= 1.5x
+// the quieter neighbor, VERIFY_CUTS_STEP_DIFF_FLOOR/RATIO), applied
+// to every frame boundary in the window. A moving shot can pass the
+// rule at several boundaries (spring-in measured 7 candidates in
+// 0.5s on the lượt 230 film), so the pick is the HIGHEST ratio —
+// the cut is the sharpest step in its window — with the closest to
+// the expected time winning a ratio tie. Returns null when no
+// boundary passes the rule.
+export function pickLocalizedCut(diffs, expectedSeconds) {
+  const expected = num(expectedSeconds, "expected_seconds", { min: 0 });
+  if (!Array.isArray(diffs) || diffs.length === 0) {
+    throw new MediaKitError("pickLocalizedCut needs a non-empty diff series [{t, diff}]", "INVALID_ARG");
+  }
+  for (let i = 0; i < diffs.length; i++) {
+    const d = diffs[i];
+    if (!d || typeof d.t !== "number" || !Number.isFinite(d.t) || d.t < 0 || typeof d.diff !== "number" || !Number.isFinite(d.diff) || d.diff < 0) {
+      throw new MediaKitError(`pickLocalizedCut diff ${i} must be {t, diff} with finite numbers, t >= 0 and diff >= 0`, "INVALID_ARG");
+    }
+    if (i > 0 && d.t <= diffs[i - 1].t) {
+      throw new MediaKitError("pickLocalizedCut diffs must be strictly ascending in t", "INVALID_ARG");
+    }
+  }
+  let best = null;
+  let bestVal = -Infinity;
+  for (let i = 0; i < diffs.length; i++) {
+    const { t, diff } = diffs[i];
+    const neighbors = [diffs[i - 1]?.diff, diffs[i + 1]?.diff].filter((v) => v !== undefined);
+    if (diff < VERIFY_CUTS_STEP_DIFF_FLOOR) continue;
+    if (neighbors.length && diff < VERIFY_CUTS_STEP_RATIO * Math.min(...neighbors)) continue;
+    const ratio = neighbors.length ? diff / Math.min(...neighbors) : Infinity;
+    const val = ratio === Infinity ? Infinity : ratio;
+    // Highest ratio wins; a ratio tie goes to the boundary closest
+    // to the expected time. An edge candidate with no neighbor has
+    // ratio Infinity (the floor alone decides it, like
+    // stepFallbackConfirmed) and beats any finite ratio.
+    if (val > bestVal + 1e-9 || (Math.abs(val - bestVal) <= 1e-9 && best && Math.abs(t - expected) < Math.abs(best.time_seconds - expected) - 1e-9)) {
+      best = { time_seconds: +t.toFixed(3), diff: +diff.toFixed(2), ratio: ratio === Infinity ? null : +ratio.toFixed(2) };
+      bestVal = val;
+    }
+  }
+  if (!best) return null;
+  const count = diffs.filter((d, i) => {
+    const neighbors = [diffs[i - 1]?.diff, diffs[i + 1]?.diff].filter((v) => v !== undefined);
+    return d.diff >= VERIFY_CUTS_STEP_DIFF_FLOOR && (!neighbors.length || d.diff >= VERIFY_CUTS_STEP_RATIO * Math.min(...neighbors));
+  }).length;
+  return { ...best, candidate_count: count };
+}
+
+// Localize a confirmed_by_diff cut by scanning the draft for the
+// sharpest frame step near the expected time (async — one ffmpeg
+// call): the draft is trimmed to [expected ± halfWindow], split in
+// two, one branch shifted by one frame, and the two are blended
+// (difference) with signalstats YAVG printed per frame — the same
+// 0-255 diff scale frameDiffMean uses, so the step rule reads the
+// same numbers. The window is frame-aligned and its start is nudged
+// 1ms early so trim keeps the frame exactly on the window edge
+// (without the nudge a frame at 3.6667s fell outside a 3.6667s
+// start and every label shifted one frame). Returns the picked
+// boundary (pickLocalizedCut) or null when no boundary passes the
+// step rule — the caller then falls back to the expected time and
+// says so.
+export async function localizeCutByDiff({ file, cutSeconds, fps, duration, halfWindow = VERIFY_CUTS_TOLERANCE_DEFAULT }) {
+  const inPath = await requireInput(file, "video");
+  const cut = num(cutSeconds, "cut_seconds", { min: 0 });
+  const rate = num(fps, "fps", { min: 1, max: 240 });
+  const dur = num(duration, "duration", { min: 0 });
+  const half = num(halfWindow, "half_window", { min: 0.01, max: 5 });
+  const step = 1 / rate;
+  const w0nom = Math.max(0, Math.floor((cut - half) * rate) / rate);
+  const w1 = Math.min(dur > 0 ? dur : cut + half, Math.ceil((cut + half) * rate) / rate);
+  if (w1 - w0nom < 2 * step) return null;
+  const w0 = Math.max(0, w0nom - 0.001);
+  const filter = `[0:v]trim=start=${w0.toFixed(4)}:end=${w1.toFixed(4)},setpts=PTS-STARTPTS,split=2[base][sh];` +
+    `[sh]trim=start=${step.toFixed(6)},setpts=PTS-STARTPTS[sh2];` +
+    `[base][sh2]blend=all_mode=difference,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YAVG`;
+  let stderr;
+  try {
+    ({ stderr } = await run(FFMPEG, ["-hide_banner", "-nostats", "-i", inPath, "-filter_complex", filter, "-frames:v", "400", "-f", "null", "-"]));
+  } catch {
+    return null;
+  }
+  const vals = [...stderr.matchAll(/lavfi\.signalstats\.YAVG=([0-9.]+)/g)].map((m) => +m[1]);
+  if (!vals.length) return null;
+  // Output frame i diffs window frame i against frame i+1, so its
+  // boundary sits at w0nom + (i+1) frames — the first frame of the
+  // incoming shot, which is the cut time the render used.
+  const series = vals.map((v, i) => ({ t: +(w0nom + (i + 1) * step).toFixed(3), diff: v }));
+  return pickLocalizedCut(series, cut);
+}
+
+// Measure the beat grid a cut check scores against (async — the
+// partial-result half of verify_cuts --beat-grid, video-quality-
+// mcp's compare_quality_metrics idea: one failed metric warns, it
+// never fails the whole check). Grid method "grid" (the same rigid
+// grid the film snap used — bpm + first beat — not the DP track,
+// which follows onsets the snap never used). An unreliable grid
+// (speech, tone, drone — detectBpm says so), a file too short to
+// measure, or a file with no audio comes back available: false
+// with the reason, never a throw.
+export async function measureBeatGrid({ input }) {
+  let grid = null;
+  try {
+    grid = await detectBpm({ input, fullGrid: true, method: "grid" });
+  } catch (e) {
+    return { available: false, reason: e instanceof MediaKitError ? e.message : `could not measure a beat grid from ${input}: ${e.message}` };
+  }
+  if (grid.bpm === null || !grid.reliable) {
+    return { available: false, reason: `no reliable beat grid — bpm measured ${grid.bpm ?? "unknown"} (confidence ${grid.confidence}, reliable: false); this audio has no steady beat, so the cuts cannot be scored against a grid` };
+  }
+  return { available: true, bpm: grid.bpm, beats: grid.beats, first_beat_seconds: grid.first_beat_seconds, beat_period_seconds: grid.beat_period_seconds };
+}
+
+// Score verified cuts against the beat grid (async — the beat-grid
+// half of verify_cuts --beat-grid). Only hard cuts count, and only
+// confirmed ones: a "confirmed" cut scores at its detector-measured
+// time; a "confirmed_by_diff" cut is localized first by scanning
+// the draft for the sharpest frame step near its expected time
+// (the manifest time can sit up to the snap cap 0.2s from the
+// rendered cut — on the lượt 230 film the manifest says 3.933s
+// while the render cuts at 3.733s — so scoring the manifest time
+// would measure the plan, not the render). When localization finds
+// no step the manifest time is used and the row says so
+// (cut_time_source "expected"). No confirmed hard cuts at all
+// returns beat_grid null with a note (a one-shot film has nothing
+// to score); an unmeasurable grid returns {available: false}.
+// Either way the caller's ok is untouched — the verdict stands
+// alone and never flips the verify.
+export async function measureCutBeatGrid({ cuts, video, draftPath, fps, duration, beatGridFile = null, halfWindow = VERIFY_CUTS_TOLERANCE_DEFAULT }) {
+  const hardCuts = (cuts ?? []).filter((c) => c.type === "cut");
+  if (hardCuts.length === 0) {
+    return { beat_grid: null, beat_grid_note: "no hard cuts — the film has a single shot, so there is no cut to score against the beat grid" };
+  }
+  const confirmed = hardCuts.filter((c) => c.status === "confirmed" || c.status === "confirmed_by_diff");
+  if (confirmed.length === 0) {
+    return { beat_grid: null, beat_grid_note: "no confirmed hard cuts — every cut is missing or unmeasured, so there is no cut time to score against the beat grid" };
+  }
+  const grid = await measureBeatGrid({ input: beatGridFile ?? video });
+  if (!grid.available) {
+    return { beat_grid: { available: false, reason: grid.reason } };
+  }
+  // The rigid grid (bpm + first beat) continues past the end of the
+  // bed file — the bed is looped under a longer film, so extend the
+  // measured beats to cover the last confirmed cut + one period.
+  // The extension uses the same tempo and phase the measurement
+  // confirmed; it re-measures nothing. Without it a cut past the
+  // bed's end scores against a beat a full period away (measured
+  // 2026-12-02: the 12s drum bed's last beat is 11.743, so the
+  // lượt 230 cut at 12.733 scored drift 0.99 instead of 0.011).
+  const period = 60 / grid.bpm;
+  const lastCut = Math.max(...confirmed.map((c) => c.expected_seconds));
+  const beats = [...grid.beats];
+  let t = beats[beats.length - 1];
+  while (t < lastCut + period - 1e-9) {
+    t = +(t + period).toFixed(3);
+    beats.push(t);
+  }
+  const times = [];
+  for (const c of confirmed) {
+    if (c.status === "confirmed" && c.measured_seconds !== null && c.measured_seconds !== undefined) {
+      times.push({ cut: c, seconds: c.measured_seconds, source: "measured", localized: null });
+    } else {
+      const loc = await localizeCutByDiff({ file: draftPath, cutSeconds: c.expected_seconds, fps, duration, halfWindow });
+      if (loc) {
+        times.push({ cut: c, seconds: loc.time_seconds, source: "localized_by_diff", localized: loc });
+      } else {
+        times.push({ cut: c, seconds: c.expected_seconds, source: "expected", localized: null });
+      }
+    }
+  }
+  const scored = scoreBeatGrid({ cuts: times.map((t) => t.seconds), beats, bpm: grid.bpm });
+  return {
+    beat_grid: {
+      available: true,
+      source: beatGridFile ? "bed" : "video",
+      ...(beatGridFile ? { grid_file: beatGridFile } : {}),
+      bpm: grid.bpm,
+      beat_period_seconds: scored.beat_period_seconds,
+      tolerance_seconds: scored.tolerance_seconds,
+      grid_method: "grid",
+      cuts: scored.cuts.map((row, i) => ({
+        boundary_index: times[i].cut.index,
+        cut_time_source: times[i].source,
+        ...(times[i].localized ? { localized_diff: times[i].localized.diff, localized_ratio: times[i].localized.ratio, localized_candidates: times[i].localized.candidate_count } : {}),
+        ...row,
+      })),
+      on_beat_count: scored.on_beat_count,
+      cut_count: scored.cut_count,
+      on_beat_fraction: scored.on_beat_fraction,
+      median_drift_seconds: scored.median_drift_seconds,
+      verdict: scored.verdict,
+      verdict_thresholds: scored.verdict_thresholds,
+    },
+  };
+}
+
+
 // ------------------------------------------------------------- snap beats
 // Snap shot boundaries onto the music's beat grid (js713-lab/
 // sonic-match-mcp `suggest_cuts` idea: grid 60/BPM, bar 4 beats,
@@ -19439,14 +19725,26 @@ export async function detectBeatGrid({ input, minBpm = 40, maxBpm = 240, method 
 // the start (0) and the total, so only interior cuts move — set
 // anchor_ends=false to snap every boundary (a standalone cut list,
 // not a film timeline). A tie snaps to the earlier beat, so the
-// result is deterministic. Acts need an energy curve (audio_levels
+// result is deterministic. preferDownbeat (default false — off
+// means the old output byte-identical) lets a downbeat (beat_in_bar
+// 1, bars of barLength counted from the first beat — assumed 4/4,
+// never a measured meter) within maxNudge win over the nearest
+// beat: a cut on a downbeat lands on the bar, where a musical
+// phrase turns. maxNudge defaults to half the beat period, so a
+// downbeat never moves a boundary farther than the plain snap
+// would — with that cap a downbeat only wins when it is already the
+// nearest beat or on an exact tie where it is the later beat (the
+// tie then breaks toward the downbeat instead of the earlier beat);
+// pass a larger maxNudge to let a downbeat pull a boundary farther
+// than the nearest beat. Acts need an energy curve (audio_levels
 // buckets {start, end, rms_db}); without one acts is null with a
 // reason, never an invented split. Pure — no file reads.
-export function snapBeatsToGrid({ bpm, boundaries, firstBeat = 0, barLength = 4, minGap = 0.25, energy = null, beats = null, anchorEnds = true }) {
+export function snapBeatsToGrid({ bpm, boundaries, firstBeat = 0, barLength = 4, minGap = 0.25, energy = null, beats = null, anchorEnds = true, preferDownbeat = false, maxNudge = null }) {
   const tempo = num(bpm, "bpm", { min: 20, max: 300 });
   const fb = num(firstBeat, "first_beat", { min: 0 });
   const barLen = num(barLength, "bar_length", { min: 1, max: 16, integer: true });
   const gap = num(minGap, "min_gap", { min: 0, max: 2 });
+  const preferDown = preferDownbeat === true;
   if (!Array.isArray(boundaries) || boundaries.length < 2) {
     throw new MediaKitError("snap_beats needs at least 2 boundaries (the shot-boundary list, e.g. [0, 4.2, 9.8])", "INVALID_ARG");
   }
@@ -19471,6 +19769,9 @@ export function snapBeatsToGrid({ bpm, boundaries, firstBeat = 0, barLength = 4,
   }
   const period = 60 / tempo;
   const r3 = (v) => +(v.toFixed(3));
+  // Downbeat-preference cap: half a beat period by default (never
+  // farther than the plain snap), or the caller's maxNudge.
+  const cap = maxNudge === null || maxNudge === undefined ? period / 2 : num(maxNudge, "max_nudge", { min: 0, max: 5 });
   // Nearest beat for one boundary: rigid grid by index, or the
   // nearest measured beat (DP) by scan. A tie goes to the earlier
   // beat. Returns {snapped, beatIndex} with beatIndex counted from
@@ -19493,22 +19794,60 @@ export function snapBeatsToGrid({ bpm, boundaries, firstBeat = 0, barLength = 4,
     if (k < 0) k = 0;
     return { snapped: fb + k * period, beatIndex: k };
   };
+  // Nearest downbeat for one boundary (beatIndex % barLen === 0):
+  // same tie rule as nearestBeat — the earlier downbeat wins an
+  // exact tie. Returns null when the grid has no downbeat at all
+  // (a measured-beats list shorter than one bar can never have
+  // one — the rigid grid always has beat 0).
+  const nearestDownbeat = (b) => {
+    if (measuredBeats) {
+      let best = -1;
+      let bestD = Infinity;
+      for (let i = 0; i < measuredBeats.length; i++) {
+        if (i % barLen !== 0) continue;
+        const d = Math.abs(measuredBeats[i] - b);
+        if (d < bestD - 1e-9) { best = i; bestD = d; }
+      }
+      return best < 0 ? null : { snapped: measuredBeats[best], beatIndex: best, distance: bestD };
+    }
+    const downPeriod = barLen * period;
+    let j = Math.floor((b - fb) / downPeriod);
+    if (j < 0) j = 0;
+    let bestJ = j;
+    let bestD = Math.abs(fb + j * downPeriod - b);
+    const d2 = Math.abs(fb + (j + 1) * downPeriod - b);
+    if (d2 < bestD - 1e-9) { bestJ = j + 1; bestD = d2; }
+    return { snapped: fb + bestJ * downPeriod, beatIndex: bestJ * barLen, distance: bestD };
+  };
   const snapped = [];
   for (let i = 0; i < boundaries.length; i++) {
     const b = boundaries[i];
     const isAnchor = anchorEnds && (i === 0 || i === boundaries.length - 1);
     if (isAnchor) {
-      snapped.push({ requested: r3(b), snapped: r3(b), nudge: 0, bar: null, beat_in_bar: null, anchor: true });
+      snapped.push({ requested: r3(b), snapped: r3(b), nudge: 0, bar: null, beat_in_bar: null, anchor: true, ...(preferDown ? { preferred_downbeat: false, nearest_nudge: 0 } : {}) });
       continue;
     }
     const { snapped: s, beatIndex } = nearestBeat(b);
+    const nearestNudge = r3(s - b);
+    let final = s;
+    let finalIndex = beatIndex;
+    let preferred = false;
+    if (preferDown) {
+      const down = nearestDownbeat(b);
+      if (down && down.distance <= cap + 1e-9) {
+        final = down.snapped;
+        finalIndex = down.beatIndex;
+        preferred = true;
+      }
+    }
     snapped.push({
       requested: r3(b),
-      snapped: r3(s),
-      nudge: r3(s - b),
-      bar: Math.floor(beatIndex / barLen) + 1,
-      beat_in_bar: (beatIndex % barLen) + 1,
+      snapped: r3(final),
+      nudge: r3(final - b),
+      bar: Math.floor(finalIndex / barLen) + 1,
+      beat_in_bar: (finalIndex % barLen) + 1,
       anchor: false,
+      ...(preferDown ? { preferred_downbeat: preferred, nearest_nudge: nearestNudge } : {}),
     });
   }
   // Merge bounds that landed closer than minGap (sonic-match's
@@ -19588,6 +19927,7 @@ export function snapBeatsToGrid({ bpm, boundaries, firstBeat = 0, barLength = 4,
     bar_length: barLen,
     min_gap_seconds: gap,
     anchor_ends: anchorEnds,
+    ...(preferDown ? { prefer_downbeat: true, max_nudge_seconds: r3(cap) } : {}),
     boundaries: boundaries.map(r3),
     snapped_boundaries: kept,
     merged,
@@ -19602,7 +19942,7 @@ export function snapBeatsToGrid({ bpm, boundaries, firstBeat = 0, barLength = 4,
 // --snap-beat: there is no steady beat to snap to. method dp follows
 // the DP tracker's real onset beats and needs a bed; with bpm only
 // the rigid grid is all there is.
-export async function snapBeats({ bpm = null, bed = null, boundaries, firstBeat = null, barLength = 4, minGap = 0.25, method = "grid", energy = null, anchorEnds = true }) {
+export async function snapBeats({ bpm = null, bed = null, boundaries, firstBeat = null, barLength = 4, minGap = 0.25, method = "grid", energy = null, anchorEnds = true, preferDownbeat = false, maxNudgeSeconds = null }) {
   if ((bpm === null || bpm === undefined) === (bed === null || bed === undefined)) {
     throw new MediaKitError("snap_beats needs exactly one of bpm or bed — a known tempo, or a bed file to measure", "INVALID_ARG");
   }
@@ -19624,9 +19964,11 @@ export async function snapBeats({ bpm = null, bed = null, boundaries, firstBeat 
       energy,
       beats: method === "dp" ? grid.beats : null,
       anchorEnds,
+      preferDownbeat,
+      maxNudge: maxNudgeSeconds,
     });
   }
-  return snapBeatsToGrid({ bpm, boundaries, firstBeat: firstBeat ?? 0, barLength, minGap, energy, anchorEnds });
+  return snapBeatsToGrid({ bpm, boundaries, firstBeat: firstBeat ?? 0, barLength, minGap, energy, anchorEnds, preferDownbeat, maxNudge: maxNudgeSeconds });
 }
 
 // ------------------------------------------------------------- tempo drift
@@ -27717,9 +28059,18 @@ export const FILM_AUDIO_MAX_SNAP_NUDGE_SECONDS = 0.2;
 // cap + the collision guard below keep every boundary instead:
 // a boundary past the cap, or one that would collapse onto the
 // previous kept boundary, stays at its requested time.
+// Downbeats are preferred (preferDownbeat, same cap): a cut that
+// lands on a bar reads as a phrase turn, not a mid-bar chop. At
+// the 0.2s cap a downbeat only wins when it is already the nearest
+// beat (a downbeat farther than the nearest beat is always more
+// than the cap away from it at these tempos) — the preference
+// still matters because it is DISCLOSED: preferred_downbeat says
+// whether the snapped beat opens a bar, and the plan carries
+// prefer_downbeat: true so the director sees the film snaps
+// downbeat-first.
 export function snapFilmBoundariesToBeat({ boundaries, bpm, firstBeatSeconds = 0, maxNudgeSeconds = FILM_AUDIO_MAX_SNAP_NUDGE_SECONDS }) {
   const cap = num(maxNudgeSeconds, "max_nudge_seconds", { min: 0, max: 5 });
-  const grid = snapBeatsToGrid({ bpm, boundaries, firstBeat: firstBeatSeconds, minGap: 0 });
+  const grid = snapBeatsToGrid({ bpm, boundaries, firstBeat: firstBeatSeconds, minGap: 0, preferDownbeat: true, maxNudge: cap });
   const out = [];
   let prev = -Infinity;
   for (const [i, row] of grid.snapped_boundaries.entries()) {
@@ -27734,6 +28085,8 @@ export function snapFilmBoundariesToBeat({ boundaries, bpm, firstBeatSeconds = 0
       applied,
       bar: row.bar,
       beat_in_bar: row.beat_in_bar,
+      preferred_downbeat: row.preferred_downbeat ?? false,
+      nearest_nudge: row.nearest_nudge ?? row.nudge,
       anchor: row.anchor,
       ...(!applied && !row.anchor ? { reason: far ? `nearest beat ${Math.abs(row.nudge).toFixed(3)}s away — beyond the ${cap}s cap that keeps verify_cuts inside its ±0.25s tolerance` : "snapping here would collapse the previous shot onto this boundary" } : {}),
     });
@@ -27745,6 +28098,7 @@ export function snapFilmBoundariesToBeat({ boundaries, bpm, firstBeatSeconds = 0
     beat_period_seconds: grid.beat_period_seconds,
     first_beat_seconds: grid.first_beat_seconds,
     max_nudge_seconds: cap,
+    prefer_downbeat: true,
     boundaries: out,
     applied_count: out.filter((b) => b.applied).length,
   };
@@ -29728,6 +30082,26 @@ const VERIFY_CUTS_STRIP_WIDTH = 320;
 // row per boundary, two columns (last frame of the outgoing clip,
 // first frame of the incoming clip) — the overview to read BEFORE
 // opening individual 4-tile strips. Capped at 12 rows.
+// A beat-grid check (opt-in `beat_grid: true`, lượt 231,
+// auto-beat-video-engine's verify_sync.py idea): score the
+// CONFIRMED hard cuts against the music's beat grid — drift to the
+// nearest beat, on_beat within a quarter beat period (125ms at 120
+// BPM, tighter than the ±0.25s picture tolerance), on_beat_fraction
+// + median drift + verdict pass (>= 75% on-beat) / warn (50–75%) /
+// fail (< 50%). The grid comes from the delivered video's own audio
+// by default, or from `beat_grid_file` (the clean bed) when the
+// mix's voice confuses the tempo measurement — a voice-over-drum
+// mix reads 86.7 BPM unreliable where the bed alone reads 120. A
+// confirmed_by_diff cut is localized first by scanning the draft
+// for the sharpest frame step near its expected time (the manifest
+// time can sit a snap cap away from the rendered cut), and the row
+// says which time it scored (measured / localized_by_diff /
+// expected). An unreliable grid returns {available: false, reason}
+// and the verify runs on unchanged; a film with no confirmed cuts
+// returns beat_grid null with a note. The beat-grid verdict NEVER
+// flips the verify's ok — it is a musical-alignment score, not a
+// release gate (wiring it into critic/release_checkpoint is a
+// follow-up, not this turn).
 const VERIFY_CUTS_AUDIO_WINDOW = 0.06;
 const VERIFY_CUTS_AUDIO_PEAK_DB = -30;
 const VERIFY_CUTS_AUDIO_CLICK_WINDOW = 0.04;
@@ -29903,7 +30277,7 @@ export async function cutStepEvidence(file, cutSeconds, fps, duration) {
   return { before, at, after, floor: VERIFY_CUTS_STEP_DIFF_FLOOR, ratio: VERIFY_CUTS_STEP_RATIO, confirmed };
 }
 
-export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERIFY_CUTS_TOLERANCE_DEFAULT, threshold = null, draftHeight = VERIFY_CUTS_DRAFT_HEIGHT, keepDraft = false, strips = false, stripsDir = null, audio = false, cutSheet = false, cutSheetPath = null }) {
+export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERIFY_CUTS_TOLERANCE_DEFAULT, threshold = null, draftHeight = VERIFY_CUTS_DRAFT_HEIGHT, keepDraft = false, strips = false, stripsDir = null, audio = false, cutSheet = false, cutSheetPath = null, beatGrid = false, beatGridFile = null }) {
   const tol = num(tolerance, "tolerance", { min: 0, max: 5 });
   const dh = num(draftHeight, "draft_height", { min: 16, max: 4320, integer: true });
   const manifestAbs = await requireInput(manifestPath, "manifest");
@@ -30056,6 +30430,31 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
       for (const c of cuts) c.audio = null;
     }
     const ok = warnings.length === 0;
+    // Beat-grid check (opt-in `beat_grid: true`, lượt 231): score
+    // the confirmed hard cuts against the music's beat grid — the
+    // delivered video's own audio by default (the file actually
+    // shipped), or the bed file when beat_grid_file is given (the
+    // clean bed, when the mix's voice confuses the tempo
+    // measurement). A confirmed_by_diff cut is localized first
+    // (the manifest time can sit a snap cap away from the rendered
+    // cut). The verdict stands alone: it never adds a warning and
+    // never flips `ok` — release_checkpoint still counts its 6
+    // checks from the cut/duration verdicts, not from this.
+    let beatGridResult = null;
+    let beatGridNote = null;
+    if (beatGrid === true) {
+      const measured = await measureCutBeatGrid({
+        cuts,
+        video: videoAbs,
+        draftPath,
+        fps,
+        duration,
+        beatGridFile: beatGridFile ?? null,
+        halfWindow: tol,
+      });
+      beatGridResult = measured.beat_grid;
+      beatGridNote = measured.beat_grid_note ?? null;
+    }
     // Review strips (opt-in): one 4-tile strip per boundary, captured
     // from the delivered video at cut-0.5/-0.1/+0.1/+0.5s. Offsets are
     // clamped into [0, videoDuration-0.05] and de-duplicated — a cut near
@@ -30160,6 +30559,8 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
       cut_sheet: cutSheetResult,
       audio_checked: audioChecked,
       ...(audioNote ? { audio_note: audioNote } : {}),
+      beat_grid: beatGridResult,
+      ...(beatGridNote ? { beat_grid_note: beatGridNote } : {}),
       cuts,
       unexpected_cuts: unexpected,
       warnings,

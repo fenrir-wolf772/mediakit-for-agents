@@ -17,7 +17,7 @@ import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, applySnappedBoundariesToPlan, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildHookSliceBed, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, correctDuckThreshold, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quantizeHookSliceToBeats, quietestWindow, recommendAudio, resnapRecommendedSfx, resolveFilmAudioForRender, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapFilmBoundariesToBeat, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, applySnappedBoundariesToPlan, assembleShotTimeoutMs, assembleTimeoutBlock, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildHookSliceBed, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, correctDuckThreshold, countClippedRuns, cutSheetRows, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, listSceneTemplates, localTempoCurve, meanAbsDiffGray, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, pickLocalizedCut, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quantizeHookSliceToBeats, quietestWindow, recommendAudio, resnapRecommendedSfx, resolveFilmAudioForRender, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreBeatGrid, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapFilmBoundariesToBeat, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -4308,6 +4308,29 @@ console.log(`mix fade windows: start fade ${fadeStart?.toFixed(1)} vs nofade ${n
 checkOk(nofadeStart - fadeStart > 20, "mix fade-in: [0,0.5) is >20 dB quieter with a 0.6s fade-in than without (the click at 0.0s is faded in)", `fade ${fadeStart?.toFixed(1)} vs nofade ${nofadeStart?.toFixed(1)}`);
 checkOk(Math.abs(fadeMid - nofadeMid) < 2, "mix fade-in/out: mid-file [2,2.5) is untouched by the fades (<2 dB)", `fade ${fadeMid?.toFixed(1)} vs nofade ${nofadeMid?.toFixed(1)}`);
 checkOk(nofadeEnd - fadeEnd > 5, "mix fade-out: [8.5,9) is >5 dB quieter with a 1.4s fade-out than without (the click at 8.5s is faded out)", `fade ${fadeEnd?.toFixed(1)} vs nofade ${nofadeEnd?.toFixed(1)}`);
+// Mix determinism (lượt 231, CI L230 docs-run flake): the amix
+// duration anchor used to be the infinitely-looped bed
+// ([ducked][voice]amix duration=first), so the tail truncated
+// nondeterministically — the same fade mix rendered 9.000s seven
+// times and 8.916s once, and the short run nearly failed the 5 dB
+// fade assert in CI (8.19 dB vs 8.99/10.89 full). The anchor is
+// now the finite voice ([voice][ducked]), so two identical mixes
+// must land on the same length and the same fade-out window.
+// Exact PCM equality is NOT asserted: the MP3 tail carries encoder
+// noise (measured 2026-12-02: 1030/396900 samples differ by at
+// most 4e-8 in the last ~23ms) — durations + window RMS are the
+// honest determinism check.
+const fadeARes = await client.callTool({ name: "mix", arguments: { voice: silentVoice, music: path.join(root, "test/bpm-click-120.wav"), output: path.join(root, "outputs/mcp-mix-fade-a.mp3"), duck_db: 0, master: false, music_fade_in_seconds: 0.6, music_fade_out_seconds: 1.4 } });
+const fadeBRes = await client.callTool({ name: "mix", arguments: { voice: silentVoice, music: path.join(root, "test/bpm-click-120.wav"), output: path.join(root, "outputs/mcp-mix-fade-b.mp3"), duck_db: 0, master: false, music_fade_in_seconds: 0.6, music_fade_out_seconds: 1.4 } });
+const fadeAJson = JSON.parse(fadeARes.content[0].text);
+const fadeBJson = JSON.parse(fadeBRes.content[0].text);
+const fadeAProbe = await probeStreams(path.join(root, "outputs/mcp-mix-fade-a.mp3"));
+const fadeBProbe = await probeStreams(path.join(root, "outputs/mcp-mix-fade-b.mp3"));
+const fadeAPcm = await pcmSamples(path.join(root, "outputs/mcp-mix-fade-a.mp3"));
+const fadeBPcm = await pcmSamples(path.join(root, "outputs/mcp-mix-fade-b.mp3"));
+const fadeAEnd = windowRmsDb(fadeAPcm, 8.5, 9), fadeBEnd = windowRmsDb(fadeBPcm, 8.5, 9);
+console.log(`mix determinism: fade-a ${fadeAProbe?.format?.duration}s [8.5,9) ${fadeAEnd?.toFixed(1)} | fade-b ${fadeBProbe?.format?.duration}s [8.5,9) ${fadeBEnd?.toFixed(1)}`);
+checkOk(fadeAJson.isError !== true && fadeBJson.isError !== true && near(parseFloat(fadeAProbe?.format?.duration), 9, 0.02) && near(parseFloat(fadeBProbe?.format?.duration), 9, 0.02) && Math.abs(parseFloat(fadeAProbe?.format?.duration) - parseFloat(fadeBProbe?.format?.duration)) < 0.02 && Math.abs(fadeAEnd - fadeBEnd) < 0.5, "mix determinism: two identical fade mixes both land at the voice length (9s ±0.02) and their [8.5,9) fade-out windows match within 0.5 dB — the amix anchor is the finite voice, not the looped bed", `a ${fadeAProbe?.format?.duration}s/${fadeAEnd?.toFixed(1)} b ${fadeBProbe?.format?.duration}s/${fadeBEnd?.toFixed(1)}`);
 // Bursty-bed ducking (lượt 230 regression): the drum bed's hits sit
 // on the 0.5s grid, so the old 0.4s probe windows read 24.7 dB of
 // "ducking" for 8 requested and the correction pushed the threshold
@@ -6531,6 +6554,12 @@ checkOk(snap60.applied_count === 0 && snap60.boundaries[1]?.applied === false &&
 // the first takes it, the second stays — a shot is never collapsed.
 const snapCollide = snapFilmBoundariesToBeat({ boundaries: [0, 5.0, 5.3, 10], bpm: 120, firstBeatSeconds: 0.15 });
 checkOk(snapCollide.boundaries[1]?.applied === true && snapCollide.boundaries[1]?.snapped === 5.15 && snapCollide.boundaries[2]?.applied === false && snapCollide.boundaries[2]?.snapped === 5.3 && /collapse/.test(snapCollide.boundaries[2]?.reason ?? ""), "snapFilmBoundariesToBeat collision: 5.0 and 5.3 both want beat 5.15 — the first takes it, the second stays", JSON.stringify(snapCollide.boundaries.map((b) => `${b.requested}→${b.snapped}:${b.applied}`)));
+// prefer_downbeat is ON in the film snap (lượt 231): the 0.2s cap
+// means a downbeat only wins when it is already the nearest beat —
+// at 120 BPM 3.3 still snaps to 3.5 (beat 4 of bar 2), not to a
+// downbeat — but the preference is disclosed, and every row carries
+// preferred_downbeat + nearest_nudge (the plain snap's nudge).
+checkOk(snap120.prefer_downbeat === true && snap120.boundaries[1]?.preferred_downbeat === false && snap120.boundaries[1]?.nearest_nudge === 0.2 && snap120.boundaries[1]?.beat_in_bar === 4 && snap120.boundaries[2]?.preferred_downbeat === false && snap120.boundaries[2]?.nearest_nudge === -0.2 && snap120.boundaries[2]?.beat_in_bar === 2, "snapFilmBoundariesToBeat discloses prefer_downbeat: true — at the 0.2s cap neither 3.3 nor 6.7 has a downbeat in reach, so both fall back to the nearest beat with preferred false and their plain nudges", JSON.stringify(snap120.boundaries.map((b) => `${b.requested}→${b.snapped} pref=${b.preferred_downbeat} near=${b.nearest_nudge}`)));
 
 // quantizeHookSliceToBeats (lượt 230): a 12s slice at 120 BPM is
 // exactly 24 beats (no change); a 10s slice at 115 BPM rounds DOWN
@@ -11523,6 +11552,58 @@ checkOk(sbGrid.acts === null && /no energy curve/.test(sbGrid.acts_reason ?? "")
 checkOk(/bpm must be >= 20/.test(sbThrow(() => snapBeatsToGrid({ bpm: 10, boundaries: [0, 5] }))) && /at least 2 boundaries/.test(sbThrow(() => snapBeatsToGrid({ bpm: 120, boundaries: [5] }))) && /strictly ascending/.test(sbThrow(() => snapBeatsToGrid({ bpm: 120, boundaries: [0, 5, 4] }))) && /bar_length must be >= 1/.test(sbThrow(() => snapBeatsToGrid({ bpm: 120, boundaries: [0, 5], barLength: 0 }))) && /energy bucket 0/.test(sbThrow(() => snapBeatsToGrid({ bpm: 120, boundaries: [0, 5], energy: [{ start: 1, end: 1, rms_db: -20 }] }))), "snapBeatsToGrid refuses a bad bpm, too few boundaries, non-ascending boundaries, bar_length 0 and a bad energy bucket", [sbThrow(() => snapBeatsToGrid({ bpm: 10, boundaries: [0, 5] })), sbThrow(() => snapBeatsToGrid({ bpm: 120, boundaries: [5] }))].join(" | "));
 const sbDp = snapBeatsToGrid({ bpm: 120, boundaries: [0, 1.3, 2.6], beats: [0.5, 1, 1.5, 2, 2.5, 3], anchorEnds: false });
 checkOk(sbDp.grid_method === "dp" && sbDp.first_beat_seconds === 0.5 && JSON.stringify(sbDp.snapped_boundaries.map((b) => b.snapped)) === JSON.stringify([0.5, 1.5, 2.5]) && sbDp.snapped_boundaries[1].bar === 1 && sbDp.snapped_boundaries[1].beat_in_bar === 3 && sbDp.snapped_boundaries[2].bar === 2 && sbDp.snapped_boundaries[2].beat_in_bar === 1, "snapBeatsToGrid with measured DP beats snaps to the real onsets (1.3->1.5, 2.6->2.5) with bar numbers from the beat index", JSON.stringify(sbDp.snapped_boundaries));
+// prefer_downbeat (lượt 231): a downbeat within maxNudge wins
+// over the nearest beat; the row reports preferred_downbeat and
+// nearest_nudge (the plain snap's nudge). With the default cap
+// (half the beat period) a downbeat only wins when it is already
+// the nearest beat or on an exact tie where it is the later beat —
+// 4.3 stays 4.5 without a cap, and 5.75 breaks its tie toward the
+// downbeat 6.0 instead of the earlier 5.5. Off, the output is the
+// old shape (the sbGrid full-object assert above pins it — no
+// preferred_downbeat field at all).
+const sbDownCap = snapBeatsToGrid({ bpm: 120, boundaries: [0, 4.3, 10], preferDownbeat: true, maxNudge: 0.35 });
+checkOk(sbDownCap.prefer_downbeat === true && sbDownCap.max_nudge_seconds === 0.35 && sbDownCap.snapped_boundaries[1]?.snapped === 4 && sbDownCap.snapped_boundaries[1]?.nudge === -0.3 && sbDownCap.snapped_boundaries[1]?.bar === 3 && sbDownCap.snapped_boundaries[1]?.beat_in_bar === 1 && sbDownCap.snapped_boundaries[1]?.preferred_downbeat === true && sbDownCap.snapped_boundaries[1]?.nearest_nudge === 0.2 && sbDownCap.snapped_boundaries[0]?.preferred_downbeat === false && sbDownCap.snapped_boundaries[0]?.nearest_nudge === 0, "snapBeatsToGrid preferDownbeat with a 0.35s cap: 4.3->4.0 (bar 3 beat 1, preferred) instead of the nearest 4.5 — nearest_nudge keeps the plain 0.2; anchors report preferred false / nudge 0", JSON.stringify(sbDownCap.snapped_boundaries[1]));
+const sbDownDef = snapBeatsToGrid({ bpm: 120, boundaries: [0, 4.3, 10], preferDownbeat: true });
+checkOk(sbDownDef.prefer_downbeat === true && sbDownDef.max_nudge_seconds === 0.25 && sbDownDef.snapped_boundaries[1]?.snapped === 4.5 && sbDownDef.snapped_boundaries[1]?.preferred_downbeat === false && sbDownDef.snapped_boundaries[1]?.nearest_nudge === 0.2, "snapBeatsToGrid preferDownbeat with the default cap (half the beat period, 0.25s): the 4.0 downbeat is 0.3s away — past the cap — so 4.3 stays 4.5", JSON.stringify(sbDownDef.snapped_boundaries[1]));
+const sbDownTie = snapBeatsToGrid({ bpm: 120, boundaries: [0, 5.75, 10], preferDownbeat: true });
+const sbDownTieOff = snapBeatsToGrid({ bpm: 120, boundaries: [0, 5.75, 10] });
+checkOk(sbDownTie.snapped_boundaries[1]?.snapped === 6 && sbDownTie.snapped_boundaries[1]?.nudge === 0.25 && sbDownTie.snapped_boundaries[1]?.preferred_downbeat === true && sbDownTie.snapped_boundaries[1]?.nearest_nudge === -0.25 && sbDownTieOff.snapped_boundaries[1]?.snapped === 5.5 && !("preferred_downbeat" in (sbDownTieOff.snapped_boundaries[1] ?? {})), "snapBeatsToGrid preferDownbeat tie: 5.75 sits exactly halfway between 5.5 and the 6.0 downbeat — the tie breaks toward the downbeat (6.0) instead of the earlier beat (5.5 without the preference)", JSON.stringify([sbDownTie.snapped_boundaries[1], sbDownTieOff.snapped_boundaries[1]]));
+const sbDownDp = snapBeatsToGrid({ bpm: 120, boundaries: [0, 2.6, 3], beats: [0.5, 1, 1.5, 2, 2.5, 3], anchorEnds: false, preferDownbeat: true, maxNudge: 0.35 });
+checkOk(sbDownDp.grid_method === "dp" && sbDownDp.snapped_boundaries[1]?.snapped === 2.5 && sbDownDp.snapped_boundaries[1]?.preferred_downbeat === true && sbDownDp.snapped_boundaries[1]?.nearest_nudge === -0.1 && sbDownDp.snapped_boundaries[2]?.snapped === 3 && sbDownDp.snapped_boundaries[2]?.preferred_downbeat === false, "snapBeatsToGrid preferDownbeat on measured DP beats: 2.6->2.5 (beat index 4, a downbeat, preferred) while 3.0 has no downbeat in the cap and falls back", JSON.stringify(sbDownDp.snapped_boundaries));
+// scoreBeatGrid (lượt 231, verify_sync's quarter-beat rule):
+// drift to the nearest beat, on_beat within a quarter beat period
+// (0.125s at 120 BPM), verdict pass >= 75% / warn >= 50% / fail
+// below. The grid here is the ideal drum grid (first beat 0.244,
+// 0.5s period) so the pure math is exact — the measured grid's
+// ±0.001 beat-to-beat jitter lives in the MCP asserts below, not
+// here.
+const sgBeats = Array.from({ length: 24 }, (_, i) => +(0.244 + i * 0.5).toFixed(3));
+const sgPass = scoreBeatGrid({ cuts: [3.244, 6.744], beats: sgBeats, bpm: 120 });
+checkOk(sgPass.verdict === "pass" && sgPass.on_beat_fraction === 1 && sgPass.on_beat_count === 2 && sgPass.median_drift_seconds === 0 && sgPass.cuts[0]?.drift_seconds === 0 && sgPass.cuts[0]?.on_downbeat === false && sgPass.tolerance_seconds === 0.125 && sgPass.beat_period_seconds === 0.5, "scoreBeatGrid: two cuts exactly on the grid score 2/2 pass with zero drift", JSON.stringify(sgPass.cuts));
+const sgWarn = scoreBeatGrid({ cuts: [2.244, 4.244, 6.0], beats: sgBeats, bpm: 120 });
+checkOk(sgWarn.verdict === "warn" && sgWarn.on_beat_fraction === 0.667 && sgWarn.on_beat_count === 2 && sgWarn.cuts[0]?.on_downbeat === true && sgWarn.cuts[1]?.on_downbeat === true && sgWarn.cuts[2]?.drift_seconds === 0.244 && sgWarn.cuts[2]?.on_beat === false, "scoreBeatGrid: 2 of 3 on-beat (the 6.0 cut sits 0.244s from its nearest beat) scores warn at 0.667 — and cuts on beat indices 4/8 report on_downbeat", JSON.stringify(sgWarn.cuts));
+const sgFail = scoreBeatGrid({ cuts: [3.0, 6.0], beats: sgBeats, bpm: 120 });
+checkOk(sgFail.verdict === "fail" && sgFail.on_beat_fraction === 0 && sgFail.median_drift_seconds === 0.244, "scoreBeatGrid: both cuts a quarter-beat off the grid score 0/2 fail, median drift 0.244s", JSON.stringify(sgFail.cuts));
+// pickLocalizedCut (lượt 231): the same step rule verify_cuts'
+// confirmed_by_diff uses, picked by highest ratio — a moving shot
+// passes the rule at several boundaries, so the sharpest step
+// wins, not the biggest diff. The motion series mirrors the
+// lượt 230 film's second cut (the spring-in motion peak at 3.20
+// loses to the true cut at 2.15 because its neighbors are near
+// zero); a ratio tie goes to the boundary closest to the expected
+// time; nothing passing the rule returns null.
+const plcClear = pickLocalizedCut([{ t: 3.7, diff: 0.06 }, { t: 3.733, diff: 15 }, { t: 3.767, diff: 0.6 }], 3.733);
+checkOk(plcClear?.time_seconds === 3.733 && plcClear?.diff === 15 && plcClear?.ratio === 250 && plcClear?.candidate_count === 1, "pickLocalizedCut: one clear step (15 vs neighbors 0.06/0.6) picks 3.733 at ratio 250", JSON.stringify(plcClear));
+const plcMotion = pickLocalizedCut([
+  { t: 12.667, diff: 1.89 }, { t: 12.7, diff: 0.03 }, { t: 12.733, diff: 2.15 }, { t: 12.767, diff: 0.04 },
+  { t: 12.8, diff: 0.05 }, { t: 12.833, diff: 1.36 }, { t: 12.867, diff: 2.32 }, { t: 12.9, diff: 1.31 },
+  { t: 12.933, diff: 1.83 }, { t: 12.967, diff: 3.2 }, { t: 13.0, diff: 1.81 }, { t: 13.033, diff: 1.06 },
+], 12.867);
+checkOk(plcMotion?.time_seconds === 12.733 && plcMotion?.diff === 2.15 && plcMotion?.ratio === 71.67 && plcMotion?.candidate_count === 6, "pickLocalizedCut: the motion series' biggest diff (3.20) loses — the true cut at 12.733 has ratio 71.67 against near-zero neighbors", JSON.stringify(plcMotion));
+const plcTie = pickLocalizedCut([{ t: 3.6, diff: 0.1 }, { t: 3.633, diff: 2.0 }, { t: 3.667, diff: 0.1 }, { t: 3.7, diff: 0.1 }, { t: 3.733, diff: 2.0 }, { t: 3.767, diff: 0.1 }], 3.7);
+checkOk(plcTie?.time_seconds === 3.733 && plcTie?.ratio === 20 && plcTie?.candidate_count === 2, "pickLocalizedCut: two equal-ratio steps — the one closer to the expected time (3.733) wins", JSON.stringify(plcTie));
+const plcNone = pickLocalizedCut([{ t: 3.6, diff: 0.5 }, { t: 3.633, diff: 0.8 }, { t: 3.667, diff: 0.4 }], 3.633);
+checkOk(plcNone === null, "pickLocalizedCut: no boundary passes the 1.0 floor — null, the caller falls back to the expected time", JSON.stringify(plcNone));
 // MCP: bpm mode reproduces the pure math; bed mode measures the
 // 120 click track (first beat ~0.488) and snaps onto it; dp mode
 // follows the measured beats; an unreliable bed refuses.
@@ -11557,6 +11638,13 @@ const sbEnergyPath = path.join(root, "outputs/mcp-snap-beats-energy.json");
 await writeFile(sbEnergyPath, JSON.stringify(sbEnergy), "utf8");
 const sbCliEnergy = await runCli(["snap_beats", "--bpm", "120", "--boundaries", "0,4.2,9.8,15,25.3,30", "--energy", sbEnergyPath]);
 checkOk(sbCliEnergy.code === 0 && /"name": "peak"/.test(sbCliEnergy.out) && /"start": 4,/.test(sbCliEnergy.out), "CLI snap_beats --energy returns the EDL acts (peak starts at 4)", sbCliEnergy.out.slice(0, 200));
+// MCP + CLI prefer_downbeat (lượt 231): 4.3 pulls onto the 4.0
+// downbeat with a 0.35s cap, and the preference is reported.
+const sbDownMcpRes = await client.callTool({ name: "snap_beats", arguments: { bpm: 120, boundaries: [0, 4.3, 10], prefer_downbeat: true, max_nudge_seconds: 0.35 } });
+const sbDownMcpJson = JSON.parse(sbDownMcpRes.content[0].text);
+checkOk(sbDownMcpRes.isError !== true && sbDownMcpJson.prefer_downbeat === true && sbDownMcpJson.max_nudge_seconds === 0.35 && sbDownMcpJson.snapped_boundaries[1]?.snapped === 4 && sbDownMcpJson.snapped_boundaries[1]?.preferred_downbeat === true && sbDownMcpJson.snapped_boundaries[1]?.nearest_nudge === 0.2, "MCP snap_beats prefer_downbeat with max_nudge_seconds 0.35: 4.3->4.0 (downbeat, preferred), nearest_nudge 0.2", JSON.stringify(sbDownMcpJson.snapped_boundaries[1]));
+const sbDownCli = await runCli(["snap_beats", "--bpm", "120", "--boundaries", "0,4.3,10", "--prefer-downbeat", "--max-nudge-seconds", "0.35"]);
+checkOk(sbDownCli.code === 0 && /"prefer_downbeat": true/.test(sbDownCli.out) && /"snapped": 4,/.test(sbDownCli.out) && /"preferred_downbeat": true/.test(sbDownCli.out), "CLI snap_beats --prefer-downbeat --max-nudge-seconds 0.35 exits 0 and snaps 4.3->4.0 as a preferred downbeat", sbDownCli.out.slice(0, 200));
 
 
 // Batch + manifest pass-through: trim with edge_buffer runs through
@@ -13189,6 +13277,7 @@ const audioRenderPlanRes = await client.callTool({ name: "assemble", arguments: 
 const audioRenderPlanJson = JSON.parse(audioRenderPlanRes.content[0].text);
 const arSnap = audioRenderPlanJson.audio?.beat_snap;
 checkOk(audioRenderPlanJson.exportable === true && arSnap?.applied === true && arSnap?.applied_count === 2 && arSnap?.bpm === 120 && arSnap?.beat_period_seconds === 0.5 && arSnap?.first_beat_seconds === 0.244 && arSnap?.boundaries?.[1]?.requested === 3.3 && arSnap?.boundaries?.[1]?.snapped === 3.244 && arSnap?.boundaries?.[1]?.nudge === -0.056 && arSnap?.boundaries?.[2]?.requested === 6.7 && arSnap?.boundaries?.[2]?.snapped === 6.744 && arSnap?.boundaries?.[2]?.nudge === 0.044, "plan on the audio-render film: 3.3->3.244 (-0.056) and 6.7->6.744 (+0.044) at 120 BPM, first beat 0.244s, both applied", JSON.stringify(arSnap?.boundaries?.map((b) => `${b.requested}->${b.snapped}`)));
+checkOk(arSnap?.prefer_downbeat === true && arSnap?.boundaries?.[1]?.preferred_downbeat === false && arSnap?.boundaries?.[1]?.nearest_nudge === -0.056 && arSnap?.boundaries?.[1]?.beat_in_bar === 3 && arSnap?.boundaries?.[2]?.preferred_downbeat === false && arSnap?.boundaries?.[2]?.nearest_nudge === 0.044 && arSnap?.boundaries?.[2]?.beat_in_bar === 2, "plan beat_snap discloses prefer_downbeat: true — the film snap prefers downbeats at the 0.2s cap, but neither snapped cut lands on one (3.244 is beat 3 of its bar, 6.744 beat 2), so both report preferred false with their plain nudges", JSON.stringify(arSnap?.boundaries?.map((b) => `${b.requested}->${b.snapped} pref=${b.preferred_downbeat} near=${b.nearest_nudge}`)));
 const arBed = audioRenderPlanJson.audio?.bed;
 checkOk(arBed?.id === "bpm-drum-120" && arBed?.slice_duration_seconds === 12 && arBed?.beat_quantized === true && arBed?.beats === 24 && arBed?.beat_period_seconds === 0.5 && arBed?.loops === 1 && arBed?.fade_in_seconds === 0.6 && arBed?.fade_out_seconds === 1.4 && arBed?.duck_db === -8, "plan bed: bpm-drum-120 hook quantizes to 24 beats (12.0s), 1 loop, fades 0.6/1.4, duck -8", JSON.stringify(arBed));
 const arMusic = audioRenderPlanJson.audio?.recommended?.music;
@@ -13220,6 +13309,60 @@ checkOk(arUsed?.beat_snap?.applied === true && arUsed?.beat_snap?.applied_count 
 const arVcRes = await client.callTool({ name: "verify_cuts", arguments: { manifest_path: audioRenderStage.manifestPath, video: audioRenderFinalPath } }, undefined, { timeout: 300000 });
 const arVcJson = JSON.parse(arVcRes.content[0].text);
 checkOk(arVcJson.ok === true && arVcJson.cuts?.length === 2 && arVcJson.cuts?.[0]?.status === "confirmed" && arVcJson.cuts?.[0]?.measured_seconds === 3.233 && arVcJson.cuts?.[0]?.drift_seconds === -0.067 && arVcJson.cuts?.[1]?.status === "confirmed" && arVcJson.cuts?.[1]?.measured_seconds === 6.733 && arVcJson.cuts?.[1]?.drift_seconds === 0.033 && arVcJson.unexpected_cuts?.length === 0 && arVcJson.duration_ok === true, "verify_cuts on the audio-render film: both cuts confirmed AT the snapped times (3.233s drift -0.067, 6.733s drift +0.033), no unexpected cuts", JSON.stringify(arVcJson.cuts?.map((c) => `${c.expected_seconds}->${c.measured_seconds} (${c.drift_seconds})`)));
+// verify_cuts --beat-grid (lượt 231): the film's cuts are measured
+// at 3.233/6.733s. Against the drum bed (120 BPM, first beat
+// 0.244) both sit ~0.01s from a beat — pass 2/2. The click-120
+// bed's grid is half a beat off (first beat ~0.488) — fail 0/2.
+// The drifting bed (120->132 BPM) splits them — warn 1/2. The
+// medians use near(±0.002): the measured grid jitters ±0.001 beat
+// to beat (5.743 vs 5.744), so an exact median would be brittle
+// across ffmpeg builds; the fractions and verdicts have wide
+// margins (0.01 vs the 0.125 tolerance, 0.245 vs 0.125). ok stays
+// true in every case — the beat-grid verdict never flips the
+// verify.
+const arBgDrumRes = await client.callTool({ name: "verify_cuts", arguments: { manifest_path: audioRenderStage.manifestPath, video: audioRenderFinalPath, beat_grid: true, beat_grid_file: path.join(root, "test/bpm-drum-120.wav") } }, undefined, { timeout: 300000 });
+const arBgDrumJson = JSON.parse(arBgDrumRes.content[0].text);
+const arBgDrum = arBgDrumJson.beat_grid;
+checkOk(arBgDrumJson.ok === true && arBgDrum?.available === true && arBgDrum?.source === "bed" && arBgDrum?.bpm === 120 && arBgDrum?.verdict === "pass" && arBgDrum?.on_beat_fraction === 1 && arBgDrum?.on_beat_count === 2 && near(arBgDrum?.median_drift_seconds, 0.01, 0.002) && arBgDrum?.cuts?.[0]?.cut_time_source === "measured" && arBgDrum?.cuts?.[0]?.cut_seconds === 3.233 && near(arBgDrum?.cuts?.[0]?.drift_seconds, 0.011, 0.002) && arBgDrum?.cuts?.[1]?.cut_seconds === 6.733 && near(arBgDrum?.cuts?.[1]?.drift_seconds, 0.01, 0.002), "verify_cuts --beat-grid on the drum bed: both measured cuts sit ~0.01s from a beat — pass 2/2, ok still true", JSON.stringify(arBgDrum?.cuts));
+const arBgClickRes = await client.callTool({ name: "verify_cuts", arguments: { manifest_path: audioRenderStage.manifestPath, video: audioRenderFinalPath, beat_grid: true, beat_grid_file: path.join(root, "test/bpm-click-120.wav") } }, undefined, { timeout: 300000 });
+const arBgClickJson = JSON.parse(arBgClickRes.content[0].text);
+const arBgClick = arBgClickJson.beat_grid;
+checkOk(arBgClickJson.ok === true && arBgClick?.available === true && arBgClick?.verdict === "fail" && arBgClick?.on_beat_fraction === 0 && near(arBgClick?.median_drift_seconds, 0.244, 0.002), "verify_cuts --beat-grid on the click-120 bed: the grid sits half a beat off both cuts — fail 0/2, ok still true", JSON.stringify(arBgClick?.cuts));
+const arBgDriftRes = await client.callTool({ name: "verify_cuts", arguments: { manifest_path: audioRenderStage.manifestPath, video: audioRenderFinalPath, beat_grid: true, beat_grid_file: path.join(root, "test/bpm-drift-120-132.wav") } }, undefined, { timeout: 300000 });
+const arBgDriftJson = JSON.parse(arBgDriftRes.content[0].text);
+const arBgDrift = arBgDriftJson.beat_grid;
+checkOk(arBgDriftJson.ok === true && arBgDrift?.available === true && arBgDrift?.verdict === "warn" && arBgDrift?.on_beat_fraction === 0.5 && near(arBgDrift?.median_drift_seconds, 0.124, 0.002), "verify_cuts --beat-grid on the drifting bed (120->132 BPM): one cut on-beat, one off — warn 1/2, ok still true", JSON.stringify(arBgDrift?.cuts));
+// Default grid (the video's own audio): the voice-over-drum mix
+// reads an unreliable tempo, so the grid is unavailable and the
+// verify runs on unchanged. The mix-music bed (no steady beat) is
+// unavailable the same way. The bpm numbers are NOT asserted here
+// — a low-confidence tempo estimate can wobble a tenth between
+// ffmpeg builds; available:false is the stable claim (measured
+// this run: 90.1 BPM conf 0.265 on the video audio, 43.2 BPM conf
+// 0.004 on mix-music). With no beat_grid flag the field is null.
+const arBgDefaultRes = await client.callTool({ name: "verify_cuts", arguments: { manifest_path: audioRenderStage.manifestPath, video: audioRenderFinalPath, beat_grid: true } }, undefined, { timeout: 300000 });
+const arBgDefaultJson = JSON.parse(arBgDefaultRes.content[0].text);
+checkOk(arBgDefaultJson.ok === true && arBgDefaultJson.beat_grid?.available === false && /no reliable beat grid/.test(arBgDefaultJson.beat_grid?.reason ?? ""), "verify_cuts --beat-grid on the video's own audio: the voice-over-drum mix has no reliable tempo — {available: false}, ok still true", arBgDefaultJson.beat_grid?.reason ?? "");
+const arBgMusicRes = await client.callTool({ name: "verify_cuts", arguments: { manifest_path: audioRenderStage.manifestPath, video: audioRenderFinalPath, beat_grid: true, beat_grid_file: path.join(root, "test/mix-music.mp3") } }, undefined, { timeout: 300000 });
+const arBgMusicJson = JSON.parse(arBgMusicRes.content[0].text);
+checkOk(arBgMusicJson.ok === true && arBgMusicJson.beat_grid?.available === false && /no reliable beat grid/.test(arBgMusicJson.beat_grid?.reason ?? ""), "verify_cuts --beat-grid on the mix-music bed: no steady beat — {available: false}, ok still true", arBgMusicJson.beat_grid?.reason ?? "");
+checkOk(arVcJson.beat_grid === null, "verify_cuts without beat_grid reports beat_grid null (the plain call above)", JSON.stringify(arBgDefaultJson.beat_grid));
+// CLI: --beat-grid --beat-grid-file drum reports pass 2/2.
+const arBgCliJson = await runCliJson(["verify-cuts", audioRenderStage.manifestPath, audioRenderFinalPath, "--beat-grid", "--beat-grid-file", path.join(root, "test/bpm-drum-120.wav")]);
+checkOk(arBgCliJson.ok === true && arBgCliJson.beat_grid?.verdict === "pass" && arBgCliJson.beat_grid?.on_beat_fraction === 1, "CLI verify-cuts --beat-grid --beat-grid-file drum reports pass 2/2", JSON.stringify(arBgCliJson.beat_grid?.verdict));
+// No-cut null: a one-shot film has no hard cuts to score, so
+// beat_grid is null with a note — and the grid is never measured.
+// (ok is false here on purpose: the 3-shot video's real cuts at
+// 3.233/6.733s are unexpected against the one-shot manifest —
+// that is the verify working, not the beat-grid.)
+const oneShotDir = path.join(root, `outputs/mcp-verify-cuts-onecut-${process.pid}`);
+await rm(oneShotDir, { recursive: true, force: true });
+await mkdir(oneShotDir, { recursive: true });
+const oneShotFilmPath = path.join(oneShotDir, "film.json");
+await writeFile(oneShotFilmPath, JSON.stringify({ version: 1, title: "One shot", fps: 30, width: 1080, height: 1920, voice: { path: path.join(root, "test/mix-voice.mp3"), lead: 0.5, tail: 0.5 }, shots: [{ id: "s1", kind: "image", source: path.join(root, "test/kenburns.png"), duration: 10, zoom: { from: 1.0, to: 1.15 } }] }));
+const arBgOneRes = await client.callTool({ name: "verify_cuts", arguments: { manifest_path: oneShotFilmPath, video: audioRenderFinalPath, beat_grid: true } }, undefined, { timeout: 300000 });
+const arBgOneJson = JSON.parse(arBgOneRes.content[0].text);
+checkOk(arBgOneJson.beat_grid === null && /no hard cuts/.test(arBgOneJson.beat_grid_note ?? "") && arBgOneJson.duration_ok === true, "verify_cuts --beat-grid on a one-shot film: beat_grid null with a note (no cuts to score); duration still ok", arBgOneJson.beat_grid_note ?? "");
 // Not-found intents become blockers, not silent skips: a catalog
 // whose only music bed is outro and whose only SFX is reveal cannot
 // serve a reveal music ask or an outro SFX ask.

@@ -207,6 +207,7 @@ jobs:
           node bin/mediakit.js bpm test/mix-music.mp3 | grep '"reliable": false'
           node bin/mediakit.js beat_grid test/bpm-click-120.wav | grep '"beat_count": 23'
           node bin/mediakit.js beat_grid test/bpm-drift-120-132.wav --method dp | grep '"tempo_drift_seconds": 0.373'
+          node bin/mediakit.js snap_beats --bpm 120 --boundaries 0,4.3,10 --prefer-downbeat --max-nudge-seconds 0.35 | grep '"snapped": 4,'
           node bin/mediakit.js tempo_drift test/bpm-drift-120-132.wav | grep '"verdict": "drifting"'
           node bin/mediakit.js tempo_drift test/bpm-drift-120-132.wav | grep '"delta_bpm": 6.5'
           node bin/mediakit.js tempo_drift test/bpm-click-120.wav | grep '"verdict": "steady"'
