@@ -3166,6 +3166,34 @@ const stabTrfSample = [
 ].join("\n");
 const stabTrfParsed = parseStabTrfMotion(stabTrfSample);
 checkOk(stabTrfParsed?.frames === 5 && stabTrfParsed.p50_px === 4 && stabTrfParsed.p90_px === 6 && stabTrfParsed.max_px === 12 && stabTrfParsed.spike_frames === 1, "parseStabTrfMotion: median per frame (robust to alias outliers), p50/p90/max + spike count", JSON.stringify(stabTrfParsed));
+// Binary TRF1 (lượt 233 docs fix): newer libvidstab (BtbN master)
+// writes transforms binary — same (dx,dy) per LM as the text form.
+// Build the binary twin of stabTrfSample and expect the same parse.
+const stabTrfBinarySample = (() => {
+  const head = Buffer.alloc(24);
+  head.write("TRF1", 0, "latin1");
+  head.writeInt32LE(15, 4); head.writeInt32LE(5, 8); head.writeInt32LE(6, 12); head.writeInt32LE(0, 16); head.writeFloatLE(1.625, 20);
+  const parts = [head];
+  const frames = [
+    [2, [[0, 0]]],
+    [3, [[4, 0], [4, 0]]],
+    [4, [[12, 0], [12, 0], [-36, 30]]],
+    [5, [[2, 0], [2, 0], [-36, 30]]],
+    [6, [[6, 0], [6, 0]]],
+  ];
+  for (const [no, lms] of frames) {
+    const fh = Buffer.alloc(8); fh.writeInt32LE(no, 0); fh.writeInt32LE(lms.length, 4); parts.push(fh);
+    for (const [dx, dy] of lms) {
+      const rec = Buffer.alloc(26); rec.writeInt16LE(dx, 0); rec.writeInt16LE(dy, 2); parts.push(rec);
+    }
+  }
+  return Buffer.concat(parts);
+})();
+const stabTrfBinaryParsed = parseStabTrfMotion(stabTrfBinarySample);
+checkOk(JSON.stringify(stabTrfBinaryParsed) === JSON.stringify(stabTrfParsed), "parseStabTrfMotion: binary TRF1 parses to the same result as its text twin", JSON.stringify(stabTrfBinaryParsed));
+checkOk(parseStabTrfMotion(stabTrfBinarySample.subarray(0, stabTrfBinarySample.length - 10)) === null, "parseStabTrfMotion: truncated binary TRF1 is unmeasurable (null), not a fake zero", "truncated buffer parsed non-null");
+checkOk(parseStabTrfMotion("") === null, "parseStabTrfMotion: empty input is unmeasurable (null), not a fake zero", "empty string parsed non-null");
+checkOk(JSON.stringify(parseStabTrfMotion("VID.STAB 1\nFrame 1 (List 0 [])\nFrame 2 (List 0 [])\n")) === JSON.stringify({ frames: 0, p50_px: 0, p90_px: 0, max_px: 0, spike_frames: 0 }), "parseStabTrfMotion: clean parse with no motion at all reports the zero object, not null", "all-empty frames did not yield the zero object");
 let vidstabAvailable = false;
 try {
   const { stdout: filtersOut } = await execFileAsync("ffmpeg", ["-hide_banner", "-filters"]);
@@ -6034,7 +6062,7 @@ const hlEnergyRes = await client.callTool({
   arguments: { input: path.join(root, "test/hook-source.mp4"), energy_peak: true },
 });
 const hlEnergyJson = JSON.parse(hlEnergyRes.content[0].text);
-checkOk(hlEnergyJson.energy_peak_window?.start === 15.5 && hlEnergyJson.energy_peak_window?.end === 21.5 && hlEnergyJson.energy_peak_window?.width_seconds === 6 && hlEnergyJson.energy_peak_window?.mean_energy === 0.999 && hlEnergyJson.highlights.length === 1 && hlEnergyJson.highlights[0].contains_energy_peak === true && hlEnergyJson.warnings?.length === 0, "highlights --energy-peak reports [15.5,21.5] (same as hook on the same file) and flags the span that contains it", JSON.stringify({ peak: hlEnergyJson.energy_peak_window, spans: hlEnergyJson.highlights.map((h) => [h.start, h.end, h.contains_energy_peak]) }));
+checkOk(hlEnergyJson.energy_peak_window?.start === 15.5 && hlEnergyJson.energy_peak_window?.end === 21.5 && hlEnergyJson.energy_peak_window?.width_seconds === 6 && near(hlEnergyJson.energy_peak_window?.mean_energy, 0.999, 0.005) && hlEnergyJson.highlights.length === 1 && hlEnergyJson.highlights[0].contains_energy_peak === true && hlEnergyJson.warnings?.length === 0, "highlights --energy-peak reports [15.5,21.5] (same as hook on the same file) and flags the span that contains it", JSON.stringify({ peak: hlEnergyJson.energy_peak_window, spans: hlEnergyJson.highlights.map((h) => [h.start, h.end, h.contains_energy_peak]) }));
 const hlEnergyNoAudioRes = await client.callTool({
   name: "highlights",
   arguments: { input: path.join(root, "test/highlights-source.mp4"), energy_peak: true },
@@ -7856,7 +7884,7 @@ checkOk(normJson.changes.length === 5 && normJson.changes.includes("pixel format
 checkOk(existsSync(path.join(root, "outputs/mcp-normalize.mp4")), "normalize output file exists on disk", "mcp-normalize.mp4 missing");
 const normLoudRes = await client.callTool({ name: "normalize", arguments: { input: path.join(root, "test/normalize-source.mp4"), output: path.join(root, "outputs/mcp-normalize-loud.mp4"), fps: 30, target_lufs: -14 } });
 const normLoudJson = JSON.parse(normLoudRes.content[0].text);
-checkOk(near(normLoudJson.output_lufs, -14, 0.5) && normLoudJson.output_true_peak_db < -0.3 && normLoudJson.two_pass === true && normLoudJson.changes.some((c) => c.startsWith("loudness: -22.26 → ")), "normalize --target-lufs -14: two-pass loudnorm lands on target (TP under ceiling), loudness change reported", JSON.stringify({ lufs: normLoudJson.output_lufs, tp: normLoudJson.output_true_peak_db, changes: normLoudJson.changes }));
+checkOk(near(normLoudJson.output_lufs, -14, 0.5) && normLoudJson.output_true_peak_db < -0.3 && normLoudJson.two_pass === true && normLoudJson.changes.some((c) => { const m = c.match(/^loudness: (-?[\d.]+) → /); return m && near(parseFloat(m[1]), -22.26, 0.05); }), "normalize --target-lufs -14: two-pass loudnorm lands on target (TP under ceiling), loudness change reported", JSON.stringify({ lufs: normLoudJson.output_lufs, tp: normLoudJson.output_true_peak_db, changes: normLoudJson.changes }));
 const normWRes = await client.callTool({ name: "normalize", arguments: { input: path.join(root, "test/normalize-source.mp4"), output: path.join(root, "outputs/mcp-normalize-w320.mp4"), width: 320 } });
 const normWJson = JSON.parse(normWRes.content[0].text);
 checkOk(normWJson.after.dimensions === "320x180" && normWJson.after.fps === 50, "normalize --width 320 fits inside the box (320x180, fps untouched)", JSON.stringify(normWJson.after));

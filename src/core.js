@@ -11461,20 +11461,21 @@ async function measureJitter(file) {
 // the local motions; the median (not the mean) is robust to the
 // alias matches (e.g. (-36,30) on a 32px grid) that pollute the mean.
 // A frame counts as a spike when its median motion is >= 10px.
-export function parseStabTrfMotion(text) {
-  const med = (a) => {
-    const s = [...a].sort((x, y) => x - y);
-    return s[Math.floor(s.length / 2)];
-  };
-  const mags = [];
-  for (const line of String(text ?? "").split("\n")) {
-    const m = line.match(/^Frame \d+ \(List \d+ \[(.*)\]\)$/);
-    if (!m) continue;
-    const lms = [...m[1].matchAll(/\(LM (-?\d+) (-?\d+) /g)].map((x) => [+x[1], +x[2]]);
-    if (!lms.length) continue;
-    mags.push(Math.hypot(med(lms.map((v) => v[0])), med(lms.map((v) => v[1]))));
-  }
-  if (!mags.length) return null;
+// Newer libvidstab (BtbN master build) writes the transforms file
+// BINARY ("TRF1") instead of the "VID.STAB 1" text format: 24-byte
+// header ("TRF1" + int32 accuracy + int32 shakiness + int32 stepsize
+// + int32 tripod + float32 1.625), then per frame int32 frameNo +
+// int32 count + count x 26-byte records (dx,dy,x,y,size as int16 LE
+// + 16 bytes of other fields). Layout verified 2026-12-02 (lượt 233
+// docs fix) against the text trf of the same file: 300 frames, 33009
+// LMs, (dx,dy) identical on every sampled frame. Only dx/dy are read
+// — the trailing 16 bytes per record are ignored.
+// A clean parse that finds no motion at all (every frame List 0)
+// returns the zero object, not null: "no motion detected" is a
+// measurement of 0, while null stays reserved for a failed/unreadable
+// detect run (truncated file, no frames at all).
+function stabMotionSummary(mags) {
+  if (!mags.length) return { frames: 0, p50_px: 0, p90_px: 0, max_px: 0, spike_frames: 0 };
   const s = [...mags].sort((a, b) => a - b);
   const q = (p) => +s[Math.min(s.length - 1, Math.floor(p * (s.length - 1)))].toFixed(2);
   return {
@@ -11484,6 +11485,52 @@ export function parseStabTrfMotion(text) {
     max_px: +s[s.length - 1].toFixed(2),
     spike_frames: mags.filter((v) => v >= 10).length,
   };
+}
+function parseStabTrfBinary(buf) {
+  if (buf.length < 24) return null;
+  const med = (a) => {
+    const s = [...a].sort((x, y) => x - y);
+    return s[Math.floor(s.length / 2)];
+  };
+  const mags = [];
+  let off = 24;
+  while (off < buf.length) {
+    if (off + 8 > buf.length) return null;
+    const count = buf.readInt32LE(off + 4);
+    if (count < 0 || off + 8 + 26 * count > buf.length) return null;
+    off += 8;
+    const dxs = [];
+    const dys = [];
+    for (let i = 0; i < count; i++) {
+      dxs.push(buf.readInt16LE(off));
+      dys.push(buf.readInt16LE(off + 2));
+      off += 26;
+    }
+    if (dxs.length) mags.push(Math.hypot(med(dxs), med(dys)));
+  }
+  if (off !== buf.length) return null;
+  return stabMotionSummary(mags);
+}
+export function parseStabTrfMotion(text) {
+  const buf = Buffer.isBuffer(text) ? text : Buffer.from(String(text ?? ""), "utf8");
+  if (buf.length >= 4 && buf.subarray(0, 4).toString("latin1") === "TRF1") return parseStabTrfBinary(buf);
+  const str = buf.toString("utf8");
+  const med = (a) => {
+    const s = [...a].sort((x, y) => x - y);
+    return s[Math.floor(s.length / 2)];
+  };
+  const mags = [];
+  let sawFrame = false;
+  for (const line of str.split("\n")) {
+    const m = line.match(/^Frame \d+ \(List \d+ \[(.*)\]\)$/);
+    if (!m) continue;
+    sawFrame = true;
+    const lms = [...m[1].matchAll(/\(LM (-?\d+) (-?\d+) /g)].map((x) => [+x[1], +x[2]]);
+    if (!lms.length) continue;
+    mags.push(Math.hypot(med(lms.map((v) => v[0])), med(lms.map((v) => v[1]))));
+  }
+  if (!mags.length) return sawFrame ? stabMotionSummary(mags) : null;
+  return stabMotionSummary(mags);
 }
 
 async function measureStabOutputMotion(file) {
@@ -11495,7 +11542,9 @@ async function measureStabOutputMotion(file) {
       "-vf", `vidstabdetect=result=${trfPath}:shakiness=5:accuracy=15:stepsize=6:mincontrast=0.25`,
       "-an", "-f", "null", "-",
     ]);
-    return parseStabTrfMotion(await readFile(trfPath, "utf8"));
+    // Read as a Buffer, not utf8 text: newer libvidstab writes the
+    // transforms binary ("TRF1"), and utf8 decoding corrupts it.
+    return parseStabTrfMotion(await readFile(trfPath));
   } catch {
     return null;
   } finally {
