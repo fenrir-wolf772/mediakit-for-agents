@@ -15905,6 +15905,7 @@ export async function mix({
   voiceLufs = -16, targetLufs = -14, master = true, dryRun = false,
   sfx = [],
   musicFadeInSeconds = 0, musicFadeOutSeconds = 0,
+  musicProvenance = null,
 }) {
   const voicePath = await requireInput(voice, "voice file");
   // The bed is optional since lượt 230: a film that only asks for
@@ -15927,6 +15928,15 @@ export async function mix({
   if (!voiceMeta.audio) throw new MediaKitError("mix needs an audio stream in the voice file", "INVALID_ARG");
   const musicMeta = hasMusic ? await probe(musicPath) : null;
   if (hasMusic && !musicMeta.audio) throw new MediaKitError("mix needs an audio stream in the music file", "INVALID_ARG");
+  // Credit for the bed (lượt 232): the caller may know the catalog
+  // pick behind this file (assemble passes its recommended pick);
+  // a missing duration is filled from the probe of the file given —
+  // a caller-supplied duration wins, because for a hook-slice bed
+  // the file IS the slice while the pick's duration is the track.
+  let musicProvenanceNorm = hasMusic ? normalizeAudioProvenance(musicProvenance, "music", path.basename(musicPath)) : null;
+  if (musicProvenanceNorm && !Number.isFinite(musicProvenanceNorm.duration_seconds) && Number.isFinite(musicMeta.duration_seconds)) {
+    musicProvenanceNorm = { ...musicProvenanceNorm, duration_seconds: musicMeta.duration_seconds };
+  }
   const voiceDuration = voiceMeta.duration_seconds;
   if (voiceDuration === null) throw new MediaKitError("could not read voice duration", "PROBE_FAILED");
   // Fades live on the bed branch, so they need a bed — and they must
@@ -15963,11 +15973,17 @@ export async function mix({
     if (dur !== null && atSeconds + dur > voiceDuration + 0.05) {
       throw new MediaKitError(`sfx[${i}] at ${atSeconds}s with duration ${dur}s ends at ${(atSeconds + dur).toFixed(3)}s, past the voice end (${voiceDuration}s) — trim the duration or move the sting earlier`, "INVALID_ARG");
     }
+    const sfxProv = normalizeAudioProvenance(entry.provenance ?? null, "sfx", path.basename(sfxPath));
+    const sfxProvFilled = sfxProv && !Number.isFinite(sfxProv.duration_seconds) && Number.isFinite(sfxMeta.duration_seconds)
+      ? { ...sfxProv, duration_seconds: sfxMeta.duration_seconds }
+      : sfxProv;
     sfxList.push({
       file: sfxPath,
       at_seconds: +atSeconds.toFixed(3),
       volume: num(entry.volume ?? 1, `sfx[${i}] volume`, { min: 0, max: 1 }),
       duration_seconds: dur === null ? null : +dur.toFixed(3),
+      credit: sfxProvFilled?.credit ?? null,
+      provenance: sfxProvFilled,
     });
   }
 
@@ -16013,6 +16029,12 @@ export async function mix({
       speechRmsSource = null;
     }
   }
+  // A (near-)silent voice measures below duckParamsFor's -90 dB floor
+  // (volumedetect reports -91 dB for digital silence) and used to
+  // throw INVALID_ARG out of mix() — a silent voice with ducking on
+  // is an edge case, not a bad argument: treat it as unmeasurable and
+  // fall back to the voice_lufs target, like a null reading.
+  if (speechRmsDb !== null && speechRmsDb < -90) speechRmsDb = null;
   if (speechRmsDb === null) {
     speechRmsDb = vTarget;
     speechRmsSource = (hasMusic && duck > 0) ? "target" : "not_applicable";
@@ -16099,9 +16121,19 @@ export async function mix({
     // window and nearly failed the 5 dB fade assert in CI).
     // amix is a sum (normalize=0), so the input order does not
     // change the audio — only which stream sets the length.
+    // Bound the bed to the voice length as well (lượt 232, CI L231):
+    // duration=first alone was NOT enough — the second of two
+    // identical CI mixes lost its 8.5s click entirely ([8.5,9) read
+    // -Infinity while the twin read -46.2 dB, both 9.000000s), so
+    // ffmpeg's teardown can still drop in-flight tail frames when
+    // the second amix input is infinite. atrim makes the bed finite
+    // and exactly voice-length, so both amix inputs end together and
+    // the tail is deterministic. duckedBedVolume already bounds its
+    // looped bed the same way.
     const bedFilters = [`aresample=48000`, `volume=${bedVol}`];
     if (fadeIn > 0) bedFilters.push(`afade=t=in:st=0:d=${fadeIn}`);
     if (fadeOut > 0) bedFilters.push(`afade=t=out:st=${+(voiceDuration - fadeOut).toFixed(3)}:d=${fadeOut}`);
+    bedFilters.push(`atrim=0:${+voiceDuration.toFixed(3)}`);
     graphParts.push(
       `[1:a]${bedFilters.join(",")}[bed]`,
       `[bed][voice_sc]sidechaincompress=threshold=${duckParams.thresholdLinear ?? 0.0316}:ratio=${ratio}:attack=${attack}:release=${release}[ducked]`,
@@ -16182,6 +16214,9 @@ export async function mix({
       dry_run: true,
       voice: voicePath,
       music: musicPath,
+      music_duration_seconds: hasMusic ? musicMeta.duration_seconds : null,
+      music_credit: musicProvenanceNorm?.credit ?? null,
+      music_provenance: musicProvenanceNorm,
       output: outPath,
       music_volume: bedVol,
       music_fade_in_seconds: fadeIn,
@@ -16258,6 +16293,9 @@ export async function mix({
     operation: "mix",
     voice: voicePath,
     music: musicPath,
+    music_duration_seconds: hasMusic ? musicMeta.duration_seconds : null,
+    music_credit: musicProvenanceNorm?.credit ?? null,
+    music_provenance: musicProvenanceNorm,
     output: outPath,
     music_volume: bedVol,
     music_fade_in_seconds: fadeIn,
@@ -20761,6 +20799,58 @@ export function audioCreditLine(asset) {
   const license = asset.license ? asset.license : "license not stated";
   const base = `[${kind}] ${asset.title} — ${author} (${license})`;
   return asset.source_url ? `${base} · ${asset.source_url}` : base;
+}
+
+// Credit + provenance for one catalog audio pick (lượt 232 — the
+// backlog item from storia's `copyDirectorAudioIntoProject`: the plan
+// already discloses credit/license/author/source_url per pick, but
+// the assemble receipt and the `mix` result did not carry them, so a
+// shipped film had no paste-ready attribution). The duration in the
+// provenance is the PROBED duration of the file, never the catalog
+// number alone: recommendAudio probes every pick and reports the
+// catalog delta beside it, and mix() fills a missing duration from
+// its own probe of the file it was given. Null in → null out: a bare
+// file path carries no author/license, and inventing one would be a
+// lie — callers that know the pick pass it, callers that do not get
+// null credit, not a fabricated line. Pure.
+export function normalizeAudioProvenance(provenance, role, fallbackTitle = null) {
+  if (provenance === null || provenance === undefined) return null;
+  if (typeof provenance !== "object" || Array.isArray(provenance)) throw new MediaKitError("audio provenance must be an object {title?, author?, license?, source_url?, id?, duration_seconds?, duration_catalog_seconds?, duration_delta_seconds?}", "INVALID_ARG");
+  const title = typeof provenance.title === "string" && provenance.title.trim() ? provenance.title.trim() : (fallbackTitle ?? "untitled");
+  const author = typeof provenance.author === "string" && provenance.author.trim() ? provenance.author.trim() : null;
+  const license = typeof provenance.license === "string" && provenance.license.trim() ? provenance.license.trim() : null;
+  const sourceUrl = typeof provenance.source_url === "string" && provenance.source_url.trim() ? provenance.source_url.trim() : null;
+  return {
+    ...(typeof provenance.id === "string" && provenance.id ? { id: provenance.id } : {}),
+    title, author, license, source_url: sourceUrl,
+    ...(Number.isFinite(provenance.duration_seconds) ? { duration_seconds: provenance.duration_seconds } : {}),
+    ...(Number.isFinite(provenance.duration_catalog_seconds) ? { duration_catalog_seconds: provenance.duration_catalog_seconds } : {}),
+    ...(Number.isFinite(provenance.duration_delta_seconds) ? { duration_delta_seconds: provenance.duration_delta_seconds } : {}),
+    credit: audioCreditLine({ role, title, author, license, source_url: sourceUrl }),
+  };
+}
+
+// Receipt-ready audio credits for a film that used catalog picks
+// (lượt 232): the music line first, then SFX in film order. A pick's
+// SFX `duration_seconds` is its CLAMPED slot, not the source — the
+// provenance carries the probed source duration instead, with the
+// shot id and film-time placement kept for traceability. Pure. Null
+// recommended (no catalog picks) → null: no credits to print.
+export function audioCreditsForFilm(recommended) {
+  if (!recommended) return null;
+  const music = normalizeAudioProvenance(recommended.music ?? null, "music");
+  const sfx = (recommended.sfx ?? []).map((s) => {
+    const p = normalizeAudioProvenance({ ...s, duration_seconds: s.source_duration_seconds ?? s.duration_seconds }, "sfx");
+    if (!p) return null;
+    return {
+      ...p,
+      ...(s.shot_id ? { shot_id: s.shot_id } : {}),
+      ...(Number.isFinite(s.at_seconds) ? { at_seconds: s.at_seconds } : {}),
+    };
+  }).filter(Boolean);
+  const lines = [music, ...sfx].filter(Boolean).map((p) => p.credit);
+  if (lines.length === 0) return null;
+  return { credits: lines, provenance: { music, sfx } };
 }
 
 export async function recommendAudio({ catalog = null, role = "music", beat = null, style = null, query = null, tagsAll = [], tagsAny = [], categories = [], limit = 5 } = {}) {
@@ -29245,7 +29335,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     const mixedPath = path.join(tmpDir, "mixed.m4a");
     const recommendedSfx = audioRender.recommended?.sfx ?? [];
     const placedSfx = (isPreview ? recommendedSfx.filter((s) => s.at_seconds < renderTotalSeconds) : recommendedSfx)
-      .map((s) => ({ file: s.path, at: s.at_seconds, volume: 1, duration: s.duration_seconds }));
+      .map((s) => ({ file: s.path, at: s.at_seconds, volume: 1, duration: s.duration_seconds, provenance: { ...s, duration_seconds: s.source_duration_seconds ?? s.duration_seconds } }));
     const allSfx = [
       ...previewSfx.map((s) => ({ file: s.file, at: s.at_seconds, volume: s.volume })),
       ...placedSfx,
@@ -29270,6 +29360,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         musicVolume: 0.3, duckDb: Math.abs(audioRender.bed.duck_db),
         musicFadeInSeconds: audioRender.bed.fade_in_seconds,
         musicFadeOutSeconds: audioRender.bed.fade_out_seconds,
+        musicProvenance: audioRender.recommended?.music ?? null,
         sfx: allSfx,
       });
       audioUsed = { music: "recommended", bed_slice_seconds: bedFile.duration_seconds, sfx_explicit: previewSfx.length, sfx_recommended: placedSfx.length };
@@ -29285,6 +29376,10 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     const audioRenderReport = audioRender.recommended
       ? { recommended: audioRender.recommended, beat_snap: audioRender.beat_snap, bed: audioRender.bed, used: audioUsed }
       : null;
+    // Paste-ready attribution for the catalog picks actually used
+    // (lượt 232): credit lines + provenance with probed durations.
+    // Explicit files carry no catalog pick, so they get no line.
+    const audioCredits = audioCreditsForFilm(audioRender.recommended ?? null);
     // Per-shot audio levels (lượt 124): a post-master gain envelope
     // over the mixed audio, only when some rendered shot is not
     // level 1 — otherwise the mixed file goes straight to the mux,
@@ -29400,6 +29495,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         ...(checkpointAbs ? { checkpoint_file: checkpointAbs, checkpoint: { mode, shots_done: checkpointShotsDone, shots_total: renderShotsBuilt.length, lock_path: checkpointLockPath, locked_by_pid: process.pid, ...(checkpointResetFrom ? { reset_from_mode: checkpointResetFrom } : {}) } } : {}),
         ...(audioLevelsApplied.length ? { audio_levels: audioLevelsApplied } : {}),
         ...(audioRenderReport ? { audio_render: audioRenderReport } : {}),
+        ...(audioCredits ? { audio_credits: audioCredits.credits, audio_provenance: audioCredits.provenance } : {}),
         transition_warnings: previewWarnings,
         timeout: timeouts,
         timing: renderTiming,
@@ -29462,6 +29558,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       hook: plan.hook,
       shots_run: renderShots.length,
       ...(audioRenderReport ? { audio_render: audioRenderReport } : {}),
+      ...(audioCredits ? { audio_credits: audioCredits.credits, audio_provenance: audioCredits.provenance } : {}),
       ...(audioLevelsApplied.length ? { audio_levels: audioLevelsApplied } : {}),
       joins: joins.map((j) => ({ into_shot: renderShotsBuilt[j.index]?.id ?? null, type: j.type, duration_seconds: j.durationSeconds, offset_seconds: j.offsetSeconds })),
       timing: renderTiming,

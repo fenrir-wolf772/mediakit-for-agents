@@ -44,6 +44,23 @@ async function safe(fn) {
 
 const pathSchema = z.string().min(1).describe("Path to the file (relative or absolute)");
 
+// Catalog provenance for one audio asset (lượt 232): who made it,
+// under which license, where it came from. Passed to `mix` so the
+// result (and the assemble receipt) can print a paste-ready credit
+// line instead of a bare path; a duration the caller already probed
+// (recommendAudio's, or a hook-slice pick's track duration) wins
+// over mix's own probe of the file it was given.
+const audioProvenanceSchema = z.object({
+  id: z.string().optional().describe("Catalog id of the asset"),
+  title: z.string().optional().describe("Asset title (defaults to the file name)"),
+  author: z.string().optional().describe("Author / artist"),
+  license: z.string().optional().describe("License, e.g. CC BY 4.0"),
+  source_url: z.string().optional().describe("Where the asset came from"),
+  duration_seconds: z.number().optional().describe("Probed duration of the track in seconds (wins over mix's own probe)"),
+  duration_catalog_seconds: z.number().optional().describe("Duration the catalog claims, when it differs from the probe"),
+  duration_delta_seconds: z.number().optional().describe("Probed minus catalog duration in seconds"),
+}).describe("Catalog provenance for this audio file — echoed back as music_provenance / sfx[].provenance with a credit line");
+
 // The patch op union, shared by patch_manifest and propose_edit so
 // the two tools can never drift apart on what an op looks like
 // (propose_edit proves each option with a patch_manifest dry-run,
@@ -1561,10 +1578,11 @@ export const TOOL_DEFS = [
   {
     name: "mix",
     tier: "WRITE",
-    description: "Mix voice over a music bed with sidechain ducking: the bed drops by duck_db whenever the voice speaks (attack/release in ms), the voice is levelled to voice_lufs first, the music loops to the voice length, and the mix is mastered to target_lufs with two-pass loudnorm (render unmastered, measure it, then normalise with the measured values — single-pass undershoots on quiet voices with long gaps under a bed). The sidechain threshold is calibrated in two steps, not fixed: it is set from the measured RMS of the levelled voice in the first speech stretch (threshold = speech RMS minus duck_db/(1-1/ratio)), then corrected once by probing the ducking the real detector achieves (the detector tracks between RMS and peak, so the RMS model alone overshoots ~1 dB). The old fixed -30 dB threshold undershot by ~22% (9.4 dB measured for 12 requested) and duck_db above 20 collapsed to almost no ducking — now the ratio caps at 20 and the threshold goes deeper instead. Returns the ducking actually measured (ducking_measured_db, speech vs silence window on the ducked bed) plus sidechain_threshold_db, duck_speech_rms_db (+ source), duck_probe_measured_db, duck_correction_db and ducking_calibration {requested_db, measured_db, within_1db, probe_measured_db, correction_db, probe_distrusted (true when the probe read a wild value on a bursty bed and the RMS-model threshold was kept instead)}, and a warning when the mix is peak-limited and cannot reach the target. music is optional when sfx is given (voice + SFX, no bed, no ducking — sidechain fields come back null); with neither music nor sfx the call is refused (a voice alone goes through loudness). music_fade_in_seconds / music_fade_out_seconds fade the bed at the film ends (both must fit inside the voice). sfx drops short sounds at exact timestamps (each {file, at_seconds, volume 0-1}, max 16) — they are mixed in after the ducking, so a sting punches through; a timestamp past the voice end is refused; duration_seconds trims a long sound to its slot with atrim (an SFX running past the voice end is refused, not clipped). If the voice file is a video, its video stream is copied through. Set dry_run=true to print the exact ffmpeg commands that would run (render + master) and write no file (probes and the loudnorm measurement still run, read-only, to compute the voice gain and the calibrated threshold).",
+    description: "Mix voice over a music bed with sidechain ducking: the bed drops by duck_db whenever the voice speaks (attack/release in ms), the voice is levelled to voice_lufs first, the music loops to the voice length, and the mix is mastered to target_lufs with two-pass loudnorm (render unmastered, measure it, then normalise with the measured values — single-pass undershoots on quiet voices with long gaps under a bed). The sidechain threshold is calibrated in two steps, not fixed: it is set from the measured RMS of the levelled voice in the first speech stretch (threshold = speech RMS minus duck_db/(1-1/ratio)), then corrected once by probing the ducking the real detector achieves (the detector tracks between RMS and peak, so the RMS model alone overshoots ~1 dB). The old fixed -30 dB threshold undershot by ~22% (9.4 dB measured for 12 requested) and duck_db above 20 collapsed to almost no ducking — now the ratio caps at 20 and the threshold goes deeper instead. Returns the ducking actually measured (ducking_measured_db, speech vs silence window on the ducked bed) plus sidechain_threshold_db, duck_speech_rms_db (+ source), duck_probe_measured_db, duck_correction_db and ducking_calibration {requested_db, measured_db, within_1db, probe_measured_db, correction_db, probe_distrusted (true when the probe read a wild value on a bursty bed and the RMS-model threshold was kept instead)}, and a warning when the mix is peak-limited and cannot reach the target. music is optional when sfx is given (voice + SFX, no bed, no ducking — sidechain fields come back null); with neither music nor sfx the call is refused (a voice alone goes through loudness). music_fade_in_seconds / music_fade_out_seconds fade the bed at the film ends (both must fit inside the voice). sfx drops short sounds at exact timestamps (each {file, at_seconds, volume 0-1}, max 16) — they are mixed in after the ducking, so a sting punches through; a timestamp past the voice end is refused; duration_seconds trims a long sound to its slot with atrim (an SFX running past the voice end is refused, not clipped). Pass music_provenance (and per-SFX provenance) when the file came from a catalog: the result echoes music_credit / music_provenance / sfx[].credit / sfx[].provenance (a paste-ready `[MUSIC] Title — Author (License) · url` line plus the probed duration), and the assemble receipt carries the same lines as audio_credits; without provenance the credit is null — the tool never invents an author or license for a bare path. If the voice file is a video, its video stream is copied through. Set dry_run=true to print the exact ffmpeg commands that would run (render + master) and write no file (probes and the loudnorm measurement still run, read-only, to compute the voice gain and the calibrated threshold).",
     schema: {
     voice: pathSchema.describe("Voice/speech file (audio or video with an audio track)"),
     music: pathSchema.optional().describe("Music bed audio file (looped to the voice length) — optional when sfx is given"),
+    music_provenance: audioProvenanceSchema.optional(),
     output: pathSchema,
     music_volume: z.number().min(0).max(1).default(0.3).describe("Bed level when the voice is silent (0-1)"),
     duck_db: z.number().min(0).max(24).default(12).describe("How far the bed drops under speech, in dB (0 = no ducking)"),
@@ -1581,11 +1599,13 @@ export const TOOL_DEFS = [
       at_seconds: z.number().min(0).max(3600).describe("Timestamp in the voice where the sound lands (must be before the voice ends)"),
       volume: z.number().min(0).max(1).default(1).describe("SFX level (0-1, default 1)"),
       duration_seconds: z.number().min(0.05).max(3600).optional().describe("Trim the sound to this many seconds (atrim) — a long SFX stops at its slot end"),
+      provenance: audioProvenanceSchema.optional(),
     })).max(16).optional().describe("Short sounds to drop at exact timestamps, mixed after ducking"),
   },
     handler: async (a) => safe(() => core.mix({
     voice: a.voice,
     music: a.music ?? null,
+    musicProvenance: a.music_provenance ?? null,
     output: a.output,
     musicVolume: a.music_volume,
     duckDb: a.duck_db,
@@ -1597,7 +1617,7 @@ export const TOOL_DEFS = [
     targetLufs: a.target_lufs,
     master: a.master,
     dryRun: a.dry_run,
-    sfx: (a.sfx ?? []).map((s) => ({ file: s.file, at: s.at_seconds, volume: s.volume, ...(s.duration_seconds !== undefined ? { duration: s.duration_seconds } : {}) })),
+    sfx: (a.sfx ?? []).map((s) => ({ file: s.file, at: s.at_seconds, volume: s.volume, ...(s.duration_seconds !== undefined ? { duration: s.duration_seconds } : {}), ...(s.provenance ? { provenance: s.provenance } : {}) })),
   })),
   },
 

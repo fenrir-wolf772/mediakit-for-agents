@@ -3901,7 +3901,7 @@
       "family": "edit",
       "tier": "WRITE",
       "summary": "Mix voice over a music bed with sidechain ducking: the bed drops by duck_db whenever the voice speaks (attack/release in ms), the voice is levelled to…",
-      "description": "Mix voice over a music bed with sidechain ducking: the bed drops by duck_db whenever the voice speaks (attack/release in ms), the voice is levelled to voice_lufs first, the music loops to the voice length, and the mix is mastered to target_lufs with two-pass loudnorm (render unmastered, measure it, then normalise with the measured values — single-pass undershoots on quiet voices with long gaps under a bed). The sidechain threshold is calibrated in two steps, not fixed: it is set from the measured RMS of the levelled voice in the first speech stretch (threshold = speech RMS minus duck_db/(1-1/ratio)), then corrected once by probing the ducking the real detector achieves (the detector tracks between RMS and peak, so the RMS model alone overshoots ~1 dB). The old fixed -30 dB threshold undershot by ~22% (9.4 dB measured for 12 requested) and duck_db above 20 collapsed to almost no ducking — now the ratio caps at 20 and the threshold goes deeper instead. Returns the ducking actually measured (ducking_measured_db, speech vs silence window on the ducked bed) plus sidechain_threshold_db, duck_speech_rms_db (+ source), duck_probe_measured_db, duck_correction_db and ducking_calibration {requested_db, measured_db, within_1db, probe_measured_db, correction_db, probe_distrusted (true when the probe read a wild value on a bursty bed and the RMS-model threshold was kept instead)}, and a warning when the mix is peak-limited and cannot reach the target. music is optional when sfx is given (voice + SFX, no bed, no ducking — sidechain fields come back null); with neither music nor sfx the call is refused (a voice alone goes through loudness). music_fade_in_seconds / music_fade_out_seconds fade the bed at the film ends (both must fit inside the voice). sfx drops short sounds at exact timestamps (each {file, at_seconds, volume 0-1}, max 16) — they are mixed in after the ducking, so a sting punches through; a timestamp past the voice end is refused; duration_seconds trims a long sound to its slot with atrim (an SFX running past the voice end is refused, not clipped). If the voice file is a video, its video stream is copied through. Set dry_run=true to print the exact ffmpeg commands that would run (render + master) and write no file (probes and the loudnorm measurement still run, read-only, to compute the voice gain and the calibrated threshold).",
+      "description": "Mix voice over a music bed with sidechain ducking: the bed drops by duck_db whenever the voice speaks (attack/release in ms), the voice is levelled to voice_lufs first, the music loops to the voice length, and the mix is mastered to target_lufs with two-pass loudnorm (render unmastered, measure it, then normalise with the measured values — single-pass undershoots on quiet voices with long gaps under a bed). The sidechain threshold is calibrated in two steps, not fixed: it is set from the measured RMS of the levelled voice in the first speech stretch (threshold = speech RMS minus duck_db/(1-1/ratio)), then corrected once by probing the ducking the real detector achieves (the detector tracks between RMS and peak, so the RMS model alone overshoots ~1 dB). The old fixed -30 dB threshold undershot by ~22% (9.4 dB measured for 12 requested) and duck_db above 20 collapsed to almost no ducking — now the ratio caps at 20 and the threshold goes deeper instead. Returns the ducking actually measured (ducking_measured_db, speech vs silence window on the ducked bed) plus sidechain_threshold_db, duck_speech_rms_db (+ source), duck_probe_measured_db, duck_correction_db and ducking_calibration {requested_db, measured_db, within_1db, probe_measured_db, correction_db, probe_distrusted (true when the probe read a wild value on a bursty bed and the RMS-model threshold was kept instead)}, and a warning when the mix is peak-limited and cannot reach the target. music is optional when sfx is given (voice + SFX, no bed, no ducking — sidechain fields come back null); with neither music nor sfx the call is refused (a voice alone goes through loudness). music_fade_in_seconds / music_fade_out_seconds fade the bed at the film ends (both must fit inside the voice). sfx drops short sounds at exact timestamps (each {file, at_seconds, volume 0-1}, max 16) — they are mixed in after the ducking, so a sting punches through; a timestamp past the voice end is refused; duration_seconds trims a long sound to its slot with atrim (an SFX running past the voice end is refused, not clipped). Pass music_provenance (and per-SFX provenance) when the file came from a catalog: the result echoes music_credit / music_provenance / sfx[].credit / sfx[].provenance (a paste-ready `[MUSIC] Title — Author (License) · url` line plus the probed duration), and the assemble receipt carries the same lines as audio_credits; without provenance the credit is null — the tool never invents an author or license for a bare path. If the voice file is a video, its video stream is copied through. Set dry_run=true to print the exact ffmpeg commands that would run (render + master) and write no file (probes and the loudnorm measurement still run, read-only, to compute the voice gain and the calibrated threshold).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3914,6 +3914,45 @@
             "type": "string",
             "minLength": 1,
             "description": "Music bed audio file (looped to the voice length) — optional when sfx is given"
+          },
+          "music_provenance": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Catalog id of the asset"
+              },
+              "title": {
+                "type": "string",
+                "description": "Asset title (defaults to the file name)"
+              },
+              "author": {
+                "type": "string",
+                "description": "Author / artist"
+              },
+              "license": {
+                "type": "string",
+                "description": "License, e.g. CC BY 4.0"
+              },
+              "source_url": {
+                "type": "string",
+                "description": "Where the asset came from"
+              },
+              "duration_seconds": {
+                "type": "number",
+                "description": "Probed duration of the track in seconds (wins over mix's own probe)"
+              },
+              "duration_catalog_seconds": {
+                "type": "number",
+                "description": "Duration the catalog claims, when it differs from the probe"
+              },
+              "duration_delta_seconds": {
+                "type": "number",
+                "description": "Probed minus catalog duration in seconds"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Catalog provenance for this audio file — echoed back as music_provenance / sfx[].provenance with a credit line"
           },
           "output": {
             "$ref": "#/properties/music"
@@ -4012,6 +4051,10 @@
                   "minimum": 0.05,
                   "maximum": 3600,
                   "description": "Trim the sound to this many seconds (atrim) — a long SFX stops at its slot end"
+                },
+                "provenance": {
+                  "$ref": "#/properties/music_provenance",
+                  "description": "Catalog provenance for this audio file — echoed back as music_provenance / sfx[].provenance with a credit line"
                 }
               },
               "required": [
@@ -7972,5 +8015,5 @@
       }
     }
   ],
-  "spec_hash": "d9b7606f421641281802373bc0bcfd1b717fddd4debd17f55eec67c93c6c4527"
+  "spec_hash": "1fbfadec4133bede2ddc034c00a2985f3162cdae0d438e523a20f9e649b3d77c"
 }

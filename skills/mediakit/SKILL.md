@@ -839,7 +839,17 @@ past the voice end is refused rather than silently cut; the mix still
 masters to target LUFS and still reports the measured ducking. `--music`
 is optional when `--sfx` is given (voice + SFX, no bed, no sidechain),
 and `--music-fade-in/--music-fade-out` fade the bed in/out (each <
-the voice length, their sum < the voice length).
+the voice length, their sum < the voice length). The looped bed is
+trimmed to exactly the voice length, so the tail is deterministic —
+two identical mixes land on the same length and the same fade-out
+window. Pass `music_provenance` (and per-SFX `provenance`) when the
+file came from a catalog: the result echoes `music_credit` /
+`music_provenance` / `sfx[].credit` — paste-ready `[MUSIC] Title —
+Author (License) · url` lines with the probed duration — and the
+assemble receipt carries the same lines as `audio_credits`; without
+provenance the credit is null, never invented. A (near-)silent voice
+with ducking on no longer throws: the unmeasurable speech RMS falls
+back to the `voice_lufs` target.
 
 ### 30. Transcribe locally — never upload speech to get captions
 When the words already exist as recorded speech, don't type them:
@@ -2898,7 +2908,11 @@ at the (snapped) shot starts, and snaps shot boundaries onto the
 beat grid when the bed's grid is reliable (max nudge 0.2s,
 frame-exact, total frames unchanged); the plan discloses the snap
 under `audio.beat_snap` and the bed under `audio.bed`, and both
-receipts carry `audio_render`. Snap follows the recommended bed
+receipts carry `audio_render`. When the film used catalog picks the
+receipts also carry `audio_credits` (paste-ready `[MUSIC]`/`[SFX]`
+lines, music first) and `audio_provenance` (license/author/url +
+probed durations — an SFX carries its probed source duration, not
+its clamped slot). Snap follows the recommended bed
 only — a film with explicit `music.path` keeps its manifest cuts.
 
 ## Workflow: vertical captioned clip from a landscape source
