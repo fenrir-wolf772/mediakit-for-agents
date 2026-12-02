@@ -20171,7 +20171,7 @@ export async function audioLevels({ input, bucketSeconds = 1, topN = 5, minGapSe
 // loadAudioCatalog / scoreAudioAssets.
 export const AUDIO_CATALOG_ROLES = ["music", "sfx"];
 export const AUDIO_CATALOG_BEATS = ["opening", "reveal", "build", "payoff", "outro"];
-const EXAMPLE_AUDIO_CATALOG_PATH = fileURLToPath(new URL("../catalogs/audio-catalog.example.json", import.meta.url));
+export const EXAMPLE_AUDIO_CATALOG_PATH = fileURLToPath(new URL("../catalogs/audio-catalog.example.json", import.meta.url));
 
 function audioCatalogError(message) {
   return new MediaKitError(message, "INVALID_ARG");
@@ -20212,12 +20212,33 @@ export function parseAudioCatalog(data, catalogPath) {
     if (raw.duration_seconds !== undefined && raw.duration_seconds !== null && (!Number.isFinite(raw.duration_seconds) || raw.duration_seconds <= 0)) {
       throw audioCatalogError(`${where} ("${raw.id}"): "duration_seconds" must be a positive number when present`);
     }
+    // Hook metadata (sonic-match's hook_slice inputs, lượt 229):
+    // `energy` 0-1 is the track's mean energy, `loopable` says the
+    // track is built to loop. Both optional — an asset without them
+    // is treated as mid-energy (0.5) and not loopable, so old
+    // catalogs keep working unchanged.
+    let energy = 0.5;
+    if (raw.energy !== undefined && raw.energy !== null) {
+      if (!Number.isFinite(raw.energy) || raw.energy < 0 || raw.energy > 1) {
+        throw audioCatalogError(`${where} ("${raw.id}"): "energy" must be a number 0-1 when present`);
+      }
+      energy = raw.energy;
+    }
+    let loopable = false;
+    if (raw.loopable !== undefined && raw.loopable !== null) {
+      if (typeof raw.loopable !== "boolean") {
+        throw audioCatalogError(`${where} ("${raw.id}"): "loopable" must be true or false when present`);
+      }
+      loopable = raw.loopable;
+    }
     return {
       id: raw.id,
       title: raw.title,
       role: raw.role,
       path: raw.path,
       duration_seconds: raw.duration_seconds ?? null,
+      energy,
+      loopable,
       tags: audioCatalogStringArray(raw.tags, "tags", raw.id),
       categories: audioCatalogStringArray(raw.categories, "categories", raw.id),
       beats: audioCatalogStringArray(raw.beats, "beats", raw.id),
@@ -20276,8 +20297,22 @@ export function scoreAudioAssets(catalog, { role = "music", beat = null, style =
     throw audioCatalogError(`unknown beat "${beat}" (beats in this catalog: ${validBeats.join(", ") || "none"})`);
   }
   const ranked = [];
+  const excludedNoncommercial = [];
   for (const asset of catalog.assets) {
     if (asset.role !== role) continue;
+    // Non-commercial tracks are never auto-recommended (sonic-match's
+    // `license_ok`, lượt 229): a CC-BY-NC bed must not win a film
+    // because it scored high. Listed under
+    // `excluded_noncommercial`, never silently dropped. Deliberate
+    // deviation from sonic-match: they also exclude an UNKNOWN
+    // license (not in their COMMERCIAL_OK set) — MediaKit does not,
+    // because user catalogs often leave the license blank and the
+    // credit line already says "license not stated". Only an
+    // EXPLICITLY non-commercial license excludes.
+    if (isNonCommercialLicense(asset.license)) {
+      excludedNoncommercial.push({ id: asset.id, title: asset.title, license: asset.license, reason: "non-commercial license — never auto-recommended" });
+      continue;
+    }
     if (beat !== null && beat !== undefined && !asset.beats.includes(beat)) continue;
     const assetTags = asset.tags.map((t) => t.toLowerCase());
     if (tagsAllN.some((t) => !assetTags.includes(t))) continue;
@@ -20288,7 +20323,20 @@ export function scoreAudioAssets(catalog, { role = "music", beat = null, style =
     b.score - a.score ||
     a.asset.title.toLowerCase().localeCompare(b.asset.title.toLowerCase()) ||
     a.asset.id.localeCompare(b.asset.id));
-  return { ranked, validBeats, filters: { role, beat: beat ?? null, style: styleN, query: query ?? null, tags_all: tagsAllN, tags_any: tagsAnyN, categories: catsN } };
+  return { ranked, excluded_noncommercial: excludedNoncommercial, validBeats, filters: { role, beat: beat ?? null, style: styleN, query: query ?? null, tags_all: tagsAllN, tags_any: tagsAnyN, categories: catsN } };
+}
+
+// Does this license string say non-commercial? (sonic-match's
+// `_license_mentions`, lượt 229: short tokens match whole words only
+// — "performance" contains "nc" as a substring, so a bare substring
+// check would call a commercial track non-commercial. Longer phrases
+// match as phrases.) Pure, unit-tested directly.
+export function isNonCommercialLicense(license) {
+  if (typeof license !== "string" || !license.trim()) return false;
+  const hay = ` ${license.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim()} `;
+  const wholeWord = (tok) => hay.includes(` ${tok} `);
+  const phrase = (tok) => hay.includes(tok);
+  return wholeWord("nc") || phrase("cc by nc") || phrase("cc nc") || wholeWord("noncommercial") || phrase("non commercial");
 }
 
 export function audioCreditLine(asset) {
@@ -20319,7 +20367,7 @@ export async function recommendAudio({ catalog = null, role = "music", beat = nu
   }
   const loaded = await loadAudioCatalog(catalogPath);
   const catalogDir = path.dirname(loaded.path);
-  const { ranked, validBeats, filters } = scoreAudioAssets(loaded, { role, beat, style, query, tagsAll, tagsAny, categories });
+  const { ranked, excluded_noncommercial, validBeats, filters } = scoreAudioAssets(loaded, { role, beat, style, query, tagsAll, tagsAny, categories });
   const recommendations = [];
   const unavailable = [];
   for (const { asset, score, breakdown } of ranked) {
@@ -20352,6 +20400,8 @@ export async function recommendAudio({ catalog = null, role = "music", beat = nu
       duration_catalog_seconds: catalogDuration,
       duration_delta_seconds: delta,
       duration_mismatch: delta !== null && Math.abs(delta) > 0.05,
+      energy: asset.energy ?? 0.5,
+      loopable: asset.loopable ?? false,
       license: asset.license,
       author: asset.author,
       source_url: asset.source_url,
@@ -20381,11 +20431,13 @@ export async function recommendAudio({ catalog = null, role = "music", beat = nu
       assets_total: loaded.assets.length,
       available: loaded.assets.length - unavailable.length,
       unavailable_count: unavailable.length,
+      excluded_noncommercial_count: excluded_noncommercial.length,
       beats: validBeats,
     },
     filters: { ...filters, limit_requested: limitRequested, limit: clampedLimit },
     recommendations,
     unavailable,
+    excluded_noncommercial,
     ...(catalogSource === "example" ? { note: "Using the shipped example catalog (test tones, not real music) — copy catalogs/audio-catalog.example.json to your own catalog and point `path` at your beds/SFX." } : {}),
   };
 }
@@ -25946,6 +25998,43 @@ async function validateAssembleManifest(doc, manifestAbs) {
       duck_db: assembleOptNum(doc.music.duck_db, 12, "music.duck_db", { min: 0, max: 24 }),
     };
   }
+  // Audio intent (lượt 229, idea: Mairon31/storia_studio's
+  // `recommendAudio` feeding the plan): instead of naming a music
+  // file, the film may ask for music by beat + query
+  // (`music_beat`/`music_query`) and each shot may ask for an SFX
+  // by query (`sfx_query`, with an optional `beat` override) — the
+  // PLAN resolves them against an audio catalog and discloses the
+  // picks with scores, before any render. The render does not use
+  // them yet (follow-up): a film with an explicit `music.path`
+  // cannot also ask for one by beat/query — two sources naming the
+  // bed is an ambiguity, not a default. The catalog is resolved
+  // here (a typo fails validate, like a bad music path) but only
+  // USED when an intent exists; without any intent the film carries
+  // `audio_catalog: null` and the plan reports `recommended: null`.
+  let audioCatalogPath = null;
+  if (doc.audio_catalog !== undefined && doc.audio_catalog !== null) {
+    if (typeof doc.audio_catalog !== "string" || !doc.audio_catalog.trim()) {
+      throw new MediaKitError("assemble audio_catalog must be a file path to an audio catalog JSON", "INVALID_ARG");
+    }
+    audioCatalogPath = await requireInput(resolveRel(doc.audio_catalog), "audio catalog");
+  }
+  let musicBeat = null;
+  if (doc.music_beat !== undefined && doc.music_beat !== null) {
+    if (typeof doc.music_beat !== "string" || !AUDIO_CATALOG_BEATS.includes(doc.music_beat)) {
+      throw new MediaKitError(`assemble music_beat must be one of ${AUDIO_CATALOG_BEATS.join(", ")}, got: ${doc.music_beat}`, "INVALID_ARG");
+    }
+    musicBeat = doc.music_beat;
+  }
+  let musicQuery = null;
+  if (doc.music_query !== undefined && doc.music_query !== null) {
+    if (typeof doc.music_query !== "string" || !doc.music_query.trim() || doc.music_query.trim().length > 200) {
+      throw new MediaKitError("assemble music_query must be a string of 1-200 characters", "INVALID_ARG");
+    }
+    musicQuery = doc.music_query.trim();
+  }
+  if ((musicBeat !== null || musicQuery !== null) && music !== null) {
+    throw new MediaKitError("assemble film already has explicit music (music.path) — use music_beat/music_query OR music.path, not both", "INVALID_ARG");
+  }
   let sfx = [];
   if (doc.sfx !== undefined && doc.sfx !== null) {
     if (!Array.isArray(doc.sfx) || doc.sfx.length > 16) {
@@ -26027,6 +26116,30 @@ async function validateAssembleManifest(doc, manifestAbs) {
     shot.audio_level = assembleOptNum(raw.audio_level, 1, `${label} (${id}) audio_level`, { min: 0, max: 1 });
     if (shot.audio_level === 0) {
       warnings.push(`${label} (${id}): audio_level 0 mutes the whole mix during this shot`);
+    }
+    // SFX intent (lượt 229): the shot asks for a sound by query
+    // (`sfx_query`) instead of naming a file — the PLAN picks the
+    // SFX from the film's audio catalog and discloses it. `sfx_beat`
+    // overrides the default beat for this shot (first shot
+    // `opening`, later shots `reveal`); an unknown beat fails
+    // validate, like a bad film-level music_beat. The field is
+    // `sfx_beat`, NOT `beat`: shot `beat` already means the brief
+    // beat id (briefToFilm tags shots "b1".."b6" and
+    // checkFilmAgainstBrief matches on it) — reusing the name broke
+    // every brief film (lượt 229 run 1 crashed the suite on it).
+    // Annotation only for the render (the plan resolves it); a shot
+    // with no `sfx_query` gets no recommended SFX.
+    if (raw.sfx_beat !== undefined && raw.sfx_beat !== null) {
+      if (typeof raw.sfx_beat !== "string" || !AUDIO_CATALOG_BEATS.includes(raw.sfx_beat)) {
+        throw new MediaKitError(`${label} (${id}): sfx_beat must be one of ${AUDIO_CATALOG_BEATS.join(", ")}, got: ${raw.sfx_beat}`, "INVALID_ARG");
+      }
+      shot.sfx_beat = raw.sfx_beat;
+    }
+    if (raw.sfx_query !== undefined && raw.sfx_query !== null) {
+      if (typeof raw.sfx_query !== "string" || !raw.sfx_query.trim() || raw.sfx_query.trim().length > 200) {
+        throw new MediaKitError(`${label} (${id}): sfx_query must be a string of 1-200 characters`, "INVALID_ARG");
+      }
+      shot.sfx_query = raw.sfx_query.trim();
     }
     // Role (Outtake's cut-plan structure): which beat of the arc
     // this shot carries. Annotation only — the render does not
@@ -26285,6 +26398,10 @@ async function validateAssembleManifest(doc, manifestAbs) {
   const sfxHashes = [];
   for (const s of sfx) sfxHashes.push(await hashFile(s.file));
   const captionsHash = captions ? await hashFile(captions.path) : null;
+  // The audio catalog's CONTENT goes into the fingerprint, not just
+  // its path: editing the catalog re-plans the film, the same way
+  // editing a scene file does. Null when the film names no catalog.
+  const audioCatalogHash = audioCatalogPath ? await hashFile(audioCatalogPath) : null;
   const assetHashes = {};
   for (const s of shots) if (s.assetHash) assetHashes[s.id] = s.assetHash;
   // The resolved brand (not just its id) goes into the
@@ -26299,6 +26416,7 @@ async function validateAssembleManifest(doc, manifestAbs) {
     sfx: sfxHashes,
     captions: captionsHash,
     assets: assetHashes,
+    audio_catalog: audioCatalogHash,
     style: styleValues ? stableStringify(styleValues.burn_captions) : null,
     width, height, fps,
     preset: preset ? preset.id : null,
@@ -26312,7 +26430,8 @@ async function validateAssembleManifest(doc, manifestAbs) {
     voice: { path: voicePath, lead, tail, duration_seconds: voiceDuration },
     total_seconds: totalSeconds, total_frames: totalFrames,
     music, sfx, captions, shots, chapters, hook, hook_move: hookMove, warnings, fingerprint,
-    fingerprint_parts: { manifest: manifestHash, voice: voiceHash, music: musicHash, sfx: sfxHashes, captions: captionsHash, assets: assetHashes, brand: brandResolved ? stableStringify(brandResolved) : null },
+    audio_catalog: audioCatalogPath, music_beat: musicBeat, music_query: musicQuery,
+    fingerprint_parts: { manifest: manifestHash, voice: voiceHash, music: musicHash, sfx: sfxHashes, captions: captionsHash, assets: assetHashes, audio_catalog: audioCatalogHash, brand: brandResolved ? stableStringify(brandResolved) : null },
   };
 }
 
@@ -27383,7 +27502,7 @@ function assembleApprovalPath(plan) {
 // for the same change.
 export function diffFingerprintParts(oldParts, newParts) {
   const changed = [];
-  for (const k of ["manifest", "brand", "voice", "music", "captions"]) {
+  for (const k of ["manifest", "brand", "voice", "music", "captions", "audio_catalog"]) {
     if (JSON.stringify(oldParts?.[k] ?? null) !== JSON.stringify(newParts?.[k] ?? null)) changed.push(k);
   }
   const oldSfx = oldParts?.sfx ?? [];
@@ -27397,6 +27516,104 @@ export function diffFingerprintParts(oldParts, newParts) {
     if (JSON.stringify(oldAssets[id] ?? null) !== JSON.stringify(newAssets[id] ?? null)) changed.push(`asset:${id}`);
   }
   return changed;
+}
+
+// Film audio plan (lượt 229): resolve a film's audio INTENT
+// (film-level music_beat/music_query + per-shot sfx_query) against
+// an audio catalog and disclose the picks with scores, before any
+// render. Pure apart from the catalog probe (recommendAudio): the
+// music is the top-1 pick, looped over the whole film from its hook
+// slice (sonic-match's hook_slice via hookSliceForTrack — a long
+// track starts near its drop, not at 0:00), faded in/out and ducked
+// under the voice with storia's numbers (0.6s in, 1.4s out, -8 dB).
+// SFX are picked round-robin over the ranked candidates
+// (storia's `rec.sfx[i % n]` — consecutive shots asking the same
+// thing get different sounds instead of the same beep every time),
+// placed at the shot's film-time start, clamped to 0.15-3.5s
+// (storia's clip clamp) and to the remaining film. A shot with no
+// explicit beat defaults to `opening` for the first shot, `reveal`
+// after that. Returns null when the film asks for nothing — then
+// the plan reports `recommended: null` and nothing changes for
+// existing films. The RENDER does not use this yet (follow-up):
+// the plan only discloses. Not-found intents are reported, not
+// silently dropped — the plan turns them into blockers.
+export const FILM_AUDIO_SFX_MIN_SECONDS = 0.15;
+export const FILM_AUDIO_SFX_MAX_SECONDS = 3.5;
+export const FILM_AUDIO_MUSIC_FADE_IN_SECONDS = 0.6;
+export const FILM_AUDIO_MUSIC_FADE_OUT_SECONDS = 1.4;
+export const FILM_AUDIO_MUSIC_DUCK_DB = -8;
+
+export async function resolveFilmAudioPlan(plan) {
+  const wantsMusic = (plan.music_beat !== null && plan.music_beat !== undefined) || (plan.music_query !== null && plan.music_query !== undefined);
+  const sfxShots = plan.shots.map((s, i) => ({ shot: s, index: i })).filter(({ shot }) => shot.sfx_query);
+  if (!wantsMusic && sfxShots.length === 0) return null;
+  // Shot starts, frame-exact like the plan timeline (cumulative
+  // frames over fps — the same math the timeline below uses).
+  let frame = 0;
+  const starts = plan.shots.map((s) => {
+    const start = frame / plan.fps;
+    frame += s.frames;
+    return +start.toFixed(3);
+  });
+  const catalog = plan.audio_catalog ?? null;
+  let catalogInfo = null;
+  let music = null;
+  let musicNotFound = null;
+  const sfx = [];
+  const sfxNotFound = [];
+  const notes = [];
+  const exampleNote = "example catalog: test tones, not real music — copy it to your own catalog for a shippable film";
+  // The note fires on the FILE, not the source label: a film that
+  // points at the shipped example catalog by explicit path still
+  // gets test tones (recommendAudio only adds its own note when the
+  // catalog came from the default).
+  const noteIfExample = (recCatalog) => {
+    if (recCatalog.path === EXAMPLE_AUDIO_CATALOG_PATH && !notes.includes(exampleNote)) notes.push(exampleNote);
+  };
+  if (wantsMusic) {
+    const rec = await recommendAudio({ catalog, role: "music", beat: plan.music_beat ?? null, query: plan.music_query ?? null, limit: 1 });
+    catalogInfo = { path: rec.catalog.path, source: rec.catalog.source, name: rec.catalog.name };
+    noteIfExample(rec.catalog);
+    if (rec.recommendations.length === 0) {
+      musicNotFound = { beat: plan.music_beat ?? null, query: plan.music_query ?? null, reason: "no music asset in the catalog matches this beat/query" };
+    } else {
+      const top = rec.recommendations[0];
+      const hook = hookSliceForTrack({ trackDurationSeconds: top.duration_seconds, trackEnergyMean: top.energy ?? 0.5, loopable: top.loopable ?? false, videoDurationSeconds: plan.total_seconds });
+      music = {
+        id: top.id, title: top.title, score: top.score, score_breakdown: top.score_breakdown,
+        credit: top.credit, license: top.license, author: top.author, source_url: top.source_url,
+        path: top.path, duration_seconds: top.duration_seconds,
+        duration_mismatch: top.duration_mismatch, duration_catalog_seconds: top.duration_catalog_seconds, duration_delta_seconds: top.duration_delta_seconds,
+        energy: top.energy ?? 0.5, loopable: top.loopable ?? false,
+        hook, loop: true, loops: Math.ceil(plan.total_seconds / hook.duration_seconds),
+        fade_in_seconds: FILM_AUDIO_MUSIC_FADE_IN_SECONDS, fade_out_seconds: FILM_AUDIO_MUSIC_FADE_OUT_SECONDS, duck_db: FILM_AUDIO_MUSIC_DUCK_DB,
+      };
+    }
+  }
+  for (const { shot, index } of sfxShots) {
+    const beat = shot.sfx_beat ?? (index === 0 ? "opening" : "reveal");
+    const rec = await recommendAudio({ catalog, role: "sfx", beat, query: shot.sfx_query, limit: 5 });
+    if (!catalogInfo) catalogInfo = { path: rec.catalog.path, source: rec.catalog.source, name: rec.catalog.name };
+    noteIfExample(rec.catalog);
+    if (rec.recommendations.length === 0) {
+      sfxNotFound.push({ shot_id: shot.id, shot_index: index, beat, query: shot.sfx_query, reason: "no sfx asset in the catalog matches this beat/query" });
+      continue;
+    }
+    const pick = rec.recommendations[index % rec.recommendations.length];
+    const at = starts[index];
+    const remaining = +(plan.total_seconds - at).toFixed(3);
+    const clamped = Math.min(Math.max(pick.duration_seconds, FILM_AUDIO_SFX_MIN_SECONDS), FILM_AUDIO_SFX_MAX_SECONDS, remaining);
+    sfx.push({
+      shot_id: shot.id, shot_index: index, beat, query: shot.sfx_query,
+      id: pick.id, title: pick.title, score: pick.score, score_breakdown: pick.score_breakdown,
+      credit: pick.credit, license: pick.license, author: pick.author, source_url: pick.source_url,
+      path: pick.path, at_seconds: at,
+      duration_seconds: +clamped.toFixed(3), source_duration_seconds: pick.duration_seconds,
+      clamped: clamped !== pick.duration_seconds,
+      end_seconds: +(at + clamped).toFixed(3),
+    });
+  }
+  return { catalog: catalogInfo, music, music_not_found: musicNotFound, sfx, sfx_not_found: sfxNotFound, notes };
 }
 
 // Blockers that stop a film from exporting, computed from a plan's
@@ -28068,8 +28285,17 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     // Exportable + blockers (lượt 160): a plan that cannot render
     // says so here, before any render is attempted. The durations
     // above are the plan branch's own probes, so the blockers cost
-    // no extra decode.
+    // no extra decode. Audio intent (lượt 229) adds its own
+    // blockers: an asked-for bed or SFX the catalog cannot supply
+    // is a missing ingredient, not a silent skip.
+    const audioPlan = await resolveFilmAudioPlan(plan);
     const blockers = computePlanBlockers({ totalSeconds: plan.total_seconds, music: musicPlan, sfx: sfxPlan });
+    if (audioPlan?.music_not_found) {
+      blockers.push({ code: "music_not_found", detail: `no music asset in the catalog matches beat ${JSON.stringify(audioPlan.music_not_found.beat)} / query ${JSON.stringify(audioPlan.music_not_found.query)} — the film asks for music the catalog cannot supply` });
+    }
+    for (const nf of audioPlan?.sfx_not_found ?? []) {
+      blockers.push({ code: "sfx_not_found", detail: `shot ${nf.shot_id} asks for sfx ${JSON.stringify(nf.query)} at beat ${JSON.stringify(nf.beat)} — no sfx asset in the catalog matches` });
+    }
     // Adaptive timeouts (lượt 182): the budget the full render will
     // use, disclosed here so the approve step sees it before any
     // render is attempted. Full render = manifest size, preset
@@ -28092,6 +28318,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         voice: { path: plan.voice.path, lead_seconds: plan.voice.lead, voice_seconds: plan.voice.duration_seconds, tail_seconds: plan.voice.tail, voice_start_seconds: plan.voice.lead, voice_end_seconds: +(plan.voice.lead + plan.voice.duration_seconds).toFixed(3) },
         music: musicPlan,
         sfx: sfxPlan,
+        recommended: audioPlan,
       },
       captions: plan.captions,
       chapters: chaptersPlan,

@@ -2795,9 +2795,11 @@ manifest lint before step 1 renders, in dry-run too.
 
 MediaKit ships no music: the catalog is a JSON file you own
 (`{version: 1, assets: [{id, title, role: music|sfx, path,
-duration_seconds?, tags?, categories?, beats?, style_hint?,
-license?, author?, source_url?}]}` — relative asset paths resolve
-against the catalog file). `recommend_audio` hard-filters first
+duration_seconds?, energy?, loopable?, tags?, categories?, beats?,
+style_hint?, license?, author?, source_url?}]}` — relative asset
+paths resolve against the catalog file; `energy` 0-1 and `loopable`
+feed the hook slice in §58t, both optional with defaults 0.5 /
+false). `recommend_audio` hard-filters first
 (role, beat, tags_all), then scores: role x5, each tags_all tag x6,
 each tags_any tag x4, each matching category x4, a style_hint match
 x6, each query token x5 (matched against title + tags); the
@@ -2807,18 +2809,53 @@ refused with the valid beat list — never a silent fall back to the
 first beat. Every pick carries its duration measured by a real
 ffprobe, and a catalog number off by more than 0.05s is flagged
 `duration_mismatch` instead of trusted; a file that is missing is
-listed under `unavailable`, never silently skipped. Each pick also
-carries a credit line (`[MUSIC] <title> — <author> (<license>)`)
-for the receipt. `--catalog` picks the file; without it,
+listed under `unavailable`, never silently skipped. A
+non-commercial license (CC BY-NC and friends) is never
+auto-recommended — it is listed under `excluded_noncommercial`
+instead of ranked, no matter how high it scores; an unknown/blank
+license still ranks (the credit line says "license not stated").
+Each pick also carries a credit line (`[MUSIC] <title> — <author>
+(<license>)`) for the receipt, plus its `energy`/`loopable`.
+`--catalog` picks the file; without it,
 `MEDIAKIT_AUDIO_CATALOG` wins, else the shipped example catalog
 (`catalogs/audio-catalog.example.json`, test tones pointing at repo
 fixtures) is used and the result says so with
 `catalog.source: "example"` — copy it to your own catalog and point
 `path` at your beds/SFX before a real film. `limit` clamps to
 1-20. Probe-only, writes nothing — the director's music/SFX picker
-before assemble; wiring the pick into a film (film-level
-`music_beat`/`music_query`, per-shot `beat`/`sfx_query`) is the
-follow-up, this tool only recommends.
+before assemble; §58t wires the pick into a film's plan.
+
+### 58t. Ask for music/SFX by intent — the film audio plan
+
+A film may ask for its audio instead of naming files: film-level
+`music_beat` (one of `opening`/`reveal`/`build`/`payoff`/`outro`)
+and/or `music_query` (1-200 chars), per-shot `sfx_query` (1-200
+chars) with an optional per-shot `sfx_beat` override, and an optional
+film-level `audio_catalog` path (resolved against the film file; a
+typo fails validate like a bad music path). A film with an explicit
+`music.path` cannot also carry `music_beat`/`music_query` — two
+sources naming the bed is an ambiguity, not a default. `assemble
+--mode plan` resolves the intent against the catalog (explicit
+path, else `MEDIAKIT_AUDIO_CATALOG`, else the shipped example) and
+discloses it under `audio.recommended`: the music is the top-1 pick
+with its score, credit, probed duration and hook slice (a 12-20s
+slice of the track — a long track starts near its drop, a loopable
+cool bed at 0 — looped over the whole film, fade in 0.6s / out 1.4s,
+ducked -8 dB under the voice), and each SFX is picked round-robin
+over the ranked candidates (shot index `i % n`, so consecutive shots
+asking the same thing get different sounds), placed at the shot's
+film-time start, clamped to 0.15-3.5s and to the remaining film. A
+shot with no explicit `beat` defaults to `opening` for the first
+shot, `reveal` after that. An intent the catalog cannot serve is
+NOT skipped silently: it becomes a plan blocker
+(`music_not_found` / `sfx_not_found`, `exportable: false`), and the
+catalog's content hash sits in `fingerprint_parts.audio_catalog`,
+so editing the catalog re-plans (and re-approves) the film. A film
+with no intent reports `recommended: null` and behaves exactly as
+before. The render does not use the picks yet — the plan only
+discloses them; wiring the mix is the follow-up, and when it lands
+the render must loop the disclosed hook slice, not the track from
+0:00.
 
 ## Workflow: vertical captioned clip from a landscape source
 
