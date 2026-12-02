@@ -92,6 +92,9 @@ pictures — pictures fit the voice:
     {"title": "The turn", "at": 3.5},
     {"title": "The payoff", "at": 7}
   ],
+  "cuts": [
+    {"id": "teaser", "name": "Teaser", "shots": [0, 2]}
+  ],
   "shots": [
     {"id": "s1", "kind": "image", "source": "frame.png", "duration": 4.2,
      "zoom": {"from": 1.0, "to": 1.15, "focus": [0.5, 0.5], "focus_end": [0.5, 0.4]}},
@@ -503,6 +506,45 @@ while the middle of a pause is silence on both sides.
   the approval status (`approved` / `forced`), per-shot cache hits,
   the measured final duration/dimensions/loudness, the chapters,
   and the `qa_report` result.
+
+## Multiple cuts — one film, several deliveries
+
+A film may declare `cuts: [{id, name?, shots?}]` (1–16 entries)
+to deliver a full film plus shorter versions from the same shots
+and assets — a teaser, a middle-only cut, a vertical re-cut. The
+id `full` is reserved: it is the implicit whole film and is always
+first, even when `cuts` is absent. A cut's `shots` is a strictly
+increasing list of shot indices (default: all shots); `name` is a
+≤128-char display label (default: the id).
+
+- The full cut IS the film: same fingerprint, same approval path,
+  same legacy output names (`final.mp4`, `preview.mp4`,
+  `assemble-receipt.json`). A film without `cuts` renders
+  byte-identically to before.
+- A cut's voice is sliced from the padded film voice at the cut's
+  shot windows (a gapped cut concatenates the windows); chapters
+  and explicit SFX are re-based to cut time, and anything that
+  falls outside the cut is listed as dropped — never silently
+  lost. A transition is dropped where the cut skips the previous
+  shot (a hard cut). `plan` discloses every cut (shots, windows,
+  chapters/chapters_dropped, sfx/sfx_dropped, dropped_transitions,
+  hook) and `validate` a summary; `validate`/`plan`/`preflight`
+  are film-level and refuse `--cut`.
+- `--cut <id>` (preview/approve/render/status) targets one cut:
+  outputs are `final-<id>.mp4` / `preview-<id>.mp4` /
+  `assemble-receipt-<id>.json`, the approval file is
+  `<stem>.assemble-approval-<id>.json`, and the checkpoint ledger
+  gains a `cut` field — a ledger from another cut is a
+  `cut_mismatch` (not a stale film), and `status` without `--cut`
+  adopts the cut the ledger holds. A render without `--cut` on a
+  film with cuts first checks the approval of EVERY cut, then
+  renders all of them, full first, sharing one `--checkpoint-file`
+  namespaced per cut (`ledger-teaser.json` next to `ledger.json`).
+  An async render always renders exactly one cut (`--cut` is
+  required when the film declares cuts).
+- Limit: `.ass` captions cannot be re-based, so a non-full cut
+  with `.ass` captions is refused — use `.srt`/`.vtt` for films
+  with cuts. The full cut never re-bases and accepts `.ass`.
 
 ## Async renders (jobs)
 

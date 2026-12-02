@@ -241,7 +241,16 @@ the whole-run average rate — a guide for the user, never a promise. Long rende
 `transition: {type, duration}` (one of the 58 xfade names — see the
 `transitions` tool for the catalog grouped by family,
 centered on the cut, video-only — the audio never moves); a
-video shot needs the handle footage in its source. For real
+video shot needs the handle footage in its source. Multiple cuts:
+`cuts: [{id, name?, shots?}]` (max 16) in the manifest declares
+named cuts sharing the shots and assets — `full` is the implicit
+whole film and is always first. `--cut <id>` previews/approves/
+renders one cut (`final-<id>.mp4`, per-cut approval + receipt +
+checkpoint ledger); a render without `--cut` renders every cut,
+full first, after checking every cut's approval. The cut voice is
+sliced from the film voice, chapters/SFX re-based, transitions
+dropped where the cut skips a shot, and `.ass` captions refuse
+non-full cuts (use `.srt`/`.vtt`). For real
 animation (not a still with a zoom), use a `canvas_scene` shot:
 a JS module that draws every frame in code at 30fps — the
 director's path, no AI video account needed. A shot may carry a

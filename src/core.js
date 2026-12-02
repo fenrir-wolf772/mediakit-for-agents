@@ -24012,6 +24012,16 @@ const ASSEMBLE_VERSION = "assemble-v3";
 // preview, 2026-11-14). 0.75 covers the widest all-caps text measured.
 const ASSEMBLE_TEXT_EM_PER_CHAR = 0.75;
 const ASSEMBLE_MAX_SHOTS = 64;
+// Multiple cuts per film (lượt 235 — idea: robinbraemer/roughcut's
+// named cuts on one project + kajisho5/ffmpeg-skill's `--template
+// all` pack: one project, one delivery per cut). A film may declare
+// `cuts[]`: each cut picks a subset of the film's shots by index and
+// renders as its own video (full/teaser/short sharing shots +
+// assets). The full film is always the implicit cut "full" — a
+// manifest may not define its own cut with that id.
+const ASSEMBLE_MAX_CUTS = 16;
+const ASSEMBLE_IMPLICIT_CUT_ID = "full";
+const ASSEMBLE_CUT_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const ASSEMBLE_MOTION_GATE_SECONDS = 2.5;
 const ASSEMBLE_CANVAS_MAX_SECONDS = 60;
 // Shot roles (Outtake's cut-plan structure, lượt 132): the director's
@@ -27007,6 +27017,62 @@ async function validateAssembleManifest(doc, manifestAbs) {
     }
   }
   const hookMove = hook ? analyzeHookMove(shots, hook) : null;
+  // Multiple cuts (lượt 235): `cuts[]` names extra deliveries of
+  // the same film — each cut is a shot subset by index (default: all
+  // shots). The implicit cut "full" is always first: it IS the film,
+  // so a film with no `cuts` behaves exactly as before (one cut,
+  // legacy output names). Cut ids are slugs, unique, and "full" is
+  // reserved — a typo must fail validate, not render a silent
+  // wrong cut. Indices must be strictly increasing: a cut replays
+  // its shots in film order, never shuffled or repeated.
+  const fullCut = { id: ASSEMBLE_IMPLICIT_CUT_ID, name: "Full cut", shot_indices: shots.map((_, i) => i), implicit: true };
+  let cuts = [fullCut];
+  if (doc.cuts !== undefined && doc.cuts !== null) {
+    if (!Array.isArray(doc.cuts) || doc.cuts.length < 1 || doc.cuts.length > ASSEMBLE_MAX_CUTS) {
+      throw new MediaKitError(`assemble cuts must be an array of 1-${ASSEMBLE_MAX_CUTS} entries, got: ${Array.isArray(doc.cuts) ? doc.cuts.length : "not an array"}`, "INVALID_ARG");
+    }
+    const seenCutIds = new Set([ASSEMBLE_IMPLICIT_CUT_ID]);
+    const defined = [];
+    for (const [i, raw] of doc.cuts.entries()) {
+      const label = `cuts[${i}]`;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new MediaKitError(`${label} must be an object {id, shots?, name?}`, "INVALID_ARG");
+      }
+      if (typeof raw.id !== "string" || !ASSEMBLE_CUT_ID_RE.test(raw.id)) {
+        throw new MediaKitError(`${label} needs an id matching ${ASSEMBLE_CUT_ID_RE} (lowercase slug, 1-64 characters), got: ${JSON.stringify(raw.id ?? null)}`, "INVALID_ARG");
+      }
+      if (seenCutIds.has(raw.id)) {
+        throw new MediaKitError(`${label}: duplicate cut id "${raw.id}"${raw.id === ASSEMBLE_IMPLICIT_CUT_ID ? ` — "${ASSEMBLE_IMPLICIT_CUT_ID}" is the implicit full-film cut, do not define it` : ""}`, "INVALID_ARG");
+      }
+      seenCutIds.add(raw.id);
+      let name = raw.id;
+      if (raw.name !== undefined && raw.name !== null) {
+        if (typeof raw.name !== "string" || !raw.name.trim() || raw.name.trim().length > 128) {
+          throw new MediaKitError(`${label} (${raw.id}): name must be a string of 1-128 characters`, "INVALID_ARG");
+        }
+        name = raw.name.trim();
+      }
+      let shotIndices = shots.map((_, j) => j);
+      if (raw.shots !== undefined && raw.shots !== null) {
+        if (!Array.isArray(raw.shots) || raw.shots.length < 1 || raw.shots.length > shots.length) {
+          throw new MediaKitError(`${label} (${raw.id}): shots must be an array of 1-${shots.length} shot indices, got: ${Array.isArray(raw.shots) ? raw.shots.length : "not an array"}`, "INVALID_ARG");
+        }
+        let prev = -1;
+        for (const idx of raw.shots) {
+          if (!Number.isInteger(idx) || idx < 0 || idx >= shots.length) {
+            throw new MediaKitError(`${label} (${raw.id}): shot index ${JSON.stringify(idx)} is outside 0..${shots.length - 1} (shots: ${shots.map((s) => s.id).join(", ")})`, "INVALID_ARG");
+          }
+          if (idx <= prev) {
+            throw new MediaKitError(`${label} (${raw.id}): shot indices must be strictly increasing (film order), got ${JSON.stringify(raw.shots)}`, "INVALID_ARG");
+          }
+          prev = idx;
+        }
+        shotIndices = [...raw.shots];
+      }
+      defined.push({ id: raw.id, name, shot_indices: shotIndices, implicit: false });
+    }
+    cuts = [fullCut, ...defined];
+  }
   const manifestHash = await hashFile(manifestAbs);
   const voiceHash = await hashFile(voicePath);
   const musicHash = music ? await hashFile(music.path) : null;
@@ -27044,7 +27110,7 @@ async function validateAssembleManifest(doc, manifestAbs) {
     brand: brand ? brand.id : null, brand_applied: brandApplied, brand_overrides: brandOverrides,
     voice: { path: voicePath, lead, tail, duration_seconds: voiceDuration },
     total_seconds: totalSeconds, total_frames: totalFrames,
-    music, sfx, captions, shots, chapters, hook, hook_move: hookMove, warnings, fingerprint,
+    music, sfx, captions, shots, chapters, hook, hook_move: hookMove, warnings, fingerprint, cuts,
     audio_catalog: audioCatalogPath, music_beat: musicBeat, music_query: musicQuery,
     fingerprint_parts: { manifest: manifestHash, voice: voiceHash, music: musicHash, sfx: sfxHashes, captions: captionsHash, assets: assetHashes, audio_catalog: audioCatalogHash, brand: brandResolved ? stableStringify(brandResolved) : null },
   };
@@ -28107,7 +28173,34 @@ async function buildPaddedVoice(plan, totalSeconds, outPath, onVoiceProgress = n
 
 function assembleApprovalPath(plan) {
   const stem = path.basename(plan.manifest, path.extname(plan.manifest));
-  return path.join(plan.manifestDir, `${stem}.assemble-approval.json`);
+  // One approval per cut: a defined cut is approved by previewing
+  // THAT cut, not the full film. The full cut keeps the legacy path
+  // (a film without cuts must not gain a new approval filename).
+  const suffix = plan.cut_id && plan.cut_id !== ASSEMBLE_IMPLICIT_CUT_ID ? `-${plan.cut_id}` : "";
+  return path.join(plan.manifestDir, `${stem}.assemble-approval${suffix}.json`);
+}
+
+// Per-cut output names (lượt 235): the full cut keeps the legacy
+// names (final.mp4 / preview.mp4 / assemble-receipt.json); a defined
+// cut is suffixed (final-teaser.mp4 / assemble-receipt-teaser.json),
+// the same `{stem}_{cut}` rule kajisho's template pack uses.
+function assembleCutSuffix(cutId) {
+  return cutId && cutId !== ASSEMBLE_IMPLICIT_CUT_ID ? `-${cutId}` : "";
+}
+
+function assembleReceiptName(cutId) {
+  return `assemble-receipt${assembleCutSuffix(cutId)}.json`;
+}
+
+// Render-all namespaces a shared --checkpoint-file per cut
+// (ledger-teaser.json next to ledger.json), so the cuts do not
+// overwrite each other's ledgers — the same naming rule as the
+// outputs. The full cut keeps the path the user named.
+function checkpointFileForCut(checkpointFile, cutId) {
+  if (!cutId || cutId === ASSEMBLE_IMPLICIT_CUT_ID) return checkpointFile;
+  const ext = path.extname(checkpointFile);
+  const stem = checkpointFile.slice(0, checkpointFile.length - ext.length);
+  return `${stem}-${cutId}${ext}`;
 }
 
 // Diff two fingerprint_parts objects into the changed part names, in
@@ -28371,6 +28464,256 @@ export function applySnappedBoundariesToPlan(plan, snap) {
   return { ...plan, shots, total_seconds: plan.total_seconds, total_frames: plan.total_frames };
 }
 
+// ---------------------------------------------------------------- film cuts
+// Multiple cuts per film (lượt 235 — idea: robinbraemer/roughcut's
+// named cuts sharing one asset pool + kajisho5/ffmpeg-skill's
+// `--template all` pack). A cut is a shot subset of the film, in
+// film order. Everything below is pure except deriveCutPlan, which
+// builds the cut's voice + captions files:
+//   resolveFilmCut(plan, cutId) — the cut descriptor: shots with
+//     film-time AND cut-time starts, voice windows (merged runs of
+//     contiguous film shots — the voice slices the render
+//     concatenates), chapters + explicit SFX re-based to cut time
+//     (entries outside the cut are listed as dropped, never silently
+//     lost), transitions dropped where the cut skips the previous
+//     shot (a blend needs its neighbor — the cut hard-cuts instead),
+//     and the hook re-based when its shot is in the cut.
+//   lightCutPlan(plan, cut) — a plan overlay for approve/status:
+//     shots/totals/fingerprint/chapters/sfx/hook of the cut, no file
+//     writes (status must stay read-only).
+//   deriveCutPlan(plan, cut, workDir) — the full derived plan for
+//     preview/render: light plan + a cut voice file (slices of the
+//     padded film voice, concatenated) + re-based captions.
+// The implicit "full" cut IS the film: same fingerprint, same
+// approval path, same output names (final.mp4) — a film with cuts
+// renders its full cut exactly like a film without any.
+export function cutFingerprint(plan, cutId) {
+  if (cutId === ASSEMBLE_IMPLICIT_CUT_ID) return plan.fingerprint;
+  return createHash("sha256").update(`${plan.fingerprint}:cut:${cutId}`).digest("hex");
+}
+
+export function resolveFilmCut(plan, cutId) {
+  if (typeof cutId !== "string" || !cutId.trim()) {
+    throw new MediaKitError("assemble cut must be a cut id (e.g. \"teaser\")", "INVALID_ARG");
+  }
+  const id = cutId.trim();
+  const cut = (plan.cuts ?? []).find((c) => c.id === id);
+  if (!cut) {
+    throw new MediaKitError(
+      `assemble cut "${id}" is not defined in this film (cuts: ${(plan.cuts ?? []).map((c) => c.id).join(", ") || `"${ASSEMBLE_IMPLICIT_CUT_ID}" only`})`,
+      "INVALID_ARG",
+    );
+  }
+  const fps = plan.fps;
+  // Film-time starts, frame-exact like the plan timeline (cumulative
+  // frames over fps — the same math the plan branch uses).
+  let frame = 0;
+  const filmStarts = plan.shots.map((s) => {
+    const start = frame / fps;
+    frame += s.frames;
+    return { frame: start * fps, seconds: +start.toFixed(3) };
+  });
+  const indices = cut.shot_indices;
+  const shots = [];
+  let cutFrame = 0;
+  const droppedTransitions = [];
+  for (let k = 0; k < indices.length; k++) {
+    const i = indices[k];
+    const s = plan.shots[i];
+    const shot = { ...s, film_start_seconds: filmStarts[i].seconds, film_start_frame: filmStarts[i].frame, cut_start_seconds: +(cutFrame / fps).toFixed(3), cut_start_frame: cutFrame };
+    cutFrame += s.frames;
+    // A transition blends from the previous shot — when the cut
+    // skips that shot there is nothing to blend from, so the
+    // transition is dropped (hard cut) and listed, never applied
+    // against the wrong neighbor.
+    if (k > 0 && s.transition && indices[k - 1] !== i - 1) {
+      droppedTransitions.push({ shot_id: s.id, transition: s.transition.type, reason: `previous shot ${plan.shots[i - 1].id} is not in this cut` });
+      delete shot.transition;
+    }
+    shots.push(shot);
+  }
+  const totalFrames = cutFrame;
+  const totalSeconds = +(totalFrames / fps).toFixed(3);
+  // Voice windows: maximal runs of contiguous film shots. The cut
+  // voice is the concatenation of these slices of the padded film
+  // voice (lead + voice + tail), so a gapped cut keeps the words
+  // under its shots and drops the words under the skipped shots.
+  const voiceWindows = [];
+  for (const s of shots) {
+    const w = { film_start_seconds: s.film_start_seconds, film_end_seconds: +(s.film_start_seconds + s.duration).toFixed(3), cut_start_seconds: s.cut_start_seconds };
+    const last = voiceWindows[voiceWindows.length - 1];
+    if (last && Math.abs(last.film_end_seconds - w.film_start_seconds) < 1e-9) last.film_end_seconds = w.film_end_seconds;
+    else voiceWindows.push(w);
+  }
+  // Chapters + explicit SFX inside a covered window move to cut
+  // time; anything outside is dropped and listed (a chapter at a
+  // window edge belongs to the window it starts, `at < end`).
+  const rebaseAt = (at) => {
+    for (const w of voiceWindows) {
+      if (at >= w.film_start_seconds - 1e-9 && at < w.film_end_seconds - 1e-9) {
+        return +(w.cut_start_seconds + (at - w.film_start_seconds)).toFixed(3);
+      }
+    }
+    return null;
+  };
+  const chapters = [];
+  const chaptersDropped = [];
+  for (const c of plan.chapters ?? []) {
+    const at = rebaseAt(c.at_seconds);
+    if (at === null) chaptersDropped.push({ title: c.title, at_seconds: c.at_seconds, reason: "outside this cut" });
+    else chapters.push({ title: c.title, at_seconds: at });
+  }
+  const sfx = [];
+  const sfxDropped = [];
+  for (const e of plan.sfx ?? []) {
+    const at = rebaseAt(e.at_seconds);
+    if (at === null) sfxDropped.push({ file: e.file, at_seconds: e.at_seconds, reason: "outside this cut" });
+    else sfx.push({ ...e, at_seconds: at });
+  }
+  // Hook: re-based when its shot is in the cut, else the cut has no
+  // hook slot (the opening segment is not in this delivery).
+  let hook = null;
+  let hookMove = null;
+  if (plan.hook) {
+    const hookShot = shots.find((s) => s.id === plan.hook.shot);
+    if (hookShot) {
+      hook = {
+        ...plan.hook,
+        film_start_seconds: +(hookShot.cut_start_seconds + plan.hook.start_seconds).toFixed(3),
+        film_end_seconds: +(hookShot.cut_start_seconds + plan.hook.end_seconds).toFixed(3),
+      };
+      hookMove = analyzeHookMove(shots, hook);
+    }
+  }
+  const captionsExt = plan.captions ? path.extname(plan.captions.path).toLowerCase() : null;
+  return {
+    id, name: cut.name ?? id, implicit: cut.implicit === true,
+    shot_indices: [...indices],
+    shots, total_seconds: totalSeconds, total_frames: totalFrames,
+    voice_windows: voiceWindows,
+    chapters, chapters_dropped: chaptersDropped,
+    sfx, sfx_dropped: sfxDropped,
+    dropped_transitions: droppedTransitions,
+    hook, hook_move: hookMove,
+    // .ass captions cannot be re-based (styles + events are a whole
+    // document, not cue timings) — a non-full cut with .ass captions
+    // refuses at derive time; the full cut never re-bases.
+    captions_supported: cut.implicit === true || captionsExt !== ".ass",
+  };
+}
+
+export function lightCutPlan(plan, cut) {
+  if (cut.implicit) return { ...plan, cut_id: ASSEMBLE_IMPLICIT_CUT_ID };
+  const fp = cutFingerprint(plan, cut.id);
+  const shots = cut.shots.map((s) => {
+    const { film_start_seconds: _fs, film_start_frame: _ff, cut_start_seconds: _cs, cut_start_frame: _cf, ...rest } = s;
+    return rest;
+  });
+  return {
+    ...plan,
+    cut_id: cut.id,
+    shots,
+    total_seconds: cut.total_seconds,
+    total_frames: cut.total_frames,
+    fingerprint: fp,
+    fingerprint_parts: { ...plan.fingerprint_parts, cut: cut.id },
+    chapters: cut.chapters,
+    sfx: cut.sfx,
+    hook: cut.hook,
+    hook_move: cut.hook_move,
+  };
+}
+
+// Re-base caption cues to cut time (pure): a cue overlapping a voice
+// window keeps the overlapped part, shifted by the window offset; a
+// cue spanning a gap becomes one cue per window it touches (same
+// text — the words under the skipped shot are gone, the rest stays).
+// Overlaps under 20ms are dropped (rounding dust, not speech).
+export function rebaseCaptionsForCut(cues, windows) {
+  const out = [];
+  for (const c of cues) {
+    const s = c.startMs / 1000;
+    const e = c.endMs / 1000;
+    for (const w of windows) {
+      const cs = Math.max(s, w.film_start_seconds);
+      const ce = Math.min(e, w.film_end_seconds);
+      if (ce - cs < 0.02) continue;
+      out.push({
+        startMs: Math.round((w.cut_start_seconds + cs - w.film_start_seconds) * 1000),
+        endMs: Math.round((w.cut_start_seconds + ce - w.film_start_seconds) * 1000),
+        text: c.text,
+      });
+    }
+  }
+  out.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  return out.filter((c) => c.endMs > c.startMs);
+}
+
+// Build the cut's voice file: slices of the padded film voice
+// (lead + voice + tail, built by the same buildPaddedVoice the
+// pipeline uses) concatenated in cut order. One ffmpeg call: atrim
+// per window + concat. The result is WAV (no encoder delay — the
+// pipeline's padded-voice step then pads it to the cut total, and
+// the mux truncates to the exact cut length, so a few ms of slice
+// rounding never breaks the frame math).
+async function buildCutVoice({ paddedPath, windows, outputPath }) {
+  const parts = [];
+  const labels = [];
+  windows.forEach((w, i) => {
+    parts.push(`[0:a]atrim=${w.film_start_seconds}:${w.film_end_seconds},asetpts=PTS-STARTPTS[w${i}]`);
+    labels.push(`[w${i}]`);
+  });
+  const filter = windows.length === 1
+    ? `${parts[0].replace(/\[w0\]$/, "[out]")}`
+    : `${parts.join(";")};${labels.join("")}concat=n=${windows.length}:v=0:a=1[out]`;
+  await run(FFMPEG, ["-y", "-i", paddedPath, "-filter_complex", filter, "-map", "[out]", "-c:a", "pcm_s16le", outputPath]);
+  return outputPath;
+}
+
+export async function deriveCutPlan(plan, cut, workDir) {
+  if (cut.implicit) return { ...plan, cut_id: ASSEMBLE_IMPLICIT_CUT_ID };
+  if (!cut.captions_supported) {
+    throw new MediaKitError(
+      `assemble cut "${cut.id}" cannot re-base .ass captions — use .srt/.vtt captions for a film with cuts, or render the full cut`,
+      "INVALID_ARG",
+    );
+  }
+  const base = lightCutPlan(plan, cut);
+  // The padded film voice IS the film timeline (lead + voice +
+  // tail), so slicing it by the cut's film-time windows is exact —
+  // no lead/tail bookkeeping in the cut itself.
+  const paddedPath = path.join(workDir, `cut-${cut.id}-voice-padded.m4a`);
+  await buildPaddedVoice(plan, plan.total_seconds, paddedPath);
+  const voicePath = path.join(workDir, `cut-${cut.id}-voice.wav`);
+  await buildCutVoice({ paddedPath, windows: cut.voice_windows, outputPath: voicePath });
+  const voiceMeta = await probe(voicePath);
+  if (!voiceMeta.audio || !Number.isFinite(voiceMeta.duration_seconds)) {
+    throw new MediaKitError(`assemble cut "${cut.id}": could not measure the cut voice`, "PROBE_FAILED");
+  }
+  if (Math.abs(voiceMeta.duration_seconds - cut.total_seconds) > 0.05) {
+    throw new MediaKitError(
+      `assemble cut "${cut.id}": cut voice is ${voiceMeta.duration_seconds}s, expected ${cut.total_seconds}s — the voice windows do not tile the cut`,
+      "PROBE_FAILED",
+    );
+  }
+  let captions = null;
+  if (plan.captions) {
+    const ext = path.extname(plan.captions.path).toLowerCase().slice(1);
+    const { cues } = parseCaptions(await readFile(plan.captions.path, "utf8"), ext);
+    const rebased = rebaseCaptionsForCut(cues, cut.voice_windows);
+    if (rebased.length) {
+      const capPath = path.join(workDir, `cut-${cut.id}-captions.srt`);
+      await writeFile(capPath, formatSrtBody(rebased), "utf8");
+      captions = { path: capPath, cue_count: rebased.length };
+    }
+  }
+  return {
+    ...base,
+    voice: { path: voicePath, lead: 0, tail: 0, duration_seconds: voiceMeta.duration_seconds },
+    captions,
+  };
+}
+
 // Resolve the film's audio intent into what the RENDER will actually
 // do (async — measures the bed's beat grid). Single source of truth
 // for plan mode (disclosure) and render mode (action), so the plan
@@ -28621,6 +28964,11 @@ function assembleCheckpointBase({ plan, mode, previewSeconds, opts, outputDir })
     fingerprint: plan.fingerprint,
     fingerprint_parts: plan.fingerprint_parts,
     mode,
+    // One ledger per cut (like one mode): a ledger written for the
+    // teaser describes the teaser's shots — handing it to the full
+    // cut starts a fresh ledger and says so, instead of reporting
+    // the teaser's shots as the film's.
+    cut: plan.cut_id ?? ASSEMBLE_IMPLICIT_CUT_ID,
     preview_seconds: mode === "preview" ? previewSeconds : null,
     opts: assembleCheckpointOpts(opts),
     output_dir: outputDir ?? null,
@@ -28738,17 +29086,26 @@ async function assembleCheckpointStatus({ plan, checkpointFile, base }) {
   const extraRecorded = cdoc.shots.filter((s) => !built.some((b) => b.id === s.id)).map((s) => s.id);
   const filmChanged = cdoc.fingerprint !== plan.fingerprint;
   const resumable = counts.done === built.length && !filmChanged;
+  // A ledger for another cut is not a stale film — it is the wrong
+  // delivery: the requested cut's shots are pending in THIS ledger,
+  // and the note names the cut the ledger actually holds.
+  const ledgerCut = cdoc.cut ?? ASSEMBLE_IMPLICIT_CUT_ID;
+  const requestedCut = plan.cut_id ?? ASSEMBLE_IMPLICIT_CUT_ID;
+  const cutMismatch = ledgerCut !== requestedCut;
   return {
     ...base, mode: "status", checkpoint_file: checkpointAbs,
     checkpoint: "ok", checkpoint_mode: cMode,
+    cut: requestedCut, checkpoint_cut: ledgerCut, cut_mismatch: cutMismatch,
     film_fingerprint: plan.fingerprint, checkpoint_fingerprint: cdoc.fingerprint ?? null,
-    film_changed: filmChanged, resumable,
+    film_changed: filmChanged, resumable: resumable && !cutMismatch,
     shots, counts, extra_recorded: extraRecorded,
-    note: resumable
-      ? "every shot is verified in the shot cache and the film is unchanged — a re-render resumes from the cache."
-      : filmChanged
-        ? "the film changed since the checkpoint was written — stale shots rebuild, done shots resume from the cache."
-        : "some shots are not verified yet — render or preview with the same --checkpoint-file to finish the ledger.",
+    note: cutMismatch
+      ? `this checkpoint is for cut "${ledgerCut}", not "${requestedCut}" — status reports the requested cut's shots as pending; re-run status with --cut ${ledgerCut} to see that cut.`
+      : resumable
+        ? "every shot is verified in the shot cache and the film is unchanged — a re-render resumes from the cache."
+        : filmChanged
+          ? "the film changed since the checkpoint was written — stale shots rebuild, done shots resume from the cache."
+          : "some shots are not verified yet — render or preview with the same --checkpoint-file to finish the ledger.",
   };
 }
 
@@ -28994,7 +29351,7 @@ async function assemblePreflight({ plan, base, outputDir = null, checkpointFile 
   };
 }
 
-export async function assemble({ manifestPath, mode = "validate", outputDir = null, previewSeconds = 20, force = false, onProgress = null, jobId = null, jobDir = null, planFile = null, fromPlan = null, checkpointFile = null }) {
+export async function assemble({ manifestPath, mode = "validate", outputDir = null, previewSeconds = 20, force = false, onProgress = null, jobId = null, jobDir = null, planFile = null, fromPlan = null, checkpointFile = null, cut = null }) {
   const manifestAbs = await requireInput(manifestPath, "manifest");
   let raw;
   try {
@@ -29008,7 +29365,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
   } catch (e) {
     throw new MediaKitError(`assemble manifest is not valid JSON: ${e.message}`, "INVALID_ARG");
   }
-  const plan = await validateAssembleManifest(doc, manifestAbs);
+  let plan = await validateAssembleManifest(doc, manifestAbs);
   // Plan-file guards (lượt 160 — MakeMyClip's checkExportable idea):
   // --plan-file only makes sense in plan mode, --from-plan only on
   // the modes that act on a plan. A plan that is not exportable
@@ -29032,6 +29389,58 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       throw new MediaKitError(`assemble --from-plan refused: the plan is not exportable — blockers: ${codes || "unknown"}. Fix the film and re-run --mode plan.`, "INVALID_ARG");
     }
   }
+  // Multiple cuts (lượt 235): --cut selects one delivery of the
+  // film. The plan-file guard above runs on the FILM fingerprint
+  // (the plan file describes the whole film), then the cut resolves
+  // into its own derived plan — fingerprint, totals, shots, voice,
+  // chapters, SFX — for everything downstream. Status/approve only
+  // need the light plan (no file writes — status must stay
+  // read-only); preview/render derive the full plan later, once the
+  // output dir exists (the cut voice + captions live in the render
+  // tmp dir). validate/plan/preflight are film-level: --cut is
+  // refused there (plan already discloses every cut).
+  let cutDesc = null;
+  if (cut != null) {
+    if (!["preview", "approve", "render", "status"].includes(mode)) {
+      throw new MediaKitError("assemble --cut needs --mode preview, approve, render or status (validate/plan/preflight are film-level — plan discloses every cut)", "INVALID_ARG");
+    }
+    cutDesc = resolveFilmCut(plan, cut);
+    if (mode === "status" || mode === "approve") {
+      plan = lightCutPlan(plan, cutDesc);
+    }
+  }
+  // Render-all (kajisho's `--template all` idea): a film with cuts
+  // renders every cut with one command — full first, then each
+  // defined cut. Approvals are pre-checked for ALL cuts before any
+  // render starts, so a missing approval fails fast instead of
+  // leaving half the deliveries rendered. Async multi-cut is refused
+  // in startAssembleJob (one job renders one cut); a job id here
+  // would mean a worker slipped through, so refuse that too. The
+  // per-cut checkpoint file is namespaced per cut (see below).
+  if (mode === "render" && cut == null && plan.cuts.length > 1) {
+    if (jobId != null) {
+      throw new MediaKitError("assemble async render-all is not supported — pass --cut <id> to render one cut in the background", "INVALID_ARG");
+    }
+    for (const c of plan.cuts) {
+      const lp = c.implicit ? { ...plan, cut_id: ASSEMBLE_IMPLICIT_CUT_ID } : lightCutPlan(plan, resolveFilmCut(plan, c.id));
+      await requireAssembleApproval(lp, force);
+    }
+    const cutResults = [];
+    for (const c of plan.cuts) {
+      const cutCheckpoint = checkpointFile == null ? null : checkpointFileForCut(checkpointFile, c.id);
+      const r = await assemble({
+        manifestPath, mode: "render", outputDir, previewSeconds, force,
+        onProgress, planFile: null, fromPlan, checkpointFile: cutCheckpoint, cut: c.id,
+      });
+      cutResults.push({ id: c.id, name: c.name, output: r.output, duration_seconds: r.final?.duration_seconds ?? null, frames: r.final?.frames ?? null, loudness_lufs: r.final?.loudness_lufs ?? null, receipt: path.join(path.resolve(outputDir), assembleReceiptName(c.id)) });
+    }
+    return {
+      operation: "assemble", mode: "render", manifest: manifestAbs, title: plan.title,
+      width: plan.width, height: plan.height, fps: plan.fps,
+      output_dir: path.resolve(outputDir),
+      fingerprint: plan.fingerprint, cuts_rendered: cutResults,
+    };
+  }
   const startedAt = Date.now();
   const base = {
     operation: "assemble",
@@ -29054,13 +29463,32 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     total_frames: plan.total_frames,
     fingerprint: plan.fingerprint,
     warnings: plan.warnings,
+    // A defined cut is named in every result it produces, so a
+    // receipt/preview can never be mistaken for the full film. The
+    // full cut carries no `cut` field — legacy outputs stay
+    // byte-identical in shape.
+    ...(plan.cut_id && plan.cut_id !== ASSEMBLE_IMPLICIT_CUT_ID ? { cut: plan.cut_id } : {}),
   };
   if (mode === "status") {
     // Resume check (lượt 168): read-only, no output dir, no approval.
     // The checkpoint ledger must be named — without it there is
-    // nothing to verify against.
+    // nothing to verify against. Without --cut, status reports the
+    // cut the LEDGER holds (a teaser ledger describes teaser shots,
+    // not the film's) — with --cut it verifies the ledger is for
+    // that cut instead.
     if (typeof checkpointFile !== "string" || !checkpointFile.trim()) {
       throw new MediaKitError("assemble --mode status needs --checkpoint-file <path> — the ledger a preview/render wrote", "INVALID_ARG");
+    }
+    if (cut == null) {
+      const read = await readAssembleCheckpoint(path.resolve(checkpointFile));
+      if (read.ok && read.doc.cut && read.doc.cut !== ASSEMBLE_IMPLICIT_CUT_ID) {
+        const ledgerCut = resolveFilmCut(plan, read.doc.cut);
+        plan = lightCutPlan(plan, ledgerCut);
+        base.total_seconds = plan.total_seconds;
+        base.total_frames = plan.total_frames;
+        base.fingerprint = plan.fingerprint;
+        base.cut = plan.cut_id;
+      }
     }
     return assembleCheckpointStatus({ plan, checkpointFile, base });
   }
@@ -29090,6 +29518,13 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       chapters: plan.chapters,
       hook: plan.hook,
       shots: plan.shots.map((s) => ({ id: s.id, kind: s.kind, duration: s.duration, frames: s.frames, ...(s.role ? { role: s.role } : {}), ...(s.audio_level !== undefined && s.audio_level !== 1 ? { audio_level: s.audio_level } : {}), ...(s.template ? { template: s.template, params: s.params ?? null } : {}), ...(s.transition ? { transition: { type: s.transition.type, duration_seconds: s.transition.duration_seconds, frames: s.transition.frames } } : {}), ...(s.textLayers?.length ? { text_layers: s.textLayers.map((t) => ({ text: t.text, lines: t.lines, position: t.position, size: t.size, color: t.color, box: t.box, start_seconds: t.start_seconds, end_seconds: t.end_seconds })) } : {}), variants: s.variants.map((v) => ({ label: v.label, selected: v.selected, ...(v.hook ? { hook: v.hook } : {}), ...(v.source ? { source: v.source } : {}), ...(v.start !== undefined ? { start: v.start } : {}), ...(v.scene ? { scene: v.scene } : {}), ...(v.template ? { template: v.template } : {}), ...(v.color ? { color: v.color } : {}) })), selected_label: s.selected_label })),
+      // Multiple cuts (lượt 235): one line per delivery — shot ids,
+      // duration and frames, so the director sees the teaser is 6s
+      // of the 9s film before rendering anything.
+      cuts: plan.cuts.map((c) => {
+        const d = resolveFilmCut(plan, c.id);
+        return { id: d.id, name: d.name, implicit: d.implicit, shots: d.shots.map((s) => s.id), duration_seconds: d.total_seconds, frames: d.total_frames };
+      }),
     };
   }
   if (mode === "plan") {
@@ -29193,6 +29628,25 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       chapters: chaptersPlan,
       hook: plan.hook,
       hook_move: plan.hook_move,
+      // Multiple cuts (lượt 235): the full disclosure per cut — shot
+      // ids + cut-time windows, re-based chapters/SFX, dropped
+      // transitions/chapters/SFX and the .ass re-base limit — so the
+      // director approves the teaser knowing exactly what it keeps
+      // and what it drops, before any render.
+      cuts: plan.cuts.map((c) => {
+        const d = resolveFilmCut(plan, c.id);
+        return {
+          id: d.id, name: d.name, implicit: d.implicit,
+          shots: d.shots.map((s) => s.id), shot_indices: d.shot_indices,
+          duration_seconds: d.total_seconds, frames: d.total_frames,
+          voice_windows: d.voice_windows,
+          chapters: d.chapters, chapters_dropped: d.chapters_dropped,
+          sfx: d.sfx, sfx_dropped: d.sfx_dropped,
+          dropped_transitions: d.dropped_transitions,
+          hook: d.hook,
+          captions_supported: d.captions_supported,
+        };
+      }),
       joins: joins.map((j) => ({ into_shot: plan.shots[j.index]?.id ?? null, type: j.type, duration_seconds: +j.durationSeconds.toFixed(3), frames: j.frames, offset_seconds: +j.offsetSeconds.toFixed(3) })),
     };
     if (planFile != null) {
@@ -29216,13 +29670,35 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
   }
   const outDirAbs = await prepareOutputDir(outputDir);
 
+  // Multiple cuts (lượt 235): preview/render derive the full cut
+  // plan here — the cut voice + captions are built into the render
+  // tmp dir, which is created early for cuts and reused below (the
+  // finally block still removes it on success). The base built above
+  // still describes the film, so its totals/fingerprint are
+  // refreshed to the cut. Approve needs no derivation (the light
+  // plan from above already carries the cut fingerprint).
+  let cutTmpDir = null;
+  if (cutDesc && !cutDesc.implicit && mode !== "approve") {
+    cutTmpDir = path.join(outDirAbs, `.mediakit-assemble-tmp-${process.pid}`);
+    await mkdir(cutTmpDir, { recursive: true });
+    plan = await deriveCutPlan(plan, cutDesc, cutTmpDir);
+    base.total_seconds = plan.total_seconds;
+    base.total_frames = plan.total_frames;
+    base.fingerprint = plan.fingerprint;
+    base.cut = plan.cut_id;
+  } else if (cutDesc && cutDesc.implicit) {
+    plan = { ...plan, cut_id: ASSEMBLE_IMPLICIT_CUT_ID };
+  }
+  const cutSuffix = assembleCutSuffix(plan.cut_id);
+
   if (mode === "approve") {
-    const previewPath = path.join(outDirAbs, "preview.json");
+    const previewName = `preview${cutSuffix}.json`;
+    const previewPath = path.join(outDirAbs, previewName);
     let previewDoc;
     try {
       previewDoc = JSON.parse(await readFile(previewPath, "utf8"));
     } catch {
-      throw new MediaKitError(`assemble approve needs a preview first: no preview.json in ${outputDir} — run --mode preview, show it to the user, then approve`, "INVALID_ARG");
+      throw new MediaKitError(`assemble approve needs a preview first: no ${previewName} in ${outputDir} — run --mode preview${plan.cut_id && plan.cut_id !== ASSEMBLE_IMPLICIT_CUT_ID ? ` --cut ${plan.cut_id}` : ""}, show it to the user, then approve`, "INVALID_ARG");
     }
     if (previewDoc.fingerprint !== plan.fingerprint) {
       throw new MediaKitError("assemble approve refused: the preview is stale — the manifest, voice, assets or captions changed since the preview was rendered. Re-render the preview first.", "INVALID_ARG");
@@ -29321,7 +29797,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     totalSeconds: renderTotalSeconds, width: outW, height: outH, fps: plan.fps, preset,
   });
 
-  const tmpDir = path.join(outDirAbs, `.mediakit-assemble-tmp-${process.pid}`);
+  const tmpDir = cutTmpDir ?? path.join(outDirAbs, `.mediakit-assemble-tmp-${process.pid}`);
   await mkdir(tmpDir, { recursive: true });
   let cacheHits = 0;
   let completed = false;
@@ -29335,6 +29811,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
   let checkpointAbs = null;
   let checkpointDoc = null;
   let checkpointResetFrom = null;
+  let checkpointResetFromCut = null;
   let checkpointShotsDone = 0;
   let checkpointLockPath = null;
   let releaseCheckpointLock = null;
@@ -29366,10 +29843,17 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
   try {
     if (checkpointAbs) {
       const read = await readAssembleCheckpoint(checkpointAbs);
-      if (read.ok && read.doc.mode === mode && JSON.stringify(read.doc.opts) === JSON.stringify(assembleCheckpointOpts(opts))) {
+      // The ledger must describe this same mode, geometry AND cut —
+      // a teaser ledger handed to the full cut (or vice versa) starts
+      // a fresh ledger and says which cut it reset from.
+      const ledgerCutMatches = (read.doc?.cut ?? ASSEMBLE_IMPLICIT_CUT_ID) === (plan.cut_id ?? ASSEMBLE_IMPLICIT_CUT_ID);
+      if (read.ok && read.doc.mode === mode && ledgerCutMatches && JSON.stringify(read.doc.opts) === JSON.stringify(assembleCheckpointOpts(opts))) {
         checkpointDoc = read.doc;
       } else {
-        if (read.ok) checkpointResetFrom = read.doc.mode;
+        if (read.ok) {
+          if (read.doc.mode !== mode) checkpointResetFrom = read.doc.mode;
+          if (!ledgerCutMatches) checkpointResetFromCut = read.doc.cut ?? ASSEMBLE_IMPLICIT_CUT_ID;
+        }
         checkpointDoc = assembleCheckpointBase({ plan, mode, previewSeconds: isPreview ? renderTotalSeconds : null, opts, outputDir: outDirAbs });
       }
     }
@@ -29533,7 +30017,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
     await run(FFMPEG, muxArgs);
     muxMs = Math.max(0, Date.now() - muxStartedMs);
     emitProgress("mux", 1);
-    const finalName = isPreview ? "preview.mp4" : "final.mp4";
+    const finalName = isPreview ? `preview${cutSuffix}.mp4` : `final${cutSuffix}.mp4`;
     const finalPath = path.join(outDirAbs, finalName);
     emitProgress("captions", 0);
     const captionsStartedMs = Date.now();
@@ -29601,7 +30085,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         output: finalPath,
         dimensions: `${outW}x${outH}`,
         cache_hits: cacheHits,
-        ...(checkpointAbs ? { checkpoint_file: checkpointAbs, checkpoint: { mode, shots_done: checkpointShotsDone, shots_total: renderShotsBuilt.length, lock_path: checkpointLockPath, locked_by_pid: process.pid, ...(checkpointResetFrom ? { reset_from_mode: checkpointResetFrom } : {}) } } : {}),
+        ...(checkpointAbs ? { checkpoint_file: checkpointAbs, checkpoint: { mode, shots_done: checkpointShotsDone, shots_total: renderShotsBuilt.length, lock_path: checkpointLockPath, locked_by_pid: process.pid, ...(checkpointResetFrom ? { reset_from_mode: checkpointResetFrom } : {}), ...(checkpointResetFromCut ? { reset_from_cut: checkpointResetFromCut } : {}) } } : {}),
         ...(audioLevelsApplied.length ? { audio_levels: audioLevelsApplied } : {}),
         ...(audioRenderReport ? { audio_render: audioRenderReport } : {}),
         ...(audioCredits ? { audio_credits: audioCredits.credits, audio_provenance: audioCredits.provenance } : {}),
@@ -29611,7 +30095,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         elapsed_seconds: elapsed,
         ...(planDoc ? { plan_file: planAbs, ...(planDoc.exportable === false ? { plan_blockers: planDoc.blockers ?? [] } : {}) } : {}),
       };
-      await writeFile(path.join(outDirAbs, "preview.json"), JSON.stringify(previewDoc, null, 2) + "\n", "utf8");
+      await writeFile(path.join(outDirAbs, `preview${cutSuffix}.json`), JSON.stringify(previewDoc, null, 2) + "\n", "utf8");
       completed = true;
       return {
         ...previewDoc,
@@ -29662,7 +30146,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       mediakit_version: MEDIAKIT_VERSION,
       ffmpeg_version: await ffmpegVersionString(),
       cache_hits: cacheHits,
-      ...(checkpointAbs ? { checkpoint_file: checkpointAbs, checkpoint: { mode, shots_done: checkpointShotsDone, shots_total: renderShotsBuilt.length, lock_path: checkpointLockPath, locked_by_pid: process.pid, ...(checkpointResetFrom ? { reset_from_mode: checkpointResetFrom } : {}) } } : {}),
+      ...(checkpointAbs ? { checkpoint_file: checkpointAbs, checkpoint: { mode, shots_done: checkpointShotsDone, shots_total: renderShotsBuilt.length, lock_path: checkpointLockPath, locked_by_pid: process.pid, ...(checkpointResetFrom ? { reset_from_mode: checkpointResetFrom } : {}), ...(checkpointResetFromCut ? { reset_from_cut: checkpointResetFromCut } : {}) } } : {}),
       chapters: plan.chapters,
       hook: plan.hook,
       shots_run: renderShots.length,
@@ -29682,7 +30166,7 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       },
       qa,
     };
-    await writeFile(path.join(outDirAbs, "assemble-receipt.json"), JSON.stringify(receipt, null, 2) + "\n", "utf8");
+    await writeFile(path.join(outDirAbs, assembleReceiptName(plan.cut_id)), JSON.stringify(receipt, null, 2) + "\n", "utf8");
     // The async worker's terminal write: the job record carries the
     // receipt summary so a poller never has to open the receipt file.
     if (jobId && jobDir) {
@@ -33614,13 +34098,16 @@ export async function checkJobAdmission() {
 // out of reach by design, not by accident.
 const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9._-]{1,128}$/;
 
-export function computeAssembleJobFingerprint({ manifestFingerprint, outputDir, force, fromPlan, checkpointFile }) {
+export function computeAssembleJobFingerprint({ manifestFingerprint, outputDir, force, fromPlan, checkpointFile, cut = null }) {
   const canonical = JSON.stringify({
     manifest_fingerprint: manifestFingerprint ?? null,
     output_dir: outputDir ?? null,
     force: !!force,
     from_plan: fromPlan ?? null,
     checkpoint_file: checkpointFile ?? null,
+    // A teaser job and a full-film job are different renders — without
+    // the cut in the fingerprint a retry would attach to the wrong one.
+    cut: cut ?? ASSEMBLE_IMPLICIT_CUT_ID,
   });
   return createHash("sha256").update(canonical).digest("hex");
 }
@@ -33655,7 +34142,7 @@ async function withJobsStartLock(root, fn) {
   }
 }
 
-export async function startAssembleJob({ manifestPath, outputDir, force = false, fromPlan = null, checkpointFile = null, idempotencyKey = null }) {
+export async function startAssembleJob({ manifestPath, outputDir, force = false, fromPlan = null, checkpointFile = null, idempotencyKey = null, cut = null }) {
   if (idempotencyKey != null && (typeof idempotencyKey !== "string" || !IDEMPOTENCY_KEY_RE.test(idempotencyKey))) {
     throw new MediaKitError("idempotency_key must be 1-128 characters [A-Za-z0-9._-]", "INVALID_ARG");
   }
@@ -33675,7 +34162,22 @@ export async function startAssembleJob({ manifestPath, outputDir, force = false,
   } catch (e) {
     throw new MediaKitError(`assemble manifest is not valid JSON: ${e.message}`, "INVALID_ARG");
   }
-  const plan = await validateAssembleManifest(doc, manifestAbs);
+  let plan = await validateAssembleManifest(doc, manifestAbs);
+  // Multiple cuts (lượt 235): one async job renders ONE cut — the
+  // approval gate, the job fingerprint and the worker args all use
+  // the cut's derived plan, never the film plan (a film-level
+  // approval must not start a teaser render, and a teaser job must
+  // never attach to a full-film job). Render-all is sync-only. The
+  // plan-file guard below still uses the FILM fingerprint: the plan
+  // file describes the whole film, not one cut.
+  const filmPlan = plan;
+  let cutDesc = null;
+  if (cut != null) {
+    cutDesc = resolveFilmCut(plan, cut);
+    plan = lightCutPlan(plan, cutDesc);
+  } else if (plan.cuts.length > 1) {
+    throw new MediaKitError("assemble --async cannot render all cuts at once — pass --cut <id> to render one cut in the background (a sync render without --cut renders every cut)", "INVALID_ARG");
+  }
   const approvalStatus = await requireAssembleApproval(plan, force);
   // The plan guard runs here too, before admission: a stale or
   // non-exportable plan refuses the start, and the worker re-checks
@@ -33685,7 +34187,7 @@ export async function startAssembleJob({ manifestPath, outputDir, force = false,
     const read = await readPlanFile(fromPlan);
     const planDoc = read.doc;
     planAbs = read.abs;
-    checkPlanAgainstCurrent(planDoc, { manifestAbs, fingerprint: plan.fingerprint, fingerprintParts: plan.fingerprint_parts });
+    checkPlanAgainstCurrent(planDoc, { manifestAbs, fingerprint: filmPlan.fingerprint, fingerprintParts: filmPlan.fingerprint_parts });
     if (planDoc.exportable === false) {
       const codes = (planDoc.blockers ?? []).map((b) => b.code ?? b).join(", ");
       throw new MediaKitError(`assemble --from-plan refused: the plan is not exportable — blockers: ${codes || "unknown"}. Fix the film and re-run --mode plan.`, "INVALID_ARG");
@@ -33709,6 +34211,7 @@ export async function startAssembleJob({ manifestPath, outputDir, force = false,
     force: !!force,
     fromPlan: planAbs,
     checkpointFile: checkpointAbs,
+    cut: plan.cut_id ?? ASSEMBLE_IMPLICIT_CUT_ID,
   });
   return withJobsStartLock(root, async () => {
     // Dedup first, inside the lock: a retry attaches to the existing
@@ -33736,6 +34239,7 @@ export async function startAssembleJob({ manifestPath, outputDir, force = false,
     const record = {
       job_id: jobId, operation: "assemble", status: "queued",
       manifest: manifestAbs, output_dir: outDirAbs, mode: "render", force: !!force,
+      ...(plan.cut_id && plan.cut_id !== ASSEMBLE_IMPLICIT_CUT_ID ? { cut: plan.cut_id } : {}),
       ...(planAbs ? { from_plan: planAbs } : {}),
       ...(checkpointAbs ? { checkpoint_file: checkpointAbs } : {}),
       idempotency_key: idempotencyKey ?? null,
@@ -33761,6 +34265,7 @@ export async function startAssembleJob({ manifestPath, outputDir, force = false,
         "--job-id", jobId, "--job-dir", jobDir, ...(force ? ["--force"] : []),
         ...(planAbs ? ["--from-plan", planAbs] : []),
         ...(checkpointAbs ? ["--checkpoint-file", checkpointAbs] : []),
+        ...(plan.cut_id && plan.cut_id !== ASSEMBLE_IMPLICIT_CUT_ID ? ["--cut", plan.cut_id] : []),
       ], { detached: true, stdio: ["ignore", logFd, logFd], env: process.env });
     } catch (e) {
       try { closeSync(logFd); } catch { /* already closed */ }
@@ -33776,6 +34281,7 @@ export async function startAssembleJob({ manifestPath, outputDir, force = false,
       deduped: false, idempotency_key: idempotencyKey ?? null, args_fingerprint: argsFingerprint,
       jobs_root: root, manifest: manifestAbs, output_dir: outDirAbs,
       title: plan.title, total_seconds: plan.total_seconds, total_frames: plan.total_frames,
+      ...(plan.cut_id && plan.cut_id !== ASSEMBLE_IMPLICIT_CUT_ID ? { cut: plan.cut_id } : {}),
       approval: approvalStatus,
       estimate_remaining_seconds: null, estimate_basis: "not-started",
       hint: `poll with: mediakit job ${jobId}`,
