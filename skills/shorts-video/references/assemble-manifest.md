@@ -23,7 +23,15 @@ one timeline, with the voice as the master clock.
    It also reports `exportable` (true when the film can render) and
    `blockers` (the render-breaking findings, e.g. an SFX tail that
    runs past the film end — the same +0.05s threshold `diagnose`
-   warns on as `sfx_tail`). Writes nothing and records nothing by
+   warns on as `sfx_tail`), plus `assumptions` — only the implicit
+   choices that actually fired on this film (music top-1 among
+   several matching beds, the energy rule that placed the bed's hook
+   slice, a shot SFX beat defaulted to opening/reveal, an SFX
+   round-robin pick among several matches) — and exactly one
+   `question` (or `null`): the single decision a human must make
+   before render — the first blocker first, else the first shot
+   boundary the beat snap could not place; a clean plan asks
+   nothing. Writes nothing and records nothing by
    default: a plan is a disclosure, not an approval — preview +
    approve are still required before render. Run it after `validate`
    when you want to read the film before you see it.

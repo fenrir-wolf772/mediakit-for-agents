@@ -212,8 +212,13 @@ runs — fonts, libx264 + aac probe encodes, plan blockers, non-ready
 templates, output-dir writability when `-o` is given — returning
 `exportable` + `blockers` + per-check results; the CLI exits 1 when
 the film is not exportable) → `plan` (read the resolved
-timeline + `exportable`/`blockers` before you render — a plan that
-cannot render says so here) → `preview` (show it to the
+timeline + `exportable`/`blockers` + `assumptions` (only the
+implicit choices that actually fired — music top-1 among several
+matches, the bed's hook-slice rule, a defaulted SFX beat, a
+round-robin SFX pick) + one `question` (or `null`: the single
+decision a human must make before render — first blocker first,
+else the first beat-snap boundary that could not be placed)
+before you render — a plan that cannot render says so here) → `preview` (show it to the
 user) → `approve` → `render`. `plan --plan-file <path>` writes the
 plan to a file; preview/approve/render `--from-plan <path>` refuse
 a stale plan (any input changed since the plan was written — the

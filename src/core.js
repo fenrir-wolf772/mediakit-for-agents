@@ -21050,6 +21050,7 @@ export async function recommendAudio({ catalog = null, role = "music", beat = nu
       beats: validBeats,
     },
     filters: { ...filters, limit_requested: limitRequested, limit: clampedLimit },
+    ranked_total: ranked.length,
     recommendations,
     unavailable,
     excluded_noncommercial,
@@ -28294,6 +28295,7 @@ export async function resolveFilmAudioPlan(plan) {
         duration_mismatch: top.duration_mismatch, duration_catalog_seconds: top.duration_catalog_seconds, duration_delta_seconds: top.duration_delta_seconds,
         energy: top.energy ?? 0.5, loopable: top.loopable ?? false,
         hook, loop: true, loops: Math.ceil(plan.total_seconds / hook.duration_seconds),
+        candidates_total: rec.ranked_total,
         fade_in_seconds: FILM_AUDIO_MUSIC_FADE_IN_SECONDS, fade_out_seconds: FILM_AUDIO_MUSIC_FADE_OUT_SECONDS, duck_db: FILM_AUDIO_MUSIC_DUCK_DB,
       };
     }
@@ -28312,7 +28314,8 @@ export async function resolveFilmAudioPlan(plan) {
     const remaining = +(plan.total_seconds - at).toFixed(3);
     const clamped = Math.min(Math.max(pick.duration_seconds, FILM_AUDIO_SFX_MIN_SECONDS), FILM_AUDIO_SFX_MAX_SECONDS, remaining);
     sfx.push({
-      shot_id: shot.id, shot_index: index, beat, query: shot.sfx_query,
+      shot_id: shot.id, shot_index: index, beat, beat_defaulted: shot.sfx_beat == null, query: shot.sfx_query,
+      candidates_total: rec.ranked_total, pick_rank: index % rec.recommendations.length,
       id: pick.id, title: pick.title, score: pick.score, score_breakdown: pick.score_breakdown,
       credit: pick.credit, license: pick.license, author: pick.author, source_url: pick.source_url,
       path: pick.path, at_seconds: at,
@@ -28851,6 +28854,80 @@ export function computePlanBlockers({ totalSeconds, music, sfx }) {
     }
   }
   return blockers;
+}
+
+// Assumptions + one question for assemble --mode plan (lượt 239 —
+// kinocut's plan idea, lượt 236): a plan is a disclosure, and a
+// disclosure that hides the director's implicit choices is a lie by
+// omission. computePlanAssumptions lists ONLY the defaults that
+// actually fired on this film — a music top-1 chosen among several
+// matches, the energy rule that placed the bed's hook slice, a shot
+// SFX beat defaulted to opening/reveal, an SFX round-robin pick
+// among several matches. Nothing here is new information the plan
+// does not already carry elsewhere; it is the same choices collected
+// in one place so the director approves them knowingly. Pure.
+// computePlanQuestion returns exactly one question (or null): the
+// single most important thing a human must decide before render —
+// the first blocker first (a missing ingredient is a decision, not
+// a detail), else the first shot boundary the beat snap could not
+// place, else null (a clean plan asks nothing). Pure.
+export function computePlanAssumptions({ plan, audioPlan, bed }) {
+  const assumptions = [];
+  const music = audioPlan?.music ?? null;
+  if (music) {
+    if (Number.isInteger(music.candidates_total) && music.candidates_total > 1) {
+      assumptions.push({ code: "music_top1", detail: `music: ${music.candidates_total} beds match beat ${JSON.stringify(plan?.music_beat ?? null)} / query ${JSON.stringify(plan?.music_query ?? null)} — top-1 by score is "${music.title}" (score ${music.score})` });
+    }
+    if (typeof music.hook?.reason === "string" && music.hook.reason) {
+      // The render loops the QUANTIZED slice (bed), not the raw hook
+      // — so the disclosed start is the bed's, when there is one.
+      const sliceStart = bed?.slice_start_seconds ?? music.hook.start;
+      assumptions.push({ code: "bed_hook_slice", detail: `bed hook slice starts at ${sliceStart}s — ${music.hook.reason}` });
+    }
+  }
+  for (const s of audioPlan?.sfx ?? []) {
+    if (s.beat_defaulted) {
+      assumptions.push({ code: "sfx_beat_default", detail: `shot ${s.shot_id}: no sfx_beat set — defaulted to "${s.beat}" (${s.shot_index === 0 ? "first shot, so opening" : "later shot, so reveal"})` });
+    }
+    if (Number.isInteger(s.candidates_total) && s.candidates_total > 1) {
+      assumptions.push({ code: "sfx_round_robin", detail: `shot ${s.shot_id}: ${s.candidates_total} SFX match ${JSON.stringify(s.query)} at beat "${s.beat}" — round-robin picked #${s.pick_rank + 1} "${s.title}" (score ${s.score})` });
+    }
+  }
+  return assumptions;
+}
+
+export function computePlanQuestion({ blockers, audioPlan, beatSnap }) {
+  const first = (blockers ?? [])[0];
+  if (first) {
+    switch (first.code) {
+      case "music_not_found": {
+        const nf = audioPlan?.music_not_found;
+        const beat = nf?.beat ?? null;
+        const query = nf?.query ?? null;
+        return { code: "music_not_found", text: `No music in the catalog matches beat ${JSON.stringify(beat)}${query ? ` / query ${JSON.stringify(query)}` : ""} — point the film at a bed file, add a matching asset to the catalog, or drop the music ask?` };
+      }
+      case "sfx_not_found": {
+        const nf = (audioPlan?.sfx_not_found ?? [])[0];
+        return nf
+          ? { code: "sfx_not_found", text: `Shot ${nf.shot_id} asks for SFX ${JSON.stringify(nf.query)} at beat ${JSON.stringify(nf.beat)} and the catalog has no match — supply a matching SFX asset, or drop that SFX?` }
+          : { code: "sfx_not_found", text: `${first.detail} — supply the missing asset, or drop the ask?` };
+      }
+      case "sfx_overruns_film":
+        return { code: "sfx_overruns_film", text: `${first.detail} — trim the SFX, move it earlier, or accept the clipped tail?` };
+      case "music_duration_unknown":
+        return { code: "music_duration_unknown", text: `${first.detail} — is the bed file readable, or should the film render without a known loop count?` };
+      case "sfx_duration_unknown":
+        return { code: "sfx_duration_unknown", text: `${first.detail} — is the SFX file readable, or should the film render without knowing whether its tail fits?` };
+      default:
+        return { code: first.code, text: `${first.detail} — how should the film change?` };
+    }
+  }
+  const skipped = (beatSnap?.boundaries ?? []).find((b) => b.applied === false && !b.anchor && b.reason);
+  if (skipped) {
+    const nudge = Math.abs(skipped.nearest_nudge ?? skipped.nudge ?? 0);
+    return { code: "beat_snap_skipped", text: `Shot boundary ${skipped.boundary_index} (${skipped.requested}s) missed its nearest beat by ${nudge.toFixed(3)}s — beyond the ${beatSnap.max_nudge_seconds ?? 0.2}s snap cap, so the cut stays off-beat. Move the shot, or accept it?` };
+  }
+  return null;
 }
 
 // Read + parse a written plan file (shared by assemble --from-plan
@@ -29615,6 +29692,13 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       shots: plan.shots.map((s) => ({ durationSeconds: s.duration, kind: s.kind, hasText: Boolean(s.textLayers?.length) })),
       totalSeconds: plan.total_seconds, width: plan.width, height: plan.height, fps: plan.fps, preset: "medium",
     });
+    // Assumptions + one question (lượt 239 — kinocut's plan idea):
+    // the implicit choices the director made on this film, and the
+    // single decision a human must make before render (null when
+    // the plan is clean). Both are computed from data the plan
+    // already holds — no extra probe.
+    const assumptions = computePlanAssumptions({ plan, audioPlan, bed: audioRender.bed });
+    const question = computePlanQuestion({ blockers, audioPlan, beatSnap: audioRender.beat_snap });
     const planResult = {
       ...base,
       note: planFile != null
@@ -29622,6 +29706,8 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
         : "plan is a read-only disclosure of the resolved timeline — it writes nothing and does not approve the film; preview + approve are still required before render.",
       exportable: blockers.length === 0,
       blockers,
+      assumptions,
+      question,
       timeout: planTimeouts,
       fingerprint_parts: plan.fingerprint_parts,
       timeline,
