@@ -2580,7 +2580,7 @@ async function captureFrameAt(inPath, t, outPath, { width = null, labelFile = nu
   // outline stays 2px at tile size, before the timestamp label.
   if (safeZoneFilters) vf.push(...safeZoneFilters);
   if (labelFile) {
-    const esc = labelFile.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+    const esc = escapeFilterPath(labelFile);
     const fs = Math.max(12, Math.round((width ?? 320) / 16));
     vf.push(`drawtext=fontfile=${TITLECARD_FONT}:textfile=${esc}:fontsize=${fs}:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=4:x=8:y=8`);
   }
@@ -2896,7 +2896,7 @@ export async function thumbnail({ input, output, frames = 6, columns = 3, width 
       const headerFile = path.join(tmpDir, "header.txt");
       await writeFile(headerFile, headerLines.join("\n"), "utf8");
       const headerH = 68;
-      const esc = headerFile.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+      const esc = escapeFilterPath(headerFile);
       await run(FFMPEG, ["-y", "-f", "lavfi", "-i", `color=c=0x111111:s=${sheetMeta.video.width}x${headerH}:d=0.1`,
         "-vf", `drawtext=fontfile=${TITLECARD_FONT}:textfile=${esc}:fontsize=20:fontcolor=white:line_spacing=8:x=12:y=10`,
         "-frames:v", "1", headerPath]);
@@ -3187,8 +3187,8 @@ export async function previewCompare({ before, after, timestamps, outputDir, wid
       await writeFile(labelBefore, `BEFORE ${t.toFixed(3)}s`, "utf8");
       await writeFile(labelAfter, `AFTER ${t.toFixed(3)}s`, "utf8");
       const fs = Math.max(12, Math.round(w / 16));
-      const escFont = TITLECARD_FONT.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
-      const labelFilter = (file) => `drawtext=fontfile=${escFont}:textfile=${file.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'")}:fontsize=${fs}:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=4:x=8:y=8`;
+      const escFont = escapeFilterPath(TITLECARD_FONT);
+      const labelFilter = (file) => `drawtext=fontfile=${escFont}:textfile=${escapeFilterPath(file)}:fontsize=${fs}:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=4:x=8:y=8`;
       await run(FFMPEG, ["-y", "-i", beforeCap, "-i", afterCap, "-filter_complex",
         `[0:v]${labelFilter(labelBefore)}[a];[1:v]${labelFilter(labelAfter)}[b];[a][b]hstack=inputs=2`,
         "-frames:v", "1", "-q:v", "2", p.file]);
@@ -5226,7 +5226,7 @@ export async function burnCaptions({ input, output, captions = null, wordsFile =
   // means actual pixels.
   // libass handles .ass natively; for .srt/.vtt use subtitles filter.
   // Escape : and ' inside the filter argument the ffmpeg way.
-  const esc = capPath.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+  const esc = escapeFilterPath(capPath);
   let vf;
   if (ext === ".ass") {
     vf = `ass='${esc}'`;
@@ -6716,7 +6716,7 @@ export async function titlecard({ text, output, width = 1080, height = 1920, fon
   // draws one box around the whole block.
   const tmpFile = path.join(path.dirname(outPath), `.titlecard-${process.pid}.txt`);
   await writeFile(tmpFile, lines.join("\n"), "utf8");
-  const esc = tmpFile.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+  const esc = escapeFilterPath(tmpFile);
   const args = [
     "-y", "-f", "lavfi", "-i", `nullsrc=s=${w}x${h}:r=30:d=0.1`,
     "-vf", `format=rgba,geq=r='0':g='0':b='0':a='0',drawtext=fontfile=${TITLECARD_FONT}:textfile=${esc}:fontsize=${size}:fontcolor=0x${fg}:borderw=6:bordercolor=black:box=1:boxcolor=0x${bg}:boxborderw=${Math.round(size * 0.25)}:x=(w-text_w)/2:y=(h-text_h)*0.55`,
@@ -6801,7 +6801,7 @@ export async function intro({ text, output, width = 1280, height = 720, duration
   const lines = wrapTitleLines(String(text).trim().toUpperCase());
   const tmpFile = path.join(path.dirname(outPath), `.intro-${process.pid}.txt`);
   await writeFile(tmpFile, lines.join("\n"), "utf8");
-  const esc = tmpFile.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+  const esc = escapeFilterPath(tmpFile);
   // Fade the text alpha in/out; each branch is only built when its
   // fade is > 0, so a zero fade never divides by zero in the filter.
   let alpha = "1";
@@ -9428,7 +9428,7 @@ export async function fastForwardClip({ input, segments, output, badge = true, l
         // for any marked speed: /4 speeds up, /0.5 slows down.
         let chain = `[v${i}]trim=start=${f(p.start)}:end=${f(p.end)},setpts=(PTS-STARTPTS)${p.speed !== 1 ? `/${f(p.speed)}` : ""}`;
         if (p.speed !== 1 && badgeGeom) {
-          const esc = badgeFiles[p.speed].replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+          const esc = escapeFilterPath(badgeFiles[p.speed]);
           const off = badgeGeom.margin + badgeGeom.border;
           chain += `,drawtext=fontfile=${TITLECARD_FONT}:textfile=${esc}:fontsize=${badgeGeom.fontsize}:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=${badgeGeom.border}:x=w-tw-${off}:y=h-th-${off}`;
         }
@@ -17111,7 +17111,7 @@ function contentScore(a, b) {
 }
 
 async function frameColorStats(input) {
-  const escaped = input.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
+  const escaped = escapeMoviePath(input);
   const { stdout } = await run(FFPROBE, [
     "-v", "quiet", "-print_format", "json",
     "-show_entries", "frame=best_effort_timestamp,best_effort_timestamp_time:frame_tags=lavfi.signalstats.YAVG,lavfi.signalstats.UAVG,lavfi.signalstats.VAVG",
@@ -17238,7 +17238,7 @@ export async function detectScenes({
   const timeBase = meta.video.time_base ?? null;
   let colorFrames = null;
   if (det === "ffmpeg") {
-    const escaped = inPath.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
+    const escaped = escapeMoviePath(inPath);
     const { stdout } = await run(FFPROBE, [
       "-v", "quiet", "-print_format", "json", "-show_frames",
       "-f", "lavfi", `movie=${escaped},select=gt(scene\\,${t})`,
@@ -27857,7 +27857,7 @@ async function applyAssembleTextLayers(plan, shot, opts, inPath, onTextProgress 
       jobs.push({ layer, tmpFile, size });
     }
     const vf = jobs.map(({ layer, tmpFile, size }) => {
-      const esc = tmpFile.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+      const esc = escapeFilterPath(tmpFile);
       const y = zone
         ? textLayerSafeZoneY(layer.position, { frameHeight: opts.height, zone }).y
         : layer.position === "top" ? "h*0.08"
@@ -30967,7 +30967,7 @@ export async function cutStepEvidence(file, cutSeconds, fps, duration) {
   return { before, at, after, floor: VERIFY_CUTS_STEP_DIFF_FLOOR, ratio: VERIFY_CUTS_STEP_RATIO, confirmed };
 }
 
-export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERIFY_CUTS_TOLERANCE_DEFAULT, threshold = null, draftHeight = VERIFY_CUTS_DRAFT_HEIGHT, keepDraft = false, strips = false, stripsDir = null, audio = false, cutSheet = false, cutSheetPath = null, beatGrid = false, beatGridFile = null }) {
+export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERIFY_CUTS_TOLERANCE_DEFAULT, threshold = null, draftHeight = VERIFY_CUTS_DRAFT_HEIGHT, keepDraft = false, strips = false, stripsDir = null, audio = false, cutSheet = false, cutSheetPath = null, beatGrid = false, beatGridFile = null, cut = null }) {
   const tol = num(tolerance, "tolerance", { min: 0, max: 5 });
   const dh = num(draftHeight, "draft_height", { min: 16, max: 4320, integer: true });
   const manifestAbs = await requireInput(manifestPath, "manifest");
@@ -30978,6 +30978,24 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
     throw new MediaKitError(`verify_cuts cannot read manifest ${manifestPath}: ${e.message}`, "INVALID_ARG");
   }
   const plan = await validateAssembleManifest(doc, manifestAbs);
+  // One film, one manifest, several deliveries (lượt 237): --cut
+  // verifies a single cut against the cut's own timeline instead of
+  // the full film — before this, the teaser had to be verified
+  // against a hand-derived manifest (film-teaser.json, lượt 235/236:
+  // verifying final-teaser.mp4 against the full film.json correctly
+  // failed with cut 13.1s "missing" + duration 11.878 vs 15.142).
+  // "full" is the implicit full-film cut (validateAssembleManifest
+  // always synthesizes it); any id resolves through the same
+  // resolveFilmCut/lightCutPlan the render uses, so the boundaries
+  // checked are exactly the boundaries rendered — including a
+  // transition dropped to a hard cut when the cut skips its neighbor.
+  let effectivePlan = plan;
+  let cutId = null;
+  if (cut !== undefined && cut !== null) {
+    cutId = String(cut).trim();
+    if (!cutId) throw new MediaKitError("verify_cuts --cut needs a cut id (e.g. \"teaser\")", "INVALID_ARG");
+    effectivePlan = lightCutPlan(plan, resolveFilmCut(plan, cutId));
+  }
   const videoAbs = await requireInput(video, "video");
   const meta = await probe(videoAbs);
   if (!meta.video) throw new MediaKitError("verify_cuts needs a video input", "INVALID_ARG");
@@ -31014,9 +31032,9 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
     // its cut, so the blend window starts (cutFrames - hAfter)/fps.
     const boundaries = [];
     let cutFrames = 0;
-    for (let i = 0; i < plan.shots.length - 1; i++) {
-      cutFrames += plan.shots[i].frames;
-      const next = plan.shots[i + 1];
+    for (let i = 0; i < effectivePlan.shots.length - 1; i++) {
+      cutFrames += effectivePlan.shots[i].frames;
+      const next = effectivePlan.shots[i + 1];
       const t = +(cutFrames / fps).toFixed(3);
       if (!next.transition) {
         boundaries.push({ index: i + 1, type: "cut", expected_seconds: t });
@@ -31083,8 +31101,8 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
     }
     const unexpected = remaining.map((m) => +m.toFixed(3));
     for (const m of unexpected) warnings.push(`unexpected cut at ${m}s — the render changes picture where the manifest promises one continuous shot`);
-    const durationOk = duration !== null && Number.isFinite(duration) && Math.abs(duration - plan.total_seconds) <= VERIFY_CUTS_DURATION_TOLERANCE;
-    if (!durationOk) warnings.push(`duration ${duration}s differs from the manifest timeline ${plan.total_seconds}s by more than ${VERIFY_CUTS_DURATION_TOLERANCE}s`);
+    const durationOk = duration !== null && Number.isFinite(duration) && Math.abs(duration - effectivePlan.total_seconds) <= VERIFY_CUTS_DURATION_TOLERANCE;
+    if (!durationOk) warnings.push(`duration ${duration}s differs from the ${cutId ? `"${cutId}" cut` : "manifest"} timeline ${effectivePlan.total_seconds}s by more than ${VERIFY_CUTS_DURATION_TOLERANCE}s`);
     // Audio seam check (opt-in): every hard cut gets an `audio`
     // measurement at its PROMISED time; transitions get audio: null
     // (their blend is continuous by design). A suspect seam warns,
@@ -31236,7 +31254,8 @@ export async function verifyAssembleCuts({ manifestPath, video, tolerance = VERI
       operation: "verify_cuts",
       manifest: manifestAbs,
       video: videoAbs,
-      expected_duration_seconds: plan.total_seconds,
+      ...(cutId ? { cut: cutId } : {}),
+      expected_duration_seconds: effectivePlan.total_seconds,
       measured_duration_seconds: duration,
       duration_ok: durationOk,
       tolerance_seconds: tol,
@@ -32301,6 +32320,28 @@ export const REVIEW_UI_MAX_BODY_BYTES = 64 * 1024;
 
 export function escapeHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// Escape a file path for use inside an ffmpeg filter value
+// (drawtext textfile=, movie=): the filter parser treats `\` as an
+// escape, `:` as a key/value separator and `'` as a quote. One
+// helper instead of the same triple-replace pasted at every drawtext
+// site (lượt 237, dubnium0/ffmpeg-mcp utils-layer idea) —
+// behaviour-identical to the inline code it replaces: same three
+// replaces, same order.
+export function escapeFilterPath(p) {
+  return String(p).replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
+}
+
+// Escape a file path for the lavfi `movie=` filter: same idea as
+// escapeFilterPath, but a backslash becomes `/` instead of `\\` —
+// movie parses the value as a filename, where `\` would escape the
+// next character (dubnium0's escape_filter_path does exactly this).
+// Two call sites (frameColorStats, detectScenes ffmpeg detector);
+// do NOT merge with escapeFilterPath — the two filters want
+// different backslash handling.
+export function escapeMoviePath(p) {
+  return String(p).replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
 }
 
 export function parseReviewDecision(body) {

@@ -2177,6 +2177,17 @@ false, reason}` and a film with no confirmed cuts returns
 `beat_grid` null with a note; the verdict never flips the verify's
 `ok` — it is a musical-alignment score, not a release gate.
 
+`verify_cuts --cut <id>` verifies one named cut of a multi-cut
+film against the cut's own timeline — boundaries and expected
+duration come from the same cut resolution the render uses, so a
+transition the cut dropped is checked as the hard cut it became.
+Run it on `final-<id>.mp4`, not on the full render: verifying a
+cut's video against the full film fails on duration, which is the
+correct catch for a wrong delivery. An unknown cut id is refused,
+naming the defined cuts; a film with no `cuts` only has `full`.
+Without `--cut` the tool verifies the full film and reports no
+`cut` field, exactly as before.
+
 `snap_beats --prefer-downbeat` (and the film snap in `assemble`,
 which enables it with its 0.2s cap) lets a downbeat — beat 1 of a
 bar, bars of 4 counted from the first beat, assumed 4/4, never a

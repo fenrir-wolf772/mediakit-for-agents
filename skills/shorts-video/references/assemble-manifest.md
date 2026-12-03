@@ -545,6 +545,12 @@ increasing list of shot indices (default: all shots); `name` is a
 - Limit: `.ass` captions cannot be re-based, so a non-full cut
   with `.ass` captions is refused — use `.srt`/`.vtt` for films
   with cuts. The full cut never re-bases and accepts `.ass`.
+- `verify_cuts --cut <id>` verifies one cut's render against the
+  cut's own timeline (same cut resolution as the render — a
+  dropped transition is checked as the hard cut it became); run
+  it on `final-<id>.mp4`. Without `--cut` it verifies the full
+  film; verifying a cut's video against the full film fails on
+  duration, which is the correct catch for a wrong delivery.
 
 ## Async renders (jobs)
 
