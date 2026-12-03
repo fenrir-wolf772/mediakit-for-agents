@@ -59,7 +59,13 @@ only when the clips are identical down to the video `time_base` and
 the display size — a time_base mismatch re-encodes through the
 filter graph instead (the concat demuxer copies timestamps verbatim
 and stretches the join), and a rotated clip counts at its display
-size (720×1280, not the stored 1280×720).
+size (720×1280, not the stored 1280×720). For a J-cut or L-cut use
+`concat --audio-lead S` (the next clip's sound starts S early) or
+`--audio-lag S` (the previous clip's sound runs S late): each boundary
+costs S off the total, the cut is quantized to whole frames, and the
+result reports `boundaries` (picture vs sound seconds per join) —
+verify the cut by measuring the audio switch against the picture
+switch, not by trusting the numbers.
 
 ### Step 2 — Go vertical
 Center-crop to 9:16, then resize to 1080×1920:

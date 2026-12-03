@@ -152,14 +152,16 @@ const COMMANDS = {
     ],
   },
   concat: {
-    usage: "mediakit concat <input1> <input2> [input3...] -o <output> [--video-codec <c>] [--audio-codec <c>] [--transition fade|wipeleft|dissolve|...] [--transition-duration <s>] [--fast] [--no-fast] [--dry-run]",
-    desc: "Join 2+ media files into one. Auto-detects: identical clips are stream-copied (fast, lossless), differing clips are re-encoded. --fast requires identical clips (errors otherwise), --no-fast always re-encodes. --transition crossfades between clips instead of a hard cut. Per-clip trim: write an input as path@start-end (seconds or MM:SS, either side may be empty) — trims always re-encode, and --fast refuses them. --dry-run prints the exact ffmpeg command and writes no file (demuxer path: also prints the list-file path + content — write the content there first, then run the command as-is).",
+    usage: "mediakit concat <input1> <input2> [input3...] -o <output> [--video-codec <c>] [--audio-codec <c>] [--transition fade|wipeleft|dissolve|...] [--transition-duration <s>] [--audio-lead <s>] [--audio-lag <s>] [--fast] [--no-fast] [--dry-run]",
+    desc: "Join 2+ media files into one. Auto-detects: identical clips are stream-copied (fast, lossless), differing clips are re-encoded. --fast requires identical clips (errors otherwise), --no-fast always re-encodes. --transition crossfades between clips instead of a hard cut. Per-clip trim: write an input as path@start-end (seconds or MM:SS, either side may be empty) — trims always re-encode, and --fast refuses them. J-cut / L-cut: --audio-lead starts the next clip's sound that many seconds before its picture; --audio-lag lets the previous clip's sound run that many seconds past the picture change. Either one costs that much per boundary off the total, is quantized to whole frames of the first clip's fps, and refuses --fast/--transition. --dry-run prints the exact ffmpeg command and writes no file (demuxer path: also prints the list-file path + content — write the content there first, then run the command as-is).",
     args: [{ name: "inputs", required: true, variadic: true }],
     options: [
       ["--video-codec", "Video codec (default libx264)"],
       ["--audio-codec", "Audio codec (default aac)"],
       ["--transition", "xfade transition between clips: fade, wipeleft, dissolve, circlecrop, ..."],
       ["--transition-duration", "Transition length in seconds (default 1, must be shorter than the shortest clip)"],
+      ["--audio-lead", "J-cut in seconds: next clip's sound starts this early (quantized to whole frames; refuses --fast/--transition)"],
+      ["--audio-lag", "L-cut in seconds: previous clip's sound runs this late (quantized to whole frames; refuses --fast/--transition)"],
       ["--fast", "Require stream-copy: error if the clips differ (default is auto-detect)"],
       ["--no-fast", "Always re-encode, never stream-copy"],
       ["--dry-run", "Print the exact ffmpeg command and write no file"],
@@ -1885,6 +1887,8 @@ async function main() {
           transition: opts.transition ?? null,
           transitionDuration: numOpt(opts, "transition_duration") ?? 1,
           fast: opts.fast === true ? true : opts.fast === false ? false : null,
+          audioLead: numOpt(opts, "audio_lead") ?? null,
+          audioLag: numOpt(opts, "audio_lag") ?? null,
           dryRun: opts.dry_run === true,
         });
         break;

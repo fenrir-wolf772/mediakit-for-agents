@@ -4552,7 +4552,7 @@ function concatParts(clips) {
   }));
 }
 
-export async function concat({ inputs, output, videoCodec = "libx264", audioCodec = "aac", transition = null, transitionDuration = 1, transitions = null, transitionDurations = null, fast = null, dryRun = false }) {
+export async function concat({ inputs, output, videoCodec = "libx264", audioCodec = "aac", transition = null, transitionDuration = 1, transitions = null, transitionDurations = null, fast = null, audioLead = null, audioLag = null, dryRun = false }) {
   if (!Array.isArray(inputs) || inputs.length < 2) {
     throw new MediaKitError("concat needs at least 2 input files", "INVALID_ARG");
   }
@@ -4565,6 +4565,43 @@ export async function concat({ inputs, output, videoCodec = "libx264", audioCode
   const metas = [];
   for (const p of inPaths) metas.push(await probe(p));
   resolveConcatTrims(clips, metas);
+  // J-cut / L-cut (kajisho5/ffmpeg-skill join.py --audio-lead /
+  // --audio-lag): at each boundary the next clip's sound starts S
+  // seconds before its picture (J-cut), or the previous clip's sound
+  // runs S seconds past the picture change (L-cut). Sync is kept by
+  // taking S off the other stream too, so each boundary costs S
+  // seconds off the total — never silence, never a tail trim. The
+  // offset is quantized to whole frames of the first clip's fps, and
+  // a clip it takes from must be longer than the cut.
+  const hasAudioCut = audioLead !== null && audioLead !== undefined || audioLag !== null && audioLag !== undefined;
+  if (audioLead !== null && audioLead !== undefined && audioLag !== null && audioLag !== undefined) {
+    throw new MediaKitError("concat --audio-lead and --audio-lag are two different cuts: give one (J-cut starts the next clip's sound early, L-cut lets the previous clip's sound run late)", "INVALID_ARG");
+  }
+  if (hasAudioCut && fast === true) {
+    throw new MediaKitError("concat --fast (stream copy) cannot do a J-cut/L-cut — offsetting sound against picture needs re-encoding; omit --fast", "INVALID_ARG");
+  }
+  if (hasAudioCut && (transition !== null && transition !== undefined || transitions !== null && transitions !== undefined)) {
+    throw new MediaKitError("concat --audio-lead/--audio-lag need a plain cut — a J-cut or an L-cut is a plain cut, not a transition; omit --transition", "INVALID_ARG");
+  }
+  if (hasAudioCut) {
+    const firstVideo = metas.find((m) => m.video);
+    if (!firstVideo || metas.some((m) => !m.video)) {
+      throw new MediaKitError("concat --audio-lead/--audio-lag need video in every input — a J-cut/L-cut is defined by the picture/sound offset", "INVALID_ARG");
+    }
+    const fps = firstVideo.video.fps || 30;
+    const label = audioLead !== null && audioLead !== undefined ? "audio_lead" : "audio_lag";
+    const raw = num(audioLead !== null && audioLead !== undefined ? audioLead : audioLag, label, { min: 0 });
+    const cutFrames = Math.round(raw * fps);
+    if (cutFrames < 1) {
+      throw new MediaKitError(`${label} ${raw}s is shorter than one frame (${(1 / fps).toFixed(3)}s at ${fps}fps) — give at least one frame`, "INVALID_ARG");
+    }
+    const cutSeconds = +(cutFrames / fps).toFixed(3);
+    const shortest = Math.min(...clips.map((c) => c.effDur));
+    if (cutSeconds >= shortest) {
+      throw new MediaKitError(`${label} ${raw}s must be shorter than the shortest clip (${shortest}s) — it takes that much of a clip`, "INVALID_ARG");
+    }
+    return concatAudioCut({ inPaths, outPath, videoCodec, audioCodec, clips, metas, cutSeconds, cutFrames, lead: audioLead !== null && audioLead !== undefined, dryRun });
+  }
   const hasTrim = clips.some((c) => c.start !== null || c.end !== null);
   if (hasTrim && fast === true) {
     // Measured 2026-11-12: the concat demuxer's inpoint/outpoint does
@@ -4727,6 +4764,108 @@ async function concatTrimmed({ inPaths, outPath, videoCodec, audioCodec, clips, 
     ...(fastSkipped ? { fast_skipped: fastSkipped } : {}),
     ...(firstDisp ? { normalize_dimensions: `${tw}x${th}`, source_dimensions: `${firstDisp.width}x${firstDisp.height}`, source_rotation: firstDisp.rotation } : {}),
     ...info, duration_seconds: out.duration_seconds,
+    dimensions: out.video ? `${out.video.width}x${out.video.height}` : null,
+  };
+}
+
+/**
+ * Concat with a J-cut (--audio-lead) or L-cut (--audio-lag): at each
+ * boundary the sound cut lands `cut` seconds before (J) or after (L)
+ * the picture cut, while the sound stays in sync with the picture
+ * inside every clip. The trick, from kajisho5/ffmpeg-skill's join.py:
+ * take the cut off the OTHER stream too. J-cut: the incoming clip's
+ * picture loses its first `cut` frames (its sound starts on time, so
+ * by the time its picture appears the sound is already `cut` in), and
+ * the outgoing clip's sound loses its last `cut` samples. L-cut is
+ * the mirror: outgoing picture loses its last `cut` frames, incoming
+ * sound loses its first `cut` samples. Each boundary therefore costs
+ * exactly `cut` seconds off the total — for both streams, so the
+ * output is sum(durations) - cut*(n-1) with no silence gap and no
+ * tail trimmed. Trims are frame-exact (trim=start_frame/end_frame
+ * after the fps filter) and sample-exact (apad=whole_len +
+ * atrim=start_sample/end_sample at 48 kHz), and the two streams are
+ * concatenated separately (v=1:a=0 + v=0:a=1) because their per-clip
+ * windows differ. Always re-encodes; the caller refuses --fast and
+ * --transition before reaching here.
+ */
+async function concatAudioCut({ inPaths, outPath, videoCodec, audioCodec, clips, metas, cutSeconds, cutFrames, lead, dryRun = false }) {
+  const n = metas.length;
+  const firstDisp = displayDims(metas[0]);
+  const tw = firstDisp.width;
+  const th = firstDisp.height;
+  const fps = metas[0].video.fps || 30;
+  const cutSamples = Math.round(cutSeconds * 48000);
+  const graph = [];
+  // Per-clip windows, in output frames (video) and samples (audio).
+  // J-cut (lead): video loses cutFrames at the head of every clip but
+  // the first; audio loses cutSamples at the tail of every clip but
+  // the last. L-cut (lag): the mirror image.
+  const win = clips.map((c, i) => {
+    const frames = Math.round(c.effDur * fps);
+    const samples = Math.round(c.effDur * 48000);
+    const vs = lead && i > 0 ? cutFrames : 0;
+    const ve = !lead && i < n - 1 ? frames - cutFrames : frames;
+    const a0 = !lead && i > 0 ? cutSamples : 0;
+    const a1 = lead && i < n - 1 ? samples - cutSamples : samples;
+    return { frames, samples, vs, ve, a0, a1, videoLen: (ve - vs) / fps, audioLen: (a1 - a0) / 48000 };
+  });
+  metas.forEach((m, i) => {
+    const c = clips[i];
+    const w = win[i];
+    const s = +c.effStart.toFixed(3);
+    const e = +c.effEnd.toFixed(3);
+    graph.push(`[${i}:v]trim=start=${s}:end=${e},setpts=PTS-STARTPTS,scale=${tw}:${th}:force_original_aspect_ratio=decrease,pad=${tw}:${th}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=${fps}[v${i}]`);
+    if (w.vs > 0 || w.ve < w.frames) {
+      graph.push(`[v${i}]trim=start_frame=${w.vs}:end_frame=${w.ve}${w.vs > 0 ? ",setpts=PTS-STARTPTS" : ""}[vp${i}]`);
+    }
+    if (m.audio) {
+      graph.push(`[${i}:a]atrim=start=${s}:end=${e},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo[a${i}]`);
+    } else {
+      graph.push(`anullsrc=r=48000:cl=stereo,atrim=0:${c.effDur},asetpts=PTS-STARTPTS[a${i}]`);
+    }
+    // Pad the clip's audio to its full effective length first (an
+    // AAC stream can run a few samples short of its video), then cut
+    // the exact sample window — so the audio total matches the video
+    // total sample for sample.
+    graph.push(`[a${i}]apad=whole_len=${w.samples},atrim=${w.a0 > 0 ? `start_sample=${w.a0}:` : ""}end_sample=${w.a1}${w.a0 > 0 ? ",asetpts=PTS-STARTPTS" : ""}[ap${i}]`);
+  });
+  const vLabel = (i) => (win[i].vs > 0 || win[i].ve < win[i].frames ? `vp${i}` : `v${i}`);
+  graph.push(`${metas.map((_, i) => `[${vLabel(i)}]`).join("")}concat=n=${n}:v=1:a=0[vout]`);
+  graph.push(`${metas.map((_, i) => `[ap${i}]`).join("")}concat=n=${n}:v=0:a=1[aout]`);
+  const expected = +clips.reduce((acc, c) => acc + c.effDur, 0).toFixed(3) - +(cutSeconds * (n - 1)).toFixed(3);
+  const boundaries = win.slice(0, n - 1).map((_, k) => ({
+    join: k + 1,
+    video_seconds: +win.slice(0, k + 1).reduce((acc, w) => acc + w.videoLen, 0).toFixed(3),
+    audio_seconds: +win.slice(0, k + 1).reduce((acc, w) => acc + w.audioLen, 0).toFixed(3),
+  }));
+  const args = ["-y"];
+  for (const p of inPaths) args.push("-i", p);
+  args.push("-filter_complex", graph.join(";"));
+  args.push("-map", "[vout]", "-map", "[aout]", "-c:v", videoCodec, "-pix_fmt", "yuv420p", "-crf", "23", "-preset", "medium");
+  args.push("-c:a", audioCodec, ...audioBitrateArgs(audioCodec), "-movflags", "+faststart", outPath);
+  const shape = {
+    operation: "concat", inputs: inPaths, output: outPath, parts: concatParts(clips),
+    mode: "audio-cut",
+    ...(lead ? { audio_lead_seconds: cutSeconds } : { audio_lag_seconds: cutSeconds }),
+    expected_duration_seconds: +expected.toFixed(3),
+    boundaries,
+    normalize_dimensions: `${tw}x${th}`,
+    source_dimensions: `${firstDisp.width}x${firstDisp.height}`,
+    source_rotation: firstDisp.rotation,
+    dimensions: `${tw}x${th}`,
+  };
+  if (dryRun) {
+    return {
+      ...shape, dry_run: true, duration_seconds: null, size_bytes: null,
+      commands: [formatCommand(args)],
+      note: "Dry run: no file written. The printed command is the exact filter-graph join the real run executes.",
+    };
+  }
+  await run(FFMPEG, args);
+  const info = await fileInfo(outPath);
+  const out = await probe(outPath);
+  return {
+    ...shape, ...info, duration_seconds: out.duration_seconds,
     dimensions: out.video ? `${out.video.width}x${out.video.height}` : null,
   };
 }

@@ -8486,6 +8486,149 @@ const concatCliDry = await execFileAsync("node", [path.join(root, "bin/mediakit.
 const concatCliDryJson = JSON.parse(concatCliDry.stdout);
 checkOk(concatCliDryJson.dry_run === true && concatCliDryJson.mode === "fast" && !existsSync(path.join(root, "outputs/mcp-concat-cli-dry.mp4")), "CLI concat --dry-run prints dry_run JSON and writes nothing", concatCliDry.stdout.slice(0, 120));
 
+// J-cut / L-cut (lượt 241, ý kajisho5/ffmpeg-skill join.py
+// --audio-lead/--audio-lag): at each boundary the sound cut lands S
+// seconds before (J) or after (L) the picture cut, sync kept by
+// taking S off the other stream too, so each boundary costs S off the
+// total. Fixtures: jcut-a = red video + loud 440 Hz tone (mean
+// -27.1 dB), jcut-b = blue video + quiet 880 Hz tone (mean -47.1 dB),
+// both 640x360@30, 10s — the 20 dB gap locates the audio cut, the
+// red/blue flip locates the picture cut.
+const jcutDryRes = await client.callTool({
+  name: "concat",
+  arguments: {
+    inputs: [path.join(root, "test/jcut-a.mp4"), path.join(root, "test/jcut-b.mp4")],
+    output: path.join(root, "outputs/mcp-concat-jcut-dry.mp4"),
+    audio_lead: 1.02, dry_run: true,
+  },
+});
+const jcutDryJson = JSON.parse(jcutDryRes.content[0].text);
+checkOk(jcutDryJson.dry_run === true && jcutDryJson.mode === "audio-cut" && jcutDryJson.audio_lead_seconds === 1.033 && near(jcutDryJson.expected_duration_seconds, 18.967, 0.01) && jcutDryJson.duration_seconds === null && jcutDryJson.commands?.length === 1 && /trim=start_frame=31/.test(jcutDryJson.commands[0]) && /end_sample=430416/.test(jcutDryJson.commands[0]) && /concat=n=2:v=1:a=0/.test(jcutDryJson.commands[0]) && /concat=n=2:v=0:a=1/.test(jcutDryJson.commands[0]) && !existsSync(path.join(root, "outputs/mcp-concat-jcut-dry.mp4")), "concat dry-run (J-cut 1.02s) quantizes to 31 frames = 1.033s, expects 18.967s, prints the exact two-concat graph (frame-trimmed picture, sample-trimmed sound), writes nothing", JSON.stringify({ lead: jcutDryJson.audio_lead_seconds, expected: jcutDryJson.expected_duration_seconds }));
+const jcutRes = await client.callTool({
+  name: "concat",
+  arguments: {
+    inputs: [path.join(root, "test/jcut-a.mp4"), path.join(root, "test/jcut-b.mp4")],
+    output: path.join(root, "outputs/mcp-concat-jcut.mp4"),
+    audio_lead: 1,
+  },
+});
+const jcutJson = JSON.parse(jcutRes.content[0].text);
+console.log("concat J-cut:", jcutJson.mode, "| duration", jcutJson.duration_seconds, "| expected", jcutJson.expected_duration_seconds, "| boundaries", JSON.stringify(jcutJson.boundaries));
+checkOk(jcutJson.mode === "audio-cut" && jcutJson.audio_lead_seconds === 1 && near(jcutJson.duration_seconds, 19, 0.1) && near(jcutJson.expected_duration_seconds, 19, 0.01), "concat J-cut 1s runs 19s (10+10 minus 1 per boundary)", JSON.stringify({ mode: jcutJson.mode, dur: jcutJson.duration_seconds }));
+checkOk(JSON.stringify(jcutJson.boundaries) === JSON.stringify([{ join: 1, video_seconds: 10, audio_seconds: 9 }]), "concat J-cut reports the boundary: picture at 10s, sound at 9s", JSON.stringify(jcutJson.boundaries));
+const jcutLevelsRes = await client.callTool({
+  name: "audio_levels",
+  arguments: { input: path.join(root, "outputs/mcp-concat-jcut.mp4"), bucket_seconds: 0.5, top_n: 0 },
+});
+const jcutLevelsJson = JSON.parse(jcutLevelsRes.content[0].text);
+const jBucketBefore = jcutLevelsJson.buckets?.find((b) => b.start === 8.5);
+const jBucketAfter = jcutLevelsJson.buckets?.find((b) => b.start === 9);
+checkOk(jBucketBefore && near(jBucketBefore.rms_db, -30, 2) && jBucketAfter && near(jBucketAfter.rms_db, -50, 2), "concat J-cut sound switches at 9s: bucket [8.5,9) loud (-30 dB), [9,9.5) quiet (-50 dB)", JSON.stringify({ before: jBucketBefore?.rms_db, after: jBucketAfter?.rms_db }));
+const jRedBefore = await planeMean(path.join(root, "outputs/mcp-concat-jcut.mp4"), "100:100:270:130", "r", 9.5);
+const jRedAfter = await planeMean(path.join(root, "outputs/mcp-concat-jcut.mp4"), "100:100:270:130", "r", 10.5);
+checkOk(jRedBefore !== null && jRedBefore > 200 && jRedAfter !== null && jRedAfter < 50, "concat J-cut picture still shows clip A (red) at 9.5s and clip B (blue) at 10.5s — the picture cut is at 10s, 1s after the sound cut", `R@9.5=${jRedBefore} R@10.5=${jRedAfter}`);
+const lcutRes = await client.callTool({
+  name: "concat",
+  arguments: {
+    inputs: [path.join(root, "test/jcut-a.mp4"), path.join(root, "test/jcut-b.mp4")],
+    output: path.join(root, "outputs/mcp-concat-lcut.mp4"),
+    audio_lag: 1,
+  },
+});
+const lcutJson = JSON.parse(lcutRes.content[0].text);
+console.log("concat L-cut:", lcutJson.mode, "| duration", lcutJson.duration_seconds, "| boundaries", JSON.stringify(lcutJson.boundaries));
+checkOk(lcutJson.mode === "audio-cut" && lcutJson.audio_lag_seconds === 1 && near(lcutJson.duration_seconds, 19, 0.1) && near(lcutJson.expected_duration_seconds, 19, 0.01), "concat L-cut 1s runs 19s (10+10 minus 1 per boundary)", JSON.stringify({ mode: lcutJson.mode, dur: lcutJson.duration_seconds }));
+checkOk(JSON.stringify(lcutJson.boundaries) === JSON.stringify([{ join: 1, video_seconds: 9, audio_seconds: 10 }]), "concat L-cut reports the boundary: picture at 9s, sound at 10s", JSON.stringify(lcutJson.boundaries));
+const lcutLevelsRes = await client.callTool({
+  name: "audio_levels",
+  arguments: { input: path.join(root, "outputs/mcp-concat-lcut.mp4"), bucket_seconds: 0.5, top_n: 0 },
+});
+const lcutLevelsJson = JSON.parse(lcutLevelsRes.content[0].text);
+const lBucketBefore = lcutLevelsJson.buckets?.find((b) => b.start === 9.5);
+const lBucketAfter = lcutLevelsJson.buckets?.find((b) => b.start === 10);
+checkOk(lBucketBefore && near(lBucketBefore.rms_db, -30, 2) && lBucketAfter && near(lBucketAfter.rms_db, -50, 2), "concat L-cut sound switches at 10s: bucket [9.5,10) loud (-30 dB), [10,10.5) quiet (-50 dB)", JSON.stringify({ before: lBucketBefore?.rms_db, after: lBucketAfter?.rms_db }));
+const lRedBefore = await planeMean(path.join(root, "outputs/mcp-concat-lcut.mp4"), "100:100:270:130", "r", 8.5);
+const lRedAfter = await planeMean(path.join(root, "outputs/mcp-concat-lcut.mp4"), "100:100:270:130", "r", 9.5);
+checkOk(lRedBefore !== null && lRedBefore > 200 && lRedAfter !== null && lRedAfter < 50, "concat L-cut picture already shows clip B (blue) at 9.5s while clip A (red) is still on at 8.5s — the picture cut is at 9s, 1s before the sound cut", `R@8.5=${lRedBefore} R@9.5=${lRedAfter}`);
+// Three clips, J-cut 1s: two boundaries, 30 - 2 = 28s, picture
+// boundaries at 10/19, sound boundaries at 9/18.
+const jcut3Res = await client.callTool({
+  name: "concat",
+  arguments: {
+    inputs: [path.join(root, "test/jcut-a.mp4"), path.join(root, "test/jcut-b.mp4"), path.join(root, "test/jcut-a.mp4")],
+    output: path.join(root, "outputs/mcp-concat-jcut3.mp4"),
+    audio_lead: 1,
+  },
+});
+const jcut3Json = JSON.parse(jcut3Res.content[0].text);
+checkOk(jcut3Json.mode === "audio-cut" && near(jcut3Json.duration_seconds, 28, 0.1) && JSON.stringify(jcut3Json.boundaries) === JSON.stringify([{ join: 1, video_seconds: 10, audio_seconds: 9 }, { join: 2, video_seconds: 19, audio_seconds: 18 }]), "concat J-cut over 3 clips runs 28s with boundaries at picture 10/19, sound 9/18", JSON.stringify({ dur: jcut3Json.duration_seconds, boundaries: jcut3Json.boundaries }));
+// Refusals: both flags, --fast, --transition, cut >= shortest clip,
+// cut < 1 frame, audio-only inputs. CLI wiring: --audio-lead is an
+// accepted option (validateOpts would exit 2 on an unknown flag).
+const jcutBothRes = await client.callTool({
+  name: "concat",
+  arguments: {
+    inputs: [path.join(root, "test/jcut-a.mp4"), path.join(root, "test/jcut-b.mp4")],
+    output: path.join(root, "outputs/mcp-concat-jcut-both.mp4"),
+    audio_lead: 1, audio_lag: 1,
+  },
+});
+const jcutBothJson = JSON.parse(jcutBothRes.content[0].text);
+checkOk(jcutBothRes.isError === true && /two different cuts/.test(jcutBothJson.error ?? ""), "concat refuses audio_lead + audio_lag together", JSON.stringify(jcutBothJson));
+const jcutFastRes = await client.callTool({
+  name: "concat",
+  arguments: {
+    inputs: [path.join(root, "test/jcut-a.mp4"), path.join(root, "test/jcut-b.mp4")],
+    output: path.join(root, "outputs/mcp-concat-jcut-fast.mp4"),
+    audio_lead: 1, fast: true,
+  },
+});
+const jcutFastJson = JSON.parse(jcutFastRes.content[0].text);
+checkOk(jcutFastRes.isError === true && /cannot do a J-cut\/L-cut/.test(jcutFastJson.error ?? ""), "concat refuses audio_lead with fast=true (stream copy cannot offset sound against picture)", JSON.stringify(jcutFastJson));
+const jcutTransRes = await client.callTool({
+  name: "concat",
+  arguments: {
+    inputs: [path.join(root, "test/jcut-a.mp4"), path.join(root, "test/jcut-b.mp4")],
+    output: path.join(root, "outputs/mcp-concat-jcut-trans.mp4"),
+    audio_lead: 1, transition: "fade",
+  },
+});
+const jcutTransJson = JSON.parse(jcutTransRes.content[0].text);
+checkOk(jcutTransRes.isError === true && /plain cut, not a transition/.test(jcutTransJson.error ?? ""), "concat refuses audio_lead with a transition (a J-cut is a plain cut)", JSON.stringify(jcutTransJson));
+const jcutLongRes = await client.callTool({
+  name: "concat",
+  arguments: {
+    inputs: [path.join(root, "test/jcut-a.mp4"), path.join(root, "test/jcut-b.mp4")],
+    output: path.join(root, "outputs/mcp-concat-jcut-long.mp4"),
+    audio_lead: 10,
+  },
+});
+const jcutLongJson = JSON.parse(jcutLongRes.content[0].text);
+checkOk(jcutLongRes.isError === true && /shorter than the shortest clip/.test(jcutLongJson.error ?? ""), "concat refuses an audio_lead as long as the shortest clip", JSON.stringify(jcutLongJson));
+const jcutShortRes = await client.callTool({
+  name: "concat",
+  arguments: {
+    inputs: [path.join(root, "test/jcut-a.mp4"), path.join(root, "test/jcut-b.mp4")],
+    output: path.join(root, "outputs/mcp-concat-jcut-short.mp4"),
+    audio_lead: 0.01,
+  },
+});
+const jcutShortJson = JSON.parse(jcutShortRes.content[0].text);
+checkOk(jcutShortRes.isError === true && /shorter than one frame/.test(jcutShortJson.error ?? ""), "concat refuses an audio_lead shorter than one frame (0.01s at 30fps)", JSON.stringify(jcutShortJson));
+const jcutAudioOnlyRes = await client.callTool({
+  name: "concat",
+  arguments: {
+    inputs: [path.join(root, "test/mix-voice.mp3"), path.join(root, "test/quiet-source.mp3")],
+    output: path.join(root, "outputs/mcp-concat-jcut-audioonly.mp4"),
+    audio_lead: 1,
+  },
+});
+const jcutAudioOnlyJson = JSON.parse(jcutAudioOnlyRes.content[0].text);
+checkOk(jcutAudioOnlyRes.isError === true && /need video in every input/.test(jcutAudioOnlyJson.error ?? ""), "concat refuses audio_lead on audio-only inputs (a J-cut is defined by the picture/sound offset)", JSON.stringify(jcutAudioOnlyJson));
+const jcutCli = await execFileAsync("node", [path.join(root, "bin/mediakit.js"), "concat", path.join(root, "test/jcut-a.mp4"), path.join(root, "test/jcut-b.mp4"), "-o", path.join(root, "outputs/mcp-concat-jcut-cli.mp4"), "--audio-lead", "1", "--dry-run"]);
+const jcutCliJson = JSON.parse(jcutCli.stdout);
+checkOk(jcutCliJson.dry_run === true && jcutCliJson.mode === "audio-cut" && jcutCliJson.audio_lead_seconds === 1 && !existsSync(path.join(root, "outputs/mcp-concat-jcut-cli.mp4")), "CLI concat --audio-lead is an accepted option and prints the audio-cut dry run", jcutCli.stdout.slice(0, 120));
+
 // concat/pip/overlay on rotated phone clips (lượt 77): geometry is
 // measured on the DISPLAY frame, not the coded pixels. rotated.mp4
 // is stored 1280x720 with rotation 90 (displays 720x1280);

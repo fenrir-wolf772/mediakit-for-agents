@@ -622,7 +622,7 @@
       "family": "edit",
       "tier": "WRITE",
       "summary": "Join 2+ media files into one.",
-      "description": "Join 2+ media files into one. By default it probes the clips first: identical clips (codec, size, fps, pixel format, time_base, audio) are stream-copied with no re-encoding (fast, lossless); differing clips are re-encoded so the join still works — except a time_base mismatch, a display-size mismatch, or any rotation difference, which go through the filter graph instead of the demuxer, because the demuxer copies timestamps verbatim and stretches the join (measured 10s+10s → 116.9s) and applies the first clip's display-matrix rotation to every clip (an upright second clip came out rotated 90 degrees and stretched). Size is compared on display dimensions (what the viewer sees after autorotate): a clip stored 1280x720 with rotation 90 displays 720x1280, and fast=true additionally needs identical stored dims + rotation. Set fast=true to require the stream-copy path (errors with the exact mismatch if clips differ), or fast=false to always re-encode. Set transition (e.g. fade, wipeleft, dissolve, circlecrop) to crossfade between clips instead of a hard cut — clips are normalized to the first clip's display size/fps first, and the output is sum(durations) minus (n-1) x transition_duration. Per-clip trim: give an input as {file, start, end} (seconds or MM:SS) — trims always re-encode with exact cuts, and fast=true refuses them (stream-copy cuts snap to keyframes). Set dry_run=true to print the exact ffmpeg command that would run and write no file (the demuxer path also returns list_file + list_content — write the content to that path first, then run the printed command as-is; the transition and trim paths print one exact filter-graph command; mode/expected_duration are computed from the probes, so they are exact; duration/size report null — measured on the real output).",
+      "description": "Join 2+ media files into one. By default it probes the clips first: identical clips (codec, size, fps, pixel format, time_base, audio) are stream-copied with no re-encoding (fast, lossless); differing clips are re-encoded so the join still works — except a time_base mismatch, a display-size mismatch, or any rotation difference, which go through the filter graph instead of the demuxer, because the demuxer copies timestamps verbatim and stretches the join (measured 10s+10s → 116.9s) and applies the first clip's display-matrix rotation to every clip (an upright second clip came out rotated 90 degrees and stretched). Size is compared on display dimensions (what the viewer sees after autorotate): a clip stored 1280x720 with rotation 90 displays 720x1280, and fast=true additionally needs identical stored dims + rotation. Set fast=true to require the stream-copy path (errors with the exact mismatch if clips differ), or fast=false to always re-encode. Set transition (e.g. fade, wipeleft, dissolve, circlecrop) to crossfade between clips instead of a hard cut — clips are normalized to the first clip's display size/fps first, and the output is sum(durations) minus (n-1) x transition_duration. Per-clip trim: give an input as {file, start, end} (seconds or MM:SS) — trims always re-encode with exact cuts, and fast=true refuses them (stream-copy cuts snap to keyframes). J-cut / L-cut: audio_lead starts the next clip's sound that many seconds before its picture (the incoming picture loses that much off its head, the outgoing sound loses it off its tail); audio_lag lets the previous clip's sound run that many seconds past the picture change (the mirror image). Either one costs that many seconds per boundary off the total — the output is sum(durations) minus (n-1) x cut — and the sound stays in sync with the picture inside every clip. The cut is quantized to whole frames of the first clip's fps (the reported audio_lead_seconds / audio_lag_seconds is the quantized value), must be at least one frame and shorter than the shortest clip, needs video in every input, and refuses --fast and --transition. Set dry_run=true to print the exact ffmpeg command that would run and write no file (the demuxer path also returns list_file + list_content — write the content to that path first, then run the printed command as-is; the transition, trim and audio-cut paths print one exact filter-graph command; mode/expected_duration are computed from the probes, so they are exact; duration/size report null — measured on the real output).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -689,6 +689,14 @@
             "maximum": 10,
             "default": 1,
             "description": "Transition length in seconds (must be shorter than the shortest clip)"
+          },
+          "audio_lead": {
+            "type": "number",
+            "description": "J-cut in seconds: the next clip's sound starts this early (quantized to whole frames; costs this per boundary; refuses --fast/--transition and audio_lag)"
+          },
+          "audio_lag": {
+            "type": "number",
+            "description": "L-cut in seconds: the previous clip's sound runs this late (quantized to whole frames; costs this per boundary; refuses --fast/--transition and audio_lead)"
           },
           "fast": {
             "type": "boolean",
@@ -8025,5 +8033,5 @@
       }
     }
   ],
-  "spec_hash": "a5708e0dbadf3743c341a3f2355c23cac617ab4496751f3a8ceffe07194736f8"
+  "spec_hash": "c60d7db4bcea9b37760d12a0446a7d232748c2367bcb8e7878d9fc3724ee7646"
 }
