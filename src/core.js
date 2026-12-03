@@ -28711,6 +28711,14 @@ export async function deriveCutPlan(plan, cut, workDir) {
     ...base,
     voice: { path: voicePath, lead: 0, tail: 0, duration_seconds: voiceMeta.duration_seconds },
     captions,
+    // Provenance (lượt 238): the cut voice + captions are derived files
+    // in the render tmp dir, removed after the render. The receipt must
+    // name the SOURCE files instead — fingerprint_parts hash the sources,
+    // and verify re-hashes them — or every cut receipt fails verify as
+    // "missing" (found dogfooding the lượt 237 video: the teaser receipt
+    // failed with voice + captions missing while every part matched).
+    source_voice_path: plan.voice.path,
+    source_captions_path: plan.captions?.path ?? null,
   };
 }
 
@@ -30130,9 +30138,13 @@ export async function assemble({ manifestPath, mode = "validate", outputDir = nu
       fingerprint_parts: plan.fingerprint_parts,
       inputs: {
         manifest: manifestAbs,
-        voice: plan.voice.path,
+        // A cut render's plan.voice/captions are the derived tmp files
+        // (see deriveCutPlan); the receipt names the sources instead,
+        // or verify can never pass on a cut receipt — the tmp dir is
+        // gone by the time anyone verifies (lượt 238).
+        voice: plan.source_voice_path ?? plan.voice.path,
         music: plan.music?.path ?? null,
-        captions: plan.captions?.path ?? null,
+        captions: plan.source_captions_path ?? plan.captions?.path ?? null,
         sfx: plan.sfx.map((s) => s.file),
         shots: Object.fromEntries(plan.shots.map((s) => [s.id, {
           ...(s.source ? { source: s.source } : {}),

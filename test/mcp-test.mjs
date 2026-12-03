@@ -13586,6 +13586,15 @@ const cutsFinalLufs = await measureLufs(cutsFinalPath);
 const cutsReceipt = JSON.parse(await readFile(path.join(cutsOut, "assemble-receipt-teaser.json"), "utf8"));
 checkOk(cutsRenderJson.isError !== true && cutsRenderJson.cut === "teaser" && existsSync(cutsFinalPath) && near(parseFloat(cutsFinalProbe?.format?.duration), 6, 0.15) && cutsFinalFrames === 180 && cutsRenderJson.final?.frames === 180 && cutsFinalLufs !== null && near(cutsFinalLufs, -14, 0.5), "assemble render --cut teaser: final-teaser.mp4, 6s, exactly 180 frames at -14 LUFS", `duration=${cutsFinalProbe?.format?.duration} frames=${cutsFinalFrames} LUFS=${cutsFinalLufs}`);
 checkOk(cutsReceipt.cut === "teaser" && JSON.stringify(cutsReceipt.chapters) === JSON.stringify([{ title: "Intro", at_seconds: 0 }, { title: "Payoff", at_seconds: 3 }]) && cutsReceipt.final?.frames === 180 && cutsReceipt.shots_run === 2, "teaser receipt carries cut teaser, re-based chapters Intro@0 + Payoff@3, 180 frames, 2 shots run", JSON.stringify(cutsReceipt.chapters));
+// Lượt 238: a cut receipt must name the SOURCE voice/captions in its
+// inputs — the derived cut files live in the render tmp dir, which is
+// removed after the render, so a receipt pointing at them fails verify
+// as "missing" (the lượt 237 video's teaser receipt failed exactly so,
+// while every fingerprint part matched the sources).
+checkOk(cutsReceipt.inputs?.voice?.endsWith("mix-voice.mp3") && !cutsReceipt.inputs.voice.includes(".mediakit-assemble-tmp-") && existsSync(cutsReceipt.inputs.voice) && cutsReceipt.inputs?.captions?.endsWith("captions.srt") && !cutsReceipt.inputs.captions.includes(".mediakit-assemble-tmp-") && existsSync(cutsReceipt.inputs.captions), "teaser receipt inputs name the source voice + captions (not the deleted render-tmp cut files)", JSON.stringify(cutsReceipt.inputs));
+const cutsVerifyRes = await client.callTool({ name: "verify", arguments: { receipt: path.join(cutsOut, "assemble-receipt-teaser.json") } });
+const cutsVerifyJson = JSON.parse(cutsVerifyRes.content[0].text);
+checkOk(cutsVerifyJson.verdict === "pass" && cutsVerifyJson.changed === 0 && cutsVerifyJson.items?.every((i) => i.status === "matched"), "verify check passes on the teaser receipt (cut inputs now point at the sources)", JSON.stringify(cutsVerifyJson.items?.map((i) => `${i.name}:${i.status}`)));
 const cutsStatusRes = await client.callTool({ name: "assemble", arguments: { manifest_path: cutsStage.manifestPath, mode: "status", cut: "teaser", checkpoint_file: cutsLedger } });
 const cutsStatusJson = JSON.parse(cutsStatusRes.content[0].text);
 checkOk(cutsStatusJson.cut === "teaser" && cutsStatusJson.counts?.done === 2 && cutsStatusJson.counts?.pending === 0 && cutsStatusJson.resumable === true && cutsStatusJson.checkpoint_cut === "teaser", "assemble status --cut teaser on its ledger: 2/2 done, resumable", JSON.stringify(cutsStatusJson.counts));
