@@ -1884,7 +1884,15 @@ speed}`) while `assemble`, `zoom_pan` or `burn_captions` encode —
 one message per 500 ms plus the final `fraction: 1`. `fraction`
 is per encode step, so `step` counts the encode inside one tool
 call. Probe-only tools send nothing; a client that ignores
-logging is unaffected.
+logging is unaffected. Cancelling works the same way in reverse:
+a client that stops a stdio tool call (`notifications/cancelled`)
+kills the ffmpeg child behind it — the tool rejects with code
+`CANCELLED` (retryable), never `FFMPEG_FAILED`. The kill is
+SIGTERM first, then SIGKILL after 1.5s, because this ffmpeg
+build's `minterpolate` encode ignores SIGTERM; a plain SIGTERM
+would orphan exactly the slow jobs a user is most likely to
+cancel. Async jobs have their own cancel path (`job --cancel`);
+the HTTP sync endpoints have no client-cancel signal.
 
 ### 51. Pull media from the web with `download` — never with a bare ffmpeg URL input
 `download <url> -o <file>` is the only way to fetch media from the

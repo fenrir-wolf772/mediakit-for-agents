@@ -251,11 +251,15 @@ export class MediaKitError extends Error {
 
 // Wall-clock timing for one ffmpeg/ffprobe spawn (lượt 223): pure,
 // unit-tested without spawning. `err` is the execFile callback error
-// (null on success). A timeout kill is the only way our spawns die
-// by signal — execFile kills with SIGTERM past `timeout` (measured:
-// 200 ms timeout → {code: null, signal: "SIGTERM", killed: true}
-// after 212 ms) — so killed === true means timed_out. `signal` is
-// the signal that ended the child, null when it exited normally.
+// (null on success). A timeout kill used to be the only way our
+// spawns died by signal — execFile kills with SIGTERM past `timeout`
+// (measured: 200 ms timeout → {code: null, signal: "SIGTERM",
+// killed: true} after 212 ms) — so killed === true means timed_out.
+// Since lượt 242 a client cancel also kills by signal (execFile
+// SIGTERM on abort, runFfmpegWithProgress SIGTERM then SIGKILL after
+// 1.5s): an abort leaves killed false and the error code CANCELLED
+// instead. `signal` is the signal that ended the child, null when
+// it exited normally.
 export function timingForRun(startedMs, err = null) {
   return {
     duration_ms: Math.max(0, Date.now() - startedMs),
@@ -280,7 +284,10 @@ function runError(cmd, err, stderr, startedMs) {
 // Playlist-fetch failures stay non-retryable: ffmpeg's error text
 // does not say whether the cause was transient, so guessing true
 // would burn retries on a 404.
-const RETRYABLE_ERROR_CODES = new Set(["DOWNLOAD_TIMEOUT", "JOB_ADMISSION_LIMIT"]);
+// CANCELLED is retryable too: the client stopped the call, the work
+// itself was fine — re-issuing it after the user asks again can
+// succeed (lượt 242).
+const RETRYABLE_ERROR_CODES = new Set(["DOWNLOAD_TIMEOUT", "JOB_ADMISSION_LIMIT", "CANCELLED"]);
 
 export function errorRetryInfo(err) {
   const retryable = err?.retryable === true || RETRYABLE_ERROR_CODES.has(err?.code ?? "");
@@ -404,7 +411,58 @@ export function explainError(err, { tool = null, args = null } = {}) {
   return { kind: fixes.length ? fixes[0].kind : "none", fixes };
 }
 
-export function runCapture(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
+// MCP cancellation (lượt 242, ý Ashutos1997/ffmpeg-mcp-server
+// exec.ts): a client that stops a tool call must kill the ffmpeg
+// child, not just stop waiting for it. The signal rides the same
+// way as the progress sink below — a module-level slot the stdio
+// server sets around each tool call (stdio serves one call at a
+// time), and every spawn function also accepts an explicit
+// { signal } that wins over the slot. execFile kills the child with
+// SIGTERM when the signal aborts (its killSignal default);
+// runFfmpegWithProgress spawns directly, so it wires its own
+// listener and escalates to SIGKILL after 1.5s, the same grace
+// Ashutos1997 uses. A cancelled spawn rejects with code CANCELLED
+// (retryable — re-issuing the identical call can succeed), never
+// with FFMPEG_FAILED, so the envelope does not misreport a user
+// stop as an encoder failure.
+let abortSignal = null;
+export function setAbortSignal(signal) { abortSignal = signal instanceof AbortSignal ? signal : null; }
+export function getAbortSignal() { return abortSignal; }
+
+function cancelledError(cmd, startedMs, err = null) {
+  return new MediaKitError(`${cmd} cancelled by client`, "CANCELLED", { timing: timingForRun(startedMs, err) });
+}
+
+function spawnWasCancelled(signal, err) {
+  return signal?.aborted === true || err?.code === "ABORT_ERR" || err?.name === "AbortError";
+}
+
+// SIGTERM is not a reliable kill for this ffmpeg build: a
+// minterpolate encode ignores it (measured lượt 242 — alive 2s
+// after SIGTERM, dead on SIGKILL), while a testsrc encode dies on
+// SIGTERM — so a SIGTERM-only kill orphans the child exactly on the
+// slow jobs a user is most likely to cancel. Escalate to SIGKILL
+// 1.5s after an abort (or a timeout kill) while the child is still
+// alive — the same grace Ashutos1997's exec.ts uses. `child` is the
+// ChildProcess execFile returns. Returns { arm, isAlive }: arm is
+// idempotent and also fires when the signal is already aborted at
+// registration time (abort between the pre-check and the listener
+// would otherwise never escalate); the exit listener disarms a
+// pending timer so a clean exit never eats a stray SIGKILL.
+function armSigkillEscalation(child, signal) {
+  let killTimer = null;
+  const disarm = () => { if (killTimer !== null) { clearTimeout(killTimer); killTimer = null; } };
+  const arm = () => {
+    if (killTimer !== null) return;
+    killTimer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* already gone */ } }, 1500);
+  };
+  signal?.addEventListener("abort", arm, { once: true });
+  child.on("exit", disarm);
+  if (signal?.aborted) arm();
+  return { arm, isAlive: () => child.exitCode === null && child.signalCode === null };
+}
+
+export function runCapture(cmd, args, { timeoutMs = ffmpegTimeoutMs(), signal = getAbortSignal() } = {}) {
   // Like run(), but for non-ffmpeg helpers (the ASR python script):
   // same timeout/buffer discipline, a neutral error code, and the
   // helper's own stderr instead of an ffmpeg-labelled message.
@@ -412,29 +470,45 @@ export function runCapture(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
   // carries it on the error.
   return new Promise((resolve, reject) => {
     const startedMs = Date.now();
-    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+    if (signal?.aborted) { reject(cancelledError(cmd, startedMs)); return; }
+    const child = execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, signal: signal ?? undefined }, (err, stdout, stderr) => {
       if (err) {
+        if (spawnWasCancelled(signal, err)) {
+          if (escalation.isAlive()) escalation.arm();
+          reject(cancelledError(cmd, startedMs, err));
+          return;
+        }
+        if (err.killed === true && escalation.isAlive()) escalation.arm();
         const detail = (stderr || "").trim().split("\n").filter(Boolean).slice(-5).join(" | ");
         reject(new MediaKitError(`${cmd} failed: ${err.message}${detail ? ` — ${detail}` : ""}`, "ASR_FAILED", { timing: timingForRun(startedMs, err) }));
       } else {
         resolve({ stdout, stderr, ...timingForRun(startedMs) });
       }
     });
+    const escalation = armSigkillEscalation(child, signal);
   });
 }
 
-export function run(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
+export function run(cmd, args, { timeoutMs = ffmpegTimeoutMs(), signal = getAbortSignal() } = {}) {
   return new Promise((resolve, reject) => {
     const startedMs = Date.now();
+    if (signal?.aborted) { reject(cancelledError(cmd, startedMs)); return; }
     // -threads is an ffmpeg-only knob (ffprobe rejects it): inject
     // only for the ffmpeg binary, never for ffprobe/ASR helpers.
-    execFile(cmd, cmd === FFMPEG ? withFfmpegThreads(args) : args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const child = execFile(cmd, cmd === FFMPEG ? withFfmpegThreads(args) : args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, signal: signal ?? undefined }, (err, stdout, stderr) => {
       if (err) {
+        if (spawnWasCancelled(signal, err)) {
+          if (escalation.isAlive()) escalation.arm();
+          reject(cancelledError(cmd, startedMs, err));
+          return;
+        }
+        if (err.killed === true && escalation.isAlive()) escalation.arm();
         reject(runError(cmd, err, stderr, startedMs));
       } else {
         resolve({ stdout, stderr, ...timingForRun(startedMs) });
       }
     });
+    const escalation = armSigkillEscalation(child, signal);
   });
 }
 
@@ -442,16 +516,24 @@ export function run(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
 // string — for rawvideo pixel data, where decoding as text would
 // corrupt the bytes. Used by the extract_frames --dedup pass (16x16
 // gray thumbs, one decode, 256 bytes per frame).
-export function runRaw(cmd, args, { timeoutMs = ffmpegTimeoutMs() } = {}) {
+export function runRaw(cmd, args, { timeoutMs = ffmpegTimeoutMs(), signal = getAbortSignal() } = {}) {
   return new Promise((resolve, reject) => {
     const startedMs = Date.now();
-    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, encoding: "buffer" }, (err, stdout, stderr) => {
+    if (signal?.aborted) { reject(cancelledError(cmd, startedMs)); return; }
+    const child = execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, encoding: "buffer", signal: signal ?? undefined }, (err, stdout, stderr) => {
       if (err) {
+        if (spawnWasCancelled(signal, err)) {
+          if (escalation.isAlive()) escalation.arm();
+          reject(cancelledError(cmd, startedMs, err));
+          return;
+        }
+        if (err.killed === true && escalation.isAlive()) escalation.arm();
         reject(runError(cmd, err, (stderr || "").toString(), startedMs));
       } else {
         resolve({ stdout, stderr: (stderr || "").toString(), ...timingForRun(startedMs) });
       }
     });
+    const escalation = armSigkillEscalation(child, signal);
   });
 }
 
@@ -554,16 +636,20 @@ export function getProgressSink() { return progressSink; }
 // no progress sink installed — see setProgressSink above) this is
 // just run() — same args, same error shape — so callers can pass the
 // options through unconditionally.
-export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgress = null, timeoutMs = ffmpegTimeoutMs() } = {}) {
+export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgress = null, timeoutMs = ffmpegTimeoutMs(), signal = getAbortSignal() } = {}) {
   const sink = typeof onProgress === "function" ? onProgress : progressSink;
   if (!(totalSeconds > 0) || typeof sink !== "function") {
-    return run(FFMPEG, args, { timeoutMs });
+    return run(FFMPEG, args, { timeoutMs, signal });
   }
   const last = args[args.length - 1];
   if (typeof last !== "string" || last.startsWith("-")) {
     throw new MediaKitError("runFfmpegWithProgress needs the output file as the last argument", "INVALID_ARG");
   }
   const progressArgs = [...withFfmpegThreads(args.slice(0, -1)), "-progress", "pipe:1", "-nostats", last];
+  if (signal?.aborted) {
+    // Refuse before spawning: no child, no partial output.
+    return Promise.reject(cancelledError("ffmpeg", Date.now()));
+  }
   return new Promise((resolve, reject) => {
     const child = spawn(FFMPEG, progressArgs, { stdio: ["ignore", "pipe", "pipe"] });
     let stdoutBuf = "";
@@ -573,6 +659,24 @@ export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgr
     let lastEmit = 0;
     let lastFraction = -1;
     let settled = false;
+    let killTimer = null;
+    const onAbort = () => {
+      if (settled) return;
+      // The close handler below rejects with CANCELLED; SIGTERM
+      // first, SIGKILL after 1.5s if the child ignores it — the same
+      // grace Ashutos1997's exec.ts uses.
+      try { child.kill("SIGTERM"); } catch { /* already gone */ }
+      killTimer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* already gone */ } }, 1500);
+    };
+    const cleanupAbort = () => {
+      if (killTimer !== null) { clearTimeout(killTimer); killTimer = null; }
+      signal?.removeEventListener("abort", onAbort);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    // Abort between the pre-check above and the listener registration
+    // fires before the listener exists — re-check so a cancelled call
+    // never encodes to completion.
+    if (signal?.aborted) onAbort();
     const emit = (fraction, data, force = false) => {
       const now = Date.now();
       fraction = Math.min(1, Math.max(0, fraction));
@@ -592,6 +696,7 @@ export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgr
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
+      cleanupAbort();
       try { child.kill("SIGKILL"); } catch { /* already gone */ }
       reject(new MediaKitError(`ffmpeg timed out after ${timeoutMs} ms`, "FFMPEG_FAILED", { timing: { duration_ms: Math.max(0, Date.now() - startedMs), timed_out: true, signal: "SIGKILL" } }));
     }, timeoutMs);
@@ -627,12 +732,14 @@ export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgr
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      cleanupAbort();
       reject(new MediaKitError(`ffmpeg failed to start: ${err.message}`, "FFMPEG_FAILED", { timing: timingForRun(startedMs) }));
     });
-    child.on("close", (code, signal) => {
+    child.on("close", (code, killSignal) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      cleanupAbort();
       if (blockText) handleBlock(blockText);
       if (stderrBuf.trim()) {
         stderrLines.push(stderrBuf.trim());
@@ -641,9 +748,11 @@ export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgr
       if (code === 0) {
         emit(1, { frame: null, fps: null, speed: null, outTimeMs: null }, true);
         resolve({ stdout: "", stderr: stderrLines.join("\n"), ...timingForRun(startedMs) });
+      } else if (spawnWasCancelled(signal, null)) {
+        reject(cancelledError("ffmpeg", startedMs));
       } else {
         const detail = stderrLines.join(" | ");
-        reject(new MediaKitError(`ffmpeg failed: exited with code ${code}${detail ? ` — ${detail}` : ""}`, "FFMPEG_FAILED", { timing: { duration_ms: Math.max(0, Date.now() - startedMs), timed_out: false, signal: signal ?? null } }));
+        reject(new MediaKitError(`ffmpeg failed: exited with code ${code}${detail ? ` — ${detail}` : ""}`, "FFMPEG_FAILED", { timing: { duration_ms: Math.max(0, Date.now() - startedMs), timed_out: false, signal: killSignal ?? null } }));
       }
     });
   });

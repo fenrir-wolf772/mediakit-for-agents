@@ -38,7 +38,7 @@ const server = new McpServer(
 // wrapper enriches any isError result with the tool name + the exact
 // arguments the call carried (zod defaults already applied).
 const registerTool = server.tool.bind(server);
-server.tool = (name, description, schema, annotations, handler) => registerTool(name, description, schema, annotations, async (a) => {
+server.tool = (name, description, schema, annotations, handler) => registerTool(name, description, schema, annotations, async (a, extra) => {
   const startedAt = Date.now();
   // MCP logging (lượt 224, egoist follow-up "stream ffmpeg stderr
   // qua MCP logging"): install a progress sink around the call so
@@ -68,11 +68,21 @@ server.tool = (name, description, schema, annotations, handler) => registerTool(
     }).catch(() => { /* logging is advisory */ });
   };
   core.setProgressSink(sink);
+  // MCP cancellation (lượt 242, ý Ashutos1997/ffmpeg-mcp-server
+  // exec.ts): forward the client's abort signal (SDK `extra.signal`,
+  // fired when the client sends `notifications/cancelled`) down to
+  // core's spawn functions, so a stopped call kills its ffmpeg
+  // child instead of rendering to the end. Cleared in the same
+  // finally as the progress sink — stdio serves one call at a time,
+  // so one module-level slot is enough; the HTTP job path has its
+  // own cancel endpoint and never touches this slot.
+  core.setAbortSignal(extra?.signal ?? null);
   let res;
   try {
     res = await handler(a);
   } finally {
     core.setProgressSink(null);
+    core.setAbortSignal(null);
   }
   // Audit log (one JSONL line per call, files hashed): fire-and-
   // forget — hashing a big output must never delay the MCP reply,

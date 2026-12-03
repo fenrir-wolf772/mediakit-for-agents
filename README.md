@@ -79,6 +79,15 @@ progress (`assemble`, `zoom_pan`, `burn_captions`) send these;
 probe-only tools send nothing. Over HTTP the same progress is
 available as SSE on the job endpoint (see below).
 
+**Cancelling a running tool call:** over stdio, stopping the call
+(client `notifications/cancelled`) kills the ffmpeg child behind
+it — the tool rejects with code `CANCELLED` (retryable: re-issuing
+the identical call can succeed) instead of rendering to the end.
+The kill is SIGTERM first, then SIGKILL after 1.5s, because this
+ffmpeg build's `minterpolate` encode ignores SIGTERM. Async jobs
+have their own cancel path instead (`job --cancel <id>`); the
+HTTP sync endpoints have no client-cancel signal.
+
 ### MCP over HTTP — same tools, curl instead of a client
 
 `mediakit mcp --http [--port 3000] [--host 127.0.0.1]` serves the

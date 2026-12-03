@@ -17,7 +17,7 @@ import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, applySnappedBoundariesToPlan, assembleShotTimeoutMs, assembleTimeoutBlock, audioCreditsForFilm, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildHookSliceBed, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, computePlanAssumptions, computePlanQuestion, correctDuckThreshold, countClippedRuns, cutFingerprint, cutSheetRows, detectContent, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, deriveCutPlan, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, escapeHtml, escapeFilterPath, escapeMoviePath, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, lightCutPlan, listSceneTemplates, localTempoCurve, meanAbsDiffGray, normalizeAudioProvenance, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, pickLocalizedCut, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quantizeHookSliceToBeats, quietestWindow, recommendAudio, resnapRecommendedSfx, resolveFilmAudioForRender, resolveFilmCut, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, rebaseCaptionsForCut, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreBeatGrid, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapFilmBoundariesToBeat, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, applySnappedBoundariesToPlan, assembleShotTimeoutMs, assembleTimeoutBlock, audioCreditsForFilm, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildHookSliceBed, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, computePlanAssumptions, computePlanQuestion, correctDuckThreshold, countClippedRuns, cutFingerprint, cutSheetRows, detectContent, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, deriveCutPlan, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, errorRetryInfo, escapeHtml, escapeFilterPath, escapeMoviePath, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, lightCutPlan, listSceneTemplates, localTempoCurve, meanAbsDiffGray, normalizeAudioProvenance, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, pickLocalizedCut, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, setAbortSignal, getAbortSignal, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quantizeHookSliceToBeats, quietestWindow, recommendAudio, resnapRecommendedSfx, resolveFilmAudioForRender, resolveFilmCut, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, rebaseCaptionsForCut, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreBeatGrid, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapFilmBoundariesToBeat, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -3101,6 +3101,51 @@ const interpMciRes = await client.callTool({
 }, undefined, { timeout: 300000 });
 const interpMciJson = JSON.parse(interpMciRes.content[0].text);
 checkOk(interpMciJson.fps_after === 60 && interpMciJson.frames_after >= 115 && interpMciJson.frames_after <= 121, "interpolate mci gives ~120 frames for a 2s 60fps clip", `frames ${interpMciJson.frames_after}`);
+// MCP cancellation end-to-end (lượt 242, ý Ashutos1997 exec.ts):
+// the client aborts a slow mci interpolate mid-encode; the server
+// must kill the ffmpeg child (no process left carrying the output
+// path) and stay alive for the next call. mci on the 2s clip takes
+// ~18s, so aborting at ~1.5s proves the kill instead of the timeout.
+const cancelOut = path.join(root, "outputs/mcp-cancel-mci.mp4");
+const cancelCtl = new AbortController();
+const cancelStarted = Date.now();
+let cancelErr = null;
+const cancelP = client.callTool({
+  name: "interpolate",
+  arguments: { input: path.join(root, "outputs/mcp-interp-2s.mp4"), output: cancelOut, fps: 60, mode: "mci" },
+}, undefined, { signal: cancelCtl.signal, timeout: 300000 }).catch((e) => { cancelErr = e; });
+await new Promise((r) => setTimeout(r, 1500));
+cancelCtl.abort();
+await cancelP;
+const cancelElapsed = Date.now() - cancelStarted;
+checkOk(cancelErr !== null && /abort/i.test(cancelErr.message ?? "") && cancelElapsed < 15000, "MCP client abort rejects the slow interpolate call in well under its ~18s runtime", JSON.stringify({ message: cancelErr?.message ?? null, ms: cancelElapsed }));
+// Settle past the 1.5s SIGTERM→SIGKILL escalation before checking
+// for orphans, so a slow teardown cannot flake the assertion.
+await new Promise((r) => setTimeout(r, 2500));
+const { stdout: psOut } = await execFileAsync("ps", ["-eo", "args"]).catch(() => ({ stdout: "" }));
+checkOk(!psOut.split("\n").some((l) => l.includes("mcp-cancel-mci.mp4")), "no ffmpeg child still carries the cancelled output path (child killed, not orphaned)", psOut.split("\n").filter((l) => l.includes("mcp-cancel-mci")).join(" | ") || "(none)");
+const aliveRes = await client.callTool({ name: "probe", arguments: { input: path.join(root, "test/source.mp4") } });
+const aliveJson = JSON.parse(aliveRes.content[0].text);
+checkOk(near(aliveJson.duration_seconds, 10, 0.1), "server answers probe after a cancelled call (still alive)", JSON.stringify({ duration: aliveJson.duration_seconds }));
+await rm(cancelOut, { force: true }).catch(() => {});
+// SIGKILL escalation (lượt 242): this ffmpeg build's minterpolate
+// encode IGNORES SIGTERM (measured alive 2s after SIGTERM, dead on
+// SIGKILL), so run() must escalate or the child orphans. Direct
+// core-level proof on the same workload: abort a minterpolate run,
+// then check the child is really gone — not just the promise.
+const escOut = path.join(root, "outputs/mcp-cancel-esc.mp4");
+const escCtl = new AbortController();
+const escStarted = Date.now();
+let escErr = null;
+const escP = run("ffmpeg", ["-y", "-i", path.join(root, "outputs/mcp-interp-2s.mp4"), "-vf", "minterpolate=fps=60:mi_mode=mci", "-c:v", "libx264", "-crf", "23", "-preset", "medium", "-c:a", "copy", escOut], { signal: escCtl.signal }).catch((e) => { escErr = e; });
+setTimeout(() => escCtl.abort(), 500);
+await escP;
+const escElapsed = Date.now() - escStarted;
+checkOk(escErr?.code === "CANCELLED" && escElapsed < 10000, "run() aborts a minterpolate encode with CANCELLED (not a hang)", JSON.stringify({ code: escErr?.code, ms: escElapsed }));
+await new Promise((r) => setTimeout(r, 2500));
+const { stdout: escPsOut } = await execFileAsync("ps", ["-eo", "args"]).catch(() => ({ stdout: "" }));
+checkOk(!escPsOut.split("\n").some((l) => l.includes("mcp-cancel-esc.mp4")), "the SIGTERM-ignoring minterpolate child is gone after the 1.5s SIGKILL escalation (no orphan)", escPsOut.split("\n").filter((l) => l.includes("mcp-cancel-esc")).join(" | ") || "(none)");
+await rm(escOut, { force: true }).catch(() => {});
 
 // denoise: the fixture test/noisy.mp4 is a 5s loop of a photo with
 // sigma-10 Gaussian noise; test/noisy-clean.mp4 is the same loop
@@ -14867,6 +14912,55 @@ try {
   await run("ffmpeg", ["-y", "-f", "lavfi", "-i", "testsrc=duration=30:size=1280x720:rate=30", "-c:v", "libx264", "-preset", "veryfast", "-f", "null", "-"], { timeoutMs: 200 });
 } catch (e) { runTimeoutErr = e; }
 checkOk(runTimeoutErr?.code === "FFMPEG_FAILED" && runTimeoutErr?.timing?.timed_out === true && Number.isInteger(runTimeoutErr?.timing?.duration_ms) && runTimeoutErr.timing.duration_ms >= 150, "run() timeout rejects with FFMPEG_FAILED + timing.timed_out true (kill at 200ms; ffmpeg teardown after SIGTERM is slow with -threads, measured 821-1329ms, so only the >=150ms floor is asserted, and signal is NOT asserted — ffmpeg exits 255 after the kill, so err.signal is null, not SIGTERM)", JSON.stringify(runTimeoutErr?.timing));
+// MCP cancellation (lượt 242, ý Ashutos1997 exec.ts): an aborted
+// signal kills the child and rejects CANCELLED — never FFMPEG_FAILED
+// and never the full runtime. A 30s node sleep is the slowest
+// deterministic spawn (no ffmpeg variance in the timing).
+let runCancelErr = null;
+const runCancelCtl = new AbortController();
+const runCancelStarted = Date.now();
+const runCancelP = run(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { signal: runCancelCtl.signal }).catch((e) => { runCancelErr = e; });
+setTimeout(() => runCancelCtl.abort(), 150);
+await runCancelP;
+checkOk(runCancelErr?.code === "CANCELLED" && Date.now() - runCancelStarted < 10000 && runCancelErr?.timing?.timed_out === false, "run() with an aborted signal rejects CANCELLED in well under the 30s spawn lifetime (not FFMPEG_FAILED, not a timeout)", JSON.stringify({ code: runCancelErr?.code, ms: Date.now() - runCancelStarted, timing: runCancelErr?.timing }));
+let runCaptureCancelErr = null;
+const runCaptureCancelCtl = new AbortController();
+const runCaptureCancelStarted = Date.now();
+const runCaptureCancelP = runCapture(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { signal: runCaptureCancelCtl.signal }).catch((e) => { runCaptureCancelErr = e; });
+setTimeout(() => runCaptureCancelCtl.abort(), 150);
+await runCaptureCancelP;
+checkOk(runCaptureCancelErr?.code === "CANCELLED" && Date.now() - runCaptureCancelStarted < 10000, "runCapture() with an aborted signal rejects CANCELLED, not ASR_FAILED", JSON.stringify({ code: runCaptureCancelErr?.code, ms: Date.now() - runCaptureCancelStarted }));
+let runRawCancelErr = null;
+const runRawCancelCtl = new AbortController();
+const runRawCancelStarted = Date.now();
+const runRawCancelP = runRaw(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { signal: runRawCancelCtl.signal }).catch((e) => { runRawCancelErr = e; });
+setTimeout(() => runRawCancelCtl.abort(), 150);
+await runRawCancelP;
+checkOk(runRawCancelErr?.code === "CANCELLED" && Date.now() - runRawCancelStarted < 10000, "runRaw() with an aborted signal rejects CANCELLED, not FFMPEG_FAILED", JSON.stringify({ code: runRawCancelErr?.code, ms: Date.now() - runRawCancelStarted }));
+// Already-aborted: refuse without spawning anything.
+const alreadyAbortedCtl = new AbortController();
+alreadyAbortedCtl.abort();
+let alreadyAbortedErr = null;
+const alreadyAbortedStarted = Date.now();
+try { await run(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { signal: alreadyAbortedCtl.signal }); } catch (e) { alreadyAbortedErr = e; }
+checkOk(alreadyAbortedErr?.code === "CANCELLED" && Date.now() - alreadyAbortedStarted < 2000, "run() with an already-aborted signal rejects CANCELLED at once, without spawning", JSON.stringify({ code: alreadyAbortedErr?.code, ms: Date.now() - alreadyAbortedStarted }));
+// The module-level slot (what the stdio server sets around each tool
+// call) is consulted when no explicit signal is passed — and cleared
+// afterwards so a later call is not cancelled by a stale signal.
+let slotCancelErr = null;
+const slotCtl = new AbortController();
+setAbortSignal(slotCtl.signal);
+const slotStarted = Date.now();
+const slotP = run(process.execPath, ["-e", "setTimeout(() => {}, 30000)"]).catch((e) => { slotCancelErr = e; });
+setTimeout(() => slotCtl.abort(), 150);
+await slotP;
+setAbortSignal(null);
+checkOk(slotCancelErr?.code === "CANCELLED" && Date.now() - slotStarted < 10000 && getAbortSignal() === null, "run() without an explicit signal honours the module-level abort slot, and the slot clears after use", JSON.stringify({ code: slotCancelErr?.code, ms: Date.now() - slotStarted, slot: getAbortSignal() }));
+const slotAfterClear = await run(process.execPath, ["-e", "console.log('alive')"]);
+checkOk(/alive/.test(slotAfterClear.stdout ?? ""), "a call after the slot clears runs normally (no stale cancellation)", JSON.stringify({ out: (slotAfterClear.stdout ?? "").trim() }));
+// The envelope treats CANCELLED as retryable: re-issuing the
+// identical call after a user stop can succeed.
+checkOk(errorRetryInfo({ code: "CANCELLED" }).retryable === true && explainError({ code: "CANCELLED", message: "ffmpeg cancelled by client" }).kind === "retry", "CANCELLED is retryable in the envelope and explainError offers the retry fix", JSON.stringify(explainError({ code: "CANCELLED", message: "ffmpeg cancelled by client" })));
 const progressTimingOut = path.join(root, "outputs/mcp-progress-timing.mp4");
 const progressTiming = await runFfmpegWithProgress(["-y", "-f", "lavfi", "-i", "testsrc=duration=2:size=320x240:rate=30", "-c:v", "libx264", "-preset", "veryfast", progressTimingOut], { totalSeconds: 2, onProgress: () => {} });
 checkOk(Number.isInteger(progressTiming.duration_ms) && progressTiming.duration_ms >= 0 && progressTiming.timed_out === false && progressTiming.signal === null, "runFfmpegWithProgress success resolves with timing", JSON.stringify({ d: progressTiming.duration_ms, t: progressTiming.timed_out, s: progressTiming.signal }));
@@ -14876,6 +14970,18 @@ try {
   await runFfmpegWithProgress(["-y", "-f", "lavfi", "-i", "testsrc=duration=30:size=1280x720:rate=30", "-c:v", "libx264", "-preset", "veryfast", path.join(root, "outputs/mcp-progress-timing-timeout.mp4")], { totalSeconds: 30, onProgress: () => {}, timeoutMs: 150 });
 } catch (e) { progressTimeoutErr = e; }
 checkOk(progressTimeoutErr?.code === "FFMPEG_FAILED" && progressTimeoutErr?.timing?.timed_out === true && progressTimeoutErr?.timing?.signal === "SIGKILL" && Number.isInteger(progressTimeoutErr?.timing?.duration_ms) && progressTimeoutErr.timing.duration_ms >= 100, "runFfmpegWithProgress timeout rejects with timing.timed_out true + signal SIGKILL", JSON.stringify(progressTimeoutErr?.timing));
+// runFfmpegWithProgress cancellation: abort mid-encode — the spawn
+// path (not execFile) must also reject CANCELLED, well under the
+// 30s the encode would have taken.
+let progressCancelErr = null;
+const progressCancelCtl = new AbortController();
+const progressCancelStarted = Date.now();
+const progressCancelOut = path.join(root, "outputs/mcp-progress-cancel.mp4");
+const progressCancelP = runFfmpegWithProgress(["-y", "-f", "lavfi", "-i", "testsrc=duration=30:size=1280x720:rate=30", "-c:v", "libx264", "-preset", "veryfast", progressCancelOut], { totalSeconds: 30, onProgress: () => {}, signal: progressCancelCtl.signal }).catch((e) => { progressCancelErr = e; });
+setTimeout(() => progressCancelCtl.abort(), 300);
+await progressCancelP;
+checkOk(progressCancelErr?.code === "CANCELLED" && Date.now() - progressCancelStarted < 15000, "runFfmpegWithProgress with an aborted signal rejects CANCELLED in well under the 30s encode", JSON.stringify({ code: progressCancelErr?.code, ms: Date.now() - progressCancelStarted }));
+await rm(progressCancelOut, { force: true }).catch(() => {});
 await rm(path.join(root, "outputs/mcp-progress-timing-timeout.mp4"), { force: true }).catch(() => {});
 
 // Template slot metadata (lượt 162, idea: mcp-video-editor's
