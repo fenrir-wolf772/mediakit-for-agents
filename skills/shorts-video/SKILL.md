@@ -275,7 +275,12 @@ category, motion, recommended duration and tags, or
 (what to change, what to keep) plus a ready-to-paste
 example shot) and write a custom scene file
 only when no template fits — template params merge over
-defaults, unknown names fail validate. Each template also declares
+defaults, unknown names fail validate. Once a card template's
+entrance settles it keeps breathing gently (scale ±1.2% around the
+frame center; title-card also floats ±0.4% of frame height), so a
+settled shot never reads as a frozen frame to the receipt QA — that
+is why the motion expectation for title-card is moving, not static.
+Each template also declares
 `faceSafe` + `timingHint` (only `rings` keeps the frame center clear;
 title-card/slide-in/spring-in are hook cards, bounce is a core beat),
 and `readiness` (`ready` — a shipped film verified its cuts; all

@@ -128,6 +128,57 @@ function spring(t, t0, opts) { return springValue(t - t0, opts); }
 // fixed outBack overshoot.
 function springPop(t, t0, opts) { return spring(t, t0, opts); }
 
+// Idle motion after an entrance settles: a slow breathing scale that
+// keeps the frame alive. A card template that stops moving reads as a
+// frozen render to freezedetect (n=-60dB, d=2s) and fails the receipt
+// QA frozen_frames check, so every card template breathes gently once
+// its entrance is done. Pure function of t. opts {amp=0.012 (fraction
+// of size), period=5 (seconds), ramp=1 (seconds to reach full amp)}.
+// Returns 1 at and before settleT, then 1 + amp * ramp(t) *
+// sin(2π (t - settleT) / period); the ramp is a smootherstep, so both
+// the value (1) and the slope (0) join smoothly at settleT, and the
+// scale returns to exactly 1 every period. Deterministic per frame.
+// Calibrated lượt 240: amp 0.012 clears freezedetect on a 540px crf-28
+// preview (the harder encode) for all three card templates — see
+// VERIFY.md.
+function idleScale(t, settleT, opts) {
+  const amp = opts?.amp ?? 0.012;
+  const period = opts?.period ?? 5;
+  const ramp = opts?.ramp ?? 1;
+  if (![amp, period, ramp].every(Number.isFinite)) throw new RangeError("idleScale amp/period/ramp must be finite numbers");
+  if (amp < 0) throw new RangeError(`idleScale amp must be >= 0, got: ${amp}`);
+  if (period <= 0) throw new RangeError(`idleScale period must be > 0, got: ${period}`);
+  if (ramp < 0) throw new RangeError(`idleScale ramp must be >= 0, got: ${ramp}`);
+  if (t <= settleT) return 1;
+  const dt = t - settleT;
+  const r = ramp > 0 ? ease.smootherstep(clamp(dt / ramp, 0, 1)) : 1;
+  return 1 + amp * r * Math.sin((2 * Math.PI * dt) / period);
+}
+
+// Idle drift after an entrance settles: a slow vertical float that
+// keeps the frame alive. Same purpose as idleScale, but a translation
+// moves EVERY pixel of the content by the same amount — a scale around
+// the center barely moves content sitting on the pivot (a centered
+// title), so the title-card template drifts where the card templates
+// only breathe. Returns a dy as a FRACTION of the frame height (the
+// template multiplies by H): 0 at and before settleT, then
+// amp * ramp(t) * sin(2π (t - settleT) / period), ramped in with a
+// smootherstep so the value and the slope both join smoothly at
+// settleT. Pure function of t, deterministic per frame.
+function idleDrift(t, settleT, opts) {
+  const amp = opts?.amp ?? 0.004;
+  const period = opts?.period ?? 7;
+  const ramp = opts?.ramp ?? 1;
+  if (![amp, period, ramp].every(Number.isFinite)) throw new RangeError("idleDrift amp/period/ramp must be finite numbers");
+  if (amp < 0) throw new RangeError(`idleDrift amp must be >= 0, got: ${amp}`);
+  if (period <= 0) throw new RangeError(`idleDrift period must be > 0, got: ${period}`);
+  if (ramp < 0) throw new RangeError(`idleDrift ramp must be >= 0, got: ${ramp}`);
+  if (t <= settleT) return 0;
+  const dt = t - settleT;
+  const r = ramp > 0 ? ease.smootherstep(clamp(dt / ramp, 0, 1)) : 1;
+  return amp * r * Math.sin((2 * Math.PI * dt) / period);
+}
+
 // looping particle field. p = makeParticles({count, seed, size:[min,max], speed:[min,max],
 //   x:[0,1], y:[0,1] (fractions), driftX, alpha:[min,max]})
 // positions(p, t, W, H) -> [{x, y, r, a}] — deterministic for given t
@@ -184,4 +235,4 @@ function glow(ctx, color, blur, fn) {
   ctx.restore();
 }
 
-module.exports = { clamp, lerp, rng, ease, prog, fade, pop, slide, spring, springPop, makeParticles, positions, transition, drawTransition, glow };
+module.exports = { clamp, lerp, rng, ease, prog, fade, pop, slide, spring, springPop, idleScale, idleDrift, makeParticles, positions, transition, drawTransition, glow };

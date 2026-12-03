@@ -25724,10 +25724,12 @@ export const PREVIEW_SHOT_STOP_REASON = "no_improvement_2_rounds";
 // mismatches — a motion template that renders fully static, or a
 // title template that reads moving for the whole window — so a
 // template whose entrance settles (slide-in, spring-in) is never
-// flagged for being mostly-static, and a title card is never flagged
-// for its brief entrance.
+// flagged for being mostly-static. Since lượt 240 every card template
+// breathes after it settles (fx.idleScale / fx.idleDrift), a title
+// card reads "moving" on both windows too — its old static
+// expectation was retired with the frozen-frame fix, not relaxed.
 export const PREVIEW_SHOT_MOTION_EXPECTATIONS = {
-  "title-card": ["static", "mostly-static"],
+  "title-card": ["moving", "mostly-static"],
   bounce: ["moving"],
   "slide-in": ["moving", "mostly-static"],
   "spring-in": ["moving", "mostly-static"],

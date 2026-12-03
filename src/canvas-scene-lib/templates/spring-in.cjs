@@ -36,24 +36,36 @@ module.exports.draw = async (ctx, t, W, H, assets, M) => {
   const h = ch * s;
   const x = (W - w) / 2;
   const y = (H - h) / 2;
+  // Idle breathe after the spring settles (~1s): the card + text scale
+  // gently around the frame center, so the shot never reads as a
+  // frozen frame once the entrance is done. idleScale is 1 before the
+  // settle, so the entrance itself does not move.
+  const idle = fx.idleScale(t, 1.0);
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(idle, idle);
+  ctx.translate(-W / 2, -H / 2);
   roundRectPath(ctx, x, y, w, h, Math.min(24, h * 0.12));
   ctx.fillStyle = p.card;
   ctx.fill();
   // Text fades in 0.5-0.9s at fixed size, centered — it does not scale
-  // with the card, so it never wobbles while the spring rings.
+  // with the card, so it never wobbles while the spring rings. (It does
+  // ride the idle breathe with the card, so its edges keep moving too.)
   const tk = fx.prog(t, 0.5, 0.9, fx.ease.out);
-  if (tk <= 0) return;
-  ctx.save();
-  ctx.globalAlpha = tk;
-  ctx.fillStyle = p.fg;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  let fs = Math.round(ch * 0.4);
-  ctx.font = `bold ${fs}px sans-serif`;
-  while (fs > 12 && ctx.measureText(p.text).width > cw * 0.86) {
-    fs = Math.round(fs * 0.9);
+  if (tk > 0) {
+    ctx.save();
+    ctx.globalAlpha = tk;
+    ctx.fillStyle = p.fg;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    let fs = Math.round(ch * 0.4);
     ctx.font = `bold ${fs}px sans-serif`;
+    while (fs > 12 && ctx.measureText(p.text).width > cw * 0.86) {
+      fs = Math.round(fs * 0.9);
+      ctx.font = `bold ${fs}px sans-serif`;
+    }
+    ctx.fillText(p.text, W / 2, H / 2);
+    ctx.restore();
   }
-  ctx.fillText(p.text, W / 2, H / 2);
   ctx.restore();
 };

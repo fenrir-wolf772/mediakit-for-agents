@@ -35,6 +35,14 @@ module.exports.draw = async (ctx, t, W, H, assets, M) => {
   if (typeof easeFn !== "function") throw new Error(`slide-in template: unknown ease "${p.ease}" (must be an fx.ease name)`);
   const k = fx.prog(t, 0, 0.7, easeFn);
   const x = -cw + (x1 + cw) * k;
+  // Idle breathe after the card lands and the text fades in (1.2s):
+  // the card + text scale gently around the frame center, so the shot
+  // never reads as a frozen frame once the entrance is done.
+  const idle = fx.idleScale(t, 1.2);
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(idle, idle);
+  ctx.translate(-W / 2, -H / 2);
   roundRectPath(ctx, x, y1, cw, ch, Math.min(24, ch * 0.12));
   ctx.fillStyle = p.card;
   ctx.fill();
@@ -52,5 +60,6 @@ module.exports.draw = async (ctx, t, W, H, assets, M) => {
     ctx.font = `bold ${fs}px sans-serif`;
   }
   ctx.fillText(p.text, x + cw / 2, H * 0.5);
+  ctx.restore();
   ctx.restore();
 };

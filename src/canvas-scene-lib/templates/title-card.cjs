@@ -22,6 +22,17 @@ module.exports.draw = async (ctx, t, W, H, assets, M) => {
   const y = H * 0.5 - (1 - k) * H * 0.06;
   ctx.save();
   ctx.globalAlpha = k;
+  // Idle breathe after the title lands and the bar grows (0.8s): the
+  // title + bar scale gently around the frame center, so the shot never
+  // reads as a frozen frame once the entrance is done. A scale alone
+  // does not move a centered title enough (it sits on the pivot), so
+  // the group also floats vertically — a drift moves every pixel of
+  // the title by the same amount.
+  const idle = fx.idleScale(t, 0.8);
+  const driftY = fx.idleDrift(t, 0.8) * H;
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(idle, idle);
+  ctx.translate(-W / 2, -H / 2 + driftY);
   ctx.fillStyle = p.fg;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";

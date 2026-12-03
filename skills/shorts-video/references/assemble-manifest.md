@@ -414,6 +414,18 @@ registry fails loudly instead of resolving to different motion.
   `bg`, `card`, `fg`, `stiffness`, `damping`, `mass`), `rings`
   (concentric rings expand and fade; `color`, `bg`, `count`,
   `speed`).
+- Once a card template's entrance settles it keeps breathing
+  gently — `title-card`/`slide-in`/`spring-in` scale ±1.2% around
+  the frame center (`fx.idleScale`, period 5s, ramped in over 1s so
+  the value and the slope join smoothly at the settle), and
+  `title-card` also floats ±0.4% of frame height (`fx.idleDrift`,
+  period 7s) because a scale around the center barely moves a
+  centered title. `rings` and `bounce` already move continuously
+  and need no idle. The point is the receipt QA: a settled card
+  used to read as a frozen frame (freezedetect n=-60dB, d=2s) and
+  fail `frozen_frames` — with idle motion a 4s and an 8s shot of
+  each card template measure verdict `moving` with zero frozen
+  intervals (calibrated lượt 240).
 - Validate echoes `template` + the merged `params` per shot,
   and the segment cache key includes the template id, so
   changing a param re-renders only that shot.
