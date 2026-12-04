@@ -2054,9 +2054,9 @@ export const TOOL_DEFS = [
   {
     name: "batch",
     tier: "WRITE",
-    description: "Apply ONE operation to many files matching a glob under a folder, in one call: loudness, resize, reframe, compress, convert, normalize, extract_audio, reverse, rotate, boomerang, make_loopable, freeze, grade, fit, trim, silence, chroma_key, cut_words, remove_retakes, smart_cut, clean_voice, slideshow, hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness or gate — the same args for every file. Outputs are named <stem>-<operation>.<ext> under the output directory, mirroring the input tree. Returns one row per file (input order) with status ok/error/cached/skipped plus counts, so a failure in one file never hides the rest. Unchanged files are skipped via a content-hash cache (.mediakit-batch-cache.json in the output dir, verified against the output's size + sha256); jobs runs up to 8 files at once under one shared timeout_seconds budget; dry_run lists the planned outputs and writes nothing. cut_words, remove_retakes, smart_cut and search_words find each clip's words file by convention (<words_dir>/<stem>.words.json, default the input's own folder) — a clip with no words file fails its own row only. clean_voice writes .wav always (48 kHz mono float), whatever the input was, and a take whose plan needs clearvoice/sr fails its own row (pass steps without them to clean anyway). slideshow is the exception: a SET operation — the whole matched set of images (2-32) becomes ONE slideshow video (output_name, default slideshow.mp4) instead of one output per file, and the per-file cache does not apply. hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness and gate are the probe-only exceptions: they write no file (output is null, output_suffix is null) — the measurement comes back in each row's result, and the cache stores that result instead of a file. gate is the odd one: a row whose assertions fail comes back status error with code GATE_FAILED instead of ok, so a batch of gates is a pass/fail report per file. Exit codes follow harken's scheme: the summary carries exit_code — 0 when every row is done/cached/skipped, 1 when any row failed — and the CLI exits with that code (2 for input errors: unknown operation, bad pattern/args, no matches), printing 'batch complete: X done, Y cached, Z skipped, W failed (of N)' to stderr. batch-manifest.jsonl streams one JSON line per finished row (completion order, index = the row's position in input order) as rows complete, so a batch killed mid-run still leaves a partial record; it is fresh-truncated each run so it always matches that run's batch-manifest.json.",
+    description: "Apply ONE operation to many files matching a glob under a folder, in one call: loudness, resize, reframe, compress, convert, normalize, extract_audio, waveform, reverse, rotate, boomerang, make_loopable, freeze, grade, fit, trim, silence, chroma_key, cut_words, remove_retakes, smart_cut, clean_voice, slideshow, hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness or gate — the same args for every file. Outputs are named <stem>-<operation>.<ext> under the output directory, mirroring the input tree. Returns one row per file (input order) with status ok/error/cached/skipped plus counts, so a failure in one file never hides the rest. Unchanged files are skipped via a content-hash cache (.mediakit-batch-cache.json in the output dir, verified against the output's size + sha256); jobs runs up to 8 files at once under one shared timeout_seconds budget; dry_run lists the planned outputs and writes nothing. cut_words, remove_retakes, smart_cut and search_words find each clip's words file by convention (<words_dir>/<stem>.words.json, default the input's own folder) — a clip with no words file fails its own row only. clean_voice writes .wav always (48 kHz mono float), whatever the input was, and a take whose plan needs clearvoice/sr fails its own row (pass steps without them to clean anyway). slideshow is the exception: a SET operation — the whole matched set of images (2-32) becomes ONE slideshow video (output_name, default slideshow.mp4) instead of one output per file, and the per-file cache does not apply. hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness and gate are the probe-only exceptions: they write no file (output is null, output_suffix is null) — the measurement comes back in each row's result, and the cache stores that result instead of a file. gate is the odd one: a row whose assertions fail comes back status error with code GATE_FAILED instead of ok, so a batch of gates is a pass/fail report per file. Exit codes follow harken's scheme: the summary carries exit_code — 0 when every row is done/cached/skipped, 1 when any row failed — and the CLI exits with that code (2 for input errors: unknown operation, bad pattern/args, no matches), printing 'batch complete: X done, Y cached, Z skipped, W failed (of N)' to stderr. batch-manifest.jsonl streams one JSON line per finished row (completion order, index = the row's position in input order) as rows complete, so a batch killed mid-run still leaves a partial record; it is fresh-truncated each run so it always matches that run's batch-manifest.json.",
     schema: {
-    operation: z.enum(["loudness", "resize", "reframe", "compress", "convert", "normalize", "extract_audio", "reverse", "rotate", "boomerang", "make_loopable", "freeze", "grade", "fit", "trim", "silence", "chroma_key", "cut_words", "remove_retakes", "smart_cut", "clean_voice", "slideshow", "hook", "bpm", "beat_grid", "tempo_drift", "audio_levels", "search_words", "measure_pace", "highlights", "sharpness", "gate"]).describe("The operation to apply to every matched file"),
+    operation: z.enum(["loudness", "resize", "reframe", "compress", "convert", "normalize", "extract_audio", "waveform", "reverse", "rotate", "boomerang", "make_loopable", "freeze", "grade", "fit", "trim", "silence", "chroma_key", "cut_words", "remove_retakes", "smart_cut", "clean_voice", "slideshow", "hook", "bpm", "beat_grid", "tempo_drift", "audio_levels", "search_words", "measure_pace", "highlights", "sharpness", "gate"]).describe("The operation to apply to every matched file"),
     pattern: z.string().min(1).describe("Glob matched against paths under input_dir: **/*.mp4 for every mp4 at any depth, sub/*.mp4 for one folder, or a bare *.mp4 (matches the basename at any depth)"),
     input_dir: pathSchema.describe("Folder to search under (recursive; hidden dirs, .git, node_modules and .next are skipped)"),
     output_dir: pathSchema.describe("Directory to write outputs + batch-manifest.json + batch-manifest.jsonl into (created if needed; files under it are never treated as inputs)"),
@@ -3085,7 +3085,7 @@ export const TOOL_DEFS = [
   {
     name: "list_operations",
     tier: "READ",
-    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 113 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+    description: "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 114 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
     schema: {
     family: z.enum(["inspect", "edit", "text", "image", "assemble", "meta"]).optional().describe("Narrow to one family; omit for the whole catalog"),
   },
@@ -3390,6 +3390,33 @@ export const TOOL_DEFS = [
       return core.editSessionStatus({ manifestPath: a.manifest_path });
     }),
   },
+
+  {
+    name: "waveform",
+    tier: "WRITE",
+    description: "Render the sound as a picture — one PNG waveform from showwavespic (Ashutos1997/ffmpeg-mcp-server's generate_waveform idea, re-implemented for MediaKit) — so the director can SEE a voice/music bed in one glance instead of reading audio_levels numbers. Mono-downmixes first (a stereo bed draws one wave), draws on a black background in one hex color (default #6366F1), 1200x280 by default. The drawing is measured on disk: the PNG is probed for its exact dimensions and decoded to raw RGB to count lit pixels (drawn: wave_pixels, mean_wave_height_px, columns_with_wave) — silence draws nothing at all (0 wave pixels on a 12s silence file vs 21,391 on a 9s test tone at 1200x280), so wave_pixels == 0 means the window is silent, not that the render failed. --start/--end render one window of a longer take; --split-channels draws a lane per channel instead of the mono mix; --scale log/sqrt lifts quiet passages (lin is the default). --include-base64 returns the PNG inline (off by default so stdout stays small; skipped with a note past the 2 MB cap). No output given: <stem>_waveform.png next to the input. Refuses an input with no audio stream, a bad hex color, or a start past the end. --dry-run prints the exact ffmpeg command and writes no file.",
+    schema: {
+    input: pathSchema.describe("Audio or video file with an audio stream (a still image or a muted clip is refused)"),
+    output: pathSchema.optional().describe("Output .png file (default: <stem>_waveform.png next to the input)"),
+    width: z.number().int().min(80).max(3840).optional().describe("Image width in pixels (default 1200)"),
+    height: z.number().int().min(40).max(2160).optional().describe("Image height in pixels (default 280)"),
+    color: z.string().min(1).optional().describe("Wave color as hex: #RRGGBB or 0xRRGGBB (default #6366F1) — names are refused so the same call always draws the same color"),
+    scale: z.enum(["lin", "log", "sqrt"]).optional().describe("Amplitude scale: lin (default), log or sqrt — log/sqrt lift quiet passages"),
+    split_channels: z.boolean().optional().describe("Draw one lane per channel instead of the mono mix (default false)"),
+    start: z.union([z.number(), z.string()]).optional().describe("Window start in seconds or MM:SS (default: file start)"),
+    end: z.union([z.number(), z.string()]).optional().describe("Window end in seconds or MM:SS (default: file end)"),
+    include_base64: z.boolean().optional().describe("Return the PNG base64 inline (default false; skipped with a note past the 2 MB cap)"),
+    dry_run: z.boolean().optional().describe("Print the exact ffmpeg command and write no file (default false)"),
+  },
+    handler: async (a) => safe(() => core.waveform({
+      input: a.input, output: a.output ?? null,
+      width: a.width ?? null, height: a.height ?? null,
+      color: a.color ?? null, scale: a.scale ?? "lin",
+      splitChannels: a.split_channels ?? false,
+      start: a.start ?? null, end: a.end ?? null,
+      includeBase64: a.include_base64 ?? false, dryRun: a.dry_run ?? false,
+    })),
+  },
 ];
 
 // ---------------------------------------------------------------- safety tiers
@@ -3443,7 +3470,7 @@ export function listSafetyTiers() {
 }
 
 // ---------------------------------------------------------------- progressive discovery
-// The catalog is 113 tools and tools/list dumps the full JSON schema
+// The catalog is 114 tools and tools/list dumps the full JSON schema
 // of every one on every turn — kinocut's answer is progressive
 // discovery: a compact list first, full schema only for the tools
 // actually used (lượt 147, idea: KyaniteLabs/kinocut
@@ -3491,10 +3518,10 @@ export const TOOL_FAMILY_OF = {
   // text (7)
   transcribe: "text", convert_captions: "text", generate_srt: "text", chunk_captions: "text",
   titlecard: "text", intro: "text", align_voice: "text",
-  // image (9)
+  // image (10)
   thumbnail: "image", frames: "image", extract_frames: "image", preview_compare: "image", image_to_video: "image",
-  slideshow: "image", export_gif: "image", svg_animate: "image", demo_frames: "image",
-  // assemble (21)
+  slideshow: "image", export_gif: "image", svg_animate: "image", demo_frames: "image", waveform: "image",
+  // assemble (22)
   assemble: "assemble", manifest: "assemble", patch_manifest: "assemble",
   init_project: "assemble", export_timeline: "assemble", job: "assemble",
   release_checkpoint: "assemble", package: "assemble", publish_kit: "assemble",

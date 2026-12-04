@@ -223,6 +223,23 @@ const COMMANDS = {
       ["-o, --output", "Output .gif file (required)"],
     ],
   },
+  waveform: {
+    usage: "mediakit waveform <input> [-o <output.png>] [--width 1200] [--height 280] [--color #6366F1] [--scale lin|log|sqrt] [--split-channels] [--start <s|MM:SS>] [--end <s|MM:SS>] [--include-base64] [--dry-run]",
+    desc: "Render the sound as a picture — one PNG waveform (showwavespic). The drawing is measured on disk (probe dims + raw-RGB count of lit pixels); silence draws nothing (0 wave pixels), so wave_pixels == 0 means the window is silent. No -o given: <stem>_waveform.png next to the input. --dry-run prints the exact ffmpeg command and writes no file.",
+    args: [{ name: "input", required: true }],
+    options: [
+      ["--width", "Image width in pixels (default 1200)"],
+      ["--height", "Image height in pixels (default 280)"],
+      ["--color", "Wave color as hex #RRGGBB or 0xRRGGBB (default #6366F1)"],
+      ["--scale", "Amplitude scale: lin (default), log or sqrt"],
+      ["--split-channels", "Draw one lane per channel instead of the mono mix"],
+      ["--start", "Window start in seconds or MM:SS (default file start)"],
+      ["--end", "Window end in seconds or MM:SS (default file end)"],
+      ["--include-base64", "Print the PNG base64 inline (off by default; skipped past 2 MB)"],
+      ["--dry-run", "Print the exact ffmpeg command and write no file"],
+      ["-o, --output", "Output .png file (default <stem>_waveform.png)"],
+    ],
+  },
   "burn-captions": {
     usage: "mediakit burn-captions <input> --captions <file.srt|ass|vtt> -o <output> [--font-size <n>] [--margin-v <n>] [--style background|outline|shadow|glow] [--outline-color <name|hex>] [--max-lines <n>] [--platform tiktok|reels|shorts|youtube|instagram-feed|instagram-story|linkedin] [--dry-run]  |  mediakit burn-captions <input> --words-file <words.json> -o <output> [...]",
     desc: "Burn subtitles into the video (hardcoded, always visible). --words-file chunks word timings first with the locked TikTok defaults (max 6 words/cue) into a temp .srt, burns it, and removes the temp file. --dry-run prints the exact ffmpeg command and writes no file.",
@@ -1504,7 +1521,7 @@ const COMMANDS = {
   },
   mcp: {
     usage: "mediakit mcp [--http [--port <n>] [--host <ip>]]",
-    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 113 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
+    desc: "Start the MCP server on stdio (for Claude Code / Cursor / Codex), or with --http the same 114 tools over HTTP (REST + JSON-RPC on 127.0.0.1:3000 by default, for curl testing).",
     args: [],
     options: [
       ["--http", "Serve MCP over HTTP instead of stdio"],
@@ -1936,6 +1953,20 @@ async function main() {
           fps: numOpt(opts, "fps") ?? null,
           width: numOpt(opts, "width") ?? null,
           maxSizeMb: numOpt(opts, "max_size_mb") ?? 10,
+          dryRun: opts.dry_run === true,
+        });
+        break;
+      case "waveform":
+        result = await core.waveform({
+          input: needInput(), output: opts.output ?? null,
+          width: numOpt(opts, "width") ?? null,
+          height: numOpt(opts, "height") ?? null,
+          color: opts.color ?? null,
+          scale: opts.scale ?? "lin",
+          splitChannels: opts.split_channels === true,
+          start: opts.start ?? null,
+          end: opts.end ?? null,
+          includeBase64: opts.include_base64 === true,
           dryRun: opts.dry_run === true,
         });
         break;

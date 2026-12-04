@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "mediakit_version": "0.1.0",
-  "tool_count": 113,
+  "tool_count": 114,
   "transports": [
     "stdio",
     "http"
@@ -25,7 +25,7 @@
     {
       "name": "image",
       "description": "Stills and frame sequences: sample, export or build from images.",
-      "count": 9
+      "count": 10
     },
     {
       "name": "assemble",
@@ -5175,8 +5175,8 @@
       "name": "batch",
       "family": "assemble",
       "tier": "WRITE",
-      "summary": "Apply ONE operation to many files matching a glob under a folder, in one call: loudness, resize, reframe, compress, convert, normalize, extract_audio, reverse,…",
-      "description": "Apply ONE operation to many files matching a glob under a folder, in one call: loudness, resize, reframe, compress, convert, normalize, extract_audio, reverse, rotate, boomerang, make_loopable, freeze, grade, fit, trim, silence, chroma_key, cut_words, remove_retakes, smart_cut, clean_voice, slideshow, hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness or gate — the same args for every file. Outputs are named <stem>-<operation>.<ext> under the output directory, mirroring the input tree. Returns one row per file (input order) with status ok/error/cached/skipped plus counts, so a failure in one file never hides the rest. Unchanged files are skipped via a content-hash cache (.mediakit-batch-cache.json in the output dir, verified against the output's size + sha256); jobs runs up to 8 files at once under one shared timeout_seconds budget; dry_run lists the planned outputs and writes nothing. cut_words, remove_retakes, smart_cut and search_words find each clip's words file by convention (<words_dir>/<stem>.words.json, default the input's own folder) — a clip with no words file fails its own row only. clean_voice writes .wav always (48 kHz mono float), whatever the input was, and a take whose plan needs clearvoice/sr fails its own row (pass steps without them to clean anyway). slideshow is the exception: a SET operation — the whole matched set of images (2-32) becomes ONE slideshow video (output_name, default slideshow.mp4) instead of one output per file, and the per-file cache does not apply. hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness and gate are the probe-only exceptions: they write no file (output is null, output_suffix is null) — the measurement comes back in each row's result, and the cache stores that result instead of a file. gate is the odd one: a row whose assertions fail comes back status error with code GATE_FAILED instead of ok, so a batch of gates is a pass/fail report per file. Exit codes follow harken's scheme: the summary carries exit_code — 0 when every row is done/cached/skipped, 1 when any row failed — and the CLI exits with that code (2 for input errors: unknown operation, bad pattern/args, no matches), printing 'batch complete: X done, Y cached, Z skipped, W failed (of N)' to stderr. batch-manifest.jsonl streams one JSON line per finished row (completion order, index = the row's position in input order) as rows complete, so a batch killed mid-run still leaves a partial record; it is fresh-truncated each run so it always matches that run's batch-manifest.json.",
+      "summary": "Apply ONE operation to many files matching a glob under a folder, in one call: loudness, resize, reframe, compress, convert, normalize, extract_audio, waveform,…",
+      "description": "Apply ONE operation to many files matching a glob under a folder, in one call: loudness, resize, reframe, compress, convert, normalize, extract_audio, waveform, reverse, rotate, boomerang, make_loopable, freeze, grade, fit, trim, silence, chroma_key, cut_words, remove_retakes, smart_cut, clean_voice, slideshow, hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness or gate — the same args for every file. Outputs are named <stem>-<operation>.<ext> under the output directory, mirroring the input tree. Returns one row per file (input order) with status ok/error/cached/skipped plus counts, so a failure in one file never hides the rest. Unchanged files are skipped via a content-hash cache (.mediakit-batch-cache.json in the output dir, verified against the output's size + sha256); jobs runs up to 8 files at once under one shared timeout_seconds budget; dry_run lists the planned outputs and writes nothing. cut_words, remove_retakes, smart_cut and search_words find each clip's words file by convention (<words_dir>/<stem>.words.json, default the input's own folder) — a clip with no words file fails its own row only. clean_voice writes .wav always (48 kHz mono float), whatever the input was, and a take whose plan needs clearvoice/sr fails its own row (pass steps without them to clean anyway). slideshow is the exception: a SET operation — the whole matched set of images (2-32) becomes ONE slideshow video (output_name, default slideshow.mp4) instead of one output per file, and the per-file cache does not apply. hook, bpm, beat_grid, tempo_drift, audio_levels, search_words, measure_pace, highlights, sharpness and gate are the probe-only exceptions: they write no file (output is null, output_suffix is null) — the measurement comes back in each row's result, and the cache stores that result instead of a file. gate is the odd one: a row whose assertions fail comes back status error with code GATE_FAILED instead of ok, so a batch of gates is a pass/fail report per file. Exit codes follow harken's scheme: the summary carries exit_code — 0 when every row is done/cached/skipped, 1 when any row failed — and the CLI exits with that code (2 for input errors: unknown operation, bad pattern/args, no matches), printing 'batch complete: X done, Y cached, Z skipped, W failed (of N)' to stderr. batch-manifest.jsonl streams one JSON line per finished row (completion order, index = the row's position in input order) as rows complete, so a batch killed mid-run still leaves a partial record; it is fresh-truncated each run so it always matches that run's batch-manifest.json.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5190,6 +5190,7 @@
               "convert",
               "normalize",
               "extract_audio",
+              "waveform",
               "reverse",
               "rotate",
               "boomerang",
@@ -7264,7 +7265,7 @@
       "family": "meta",
       "tier": "READ",
       "summary": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the…",
-      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 113 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
+      "description": "Browse the tool catalog without paying for every input schema: one compact line per tool (name, family, safety tier, one-sentence summary) — the progressive-discovery entry point (KyaniteLabs/kinocut's list_operations idea). tools/list dumps the full JSON schema of all 114 tools every turn; call this first instead, then describe_operation for the full schema of only the tools you actually need. Pass family to narrow to one family (inspect, edit, text, image, assemble, meta). Always lists the FULL catalog, even when MEDIAKIT_TOOL_PROFILE=hot hides tools from tools/list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8031,7 +8032,86 @@
         "additionalProperties": false,
         "$schema": "http://json-schema.org/draft-07/schema#"
       }
+    },
+    {
+      "name": "waveform",
+      "family": "image",
+      "tier": "WRITE",
+      "summary": "Render the sound as a picture — one PNG waveform from showwavespic (Ashutos1997/ffmpeg-mcp-server's generate_waveform idea, re-implemented for MediaKit) — so…",
+      "description": "Render the sound as a picture — one PNG waveform from showwavespic (Ashutos1997/ffmpeg-mcp-server's generate_waveform idea, re-implemented for MediaKit) — so the director can SEE a voice/music bed in one glance instead of reading audio_levels numbers. Mono-downmixes first (a stereo bed draws one wave), draws on a black background in one hex color (default #6366F1), 1200x280 by default. The drawing is measured on disk: the PNG is probed for its exact dimensions and decoded to raw RGB to count lit pixels (drawn: wave_pixels, mean_wave_height_px, columns_with_wave) — silence draws nothing at all (0 wave pixels on a 12s silence file vs 21,391 on a 9s test tone at 1200x280), so wave_pixels == 0 means the window is silent, not that the render failed. --start/--end render one window of a longer take; --split-channels draws a lane per channel instead of the mono mix; --scale log/sqrt lifts quiet passages (lin is the default). --include-base64 returns the PNG inline (off by default so stdout stays small; skipped with a note past the 2 MB cap). No output given: <stem>_waveform.png next to the input. Refuses an input with no audio stream, a bad hex color, or a start past the end. --dry-run prints the exact ffmpeg command and writes no file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Audio or video file with an audio stream (a still image or a muted clip is refused)"
+          },
+          "output": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Output .png file (default: <stem>_waveform.png next to the input)"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 80,
+            "maximum": 3840,
+            "description": "Image width in pixels (default 1200)"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 40,
+            "maximum": 2160,
+            "description": "Image height in pixels (default 280)"
+          },
+          "color": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Wave color as hex: #RRGGBB or 0xRRGGBB (default #6366F1) — names are refused so the same call always draws the same color"
+          },
+          "scale": {
+            "type": "string",
+            "enum": [
+              "lin",
+              "log",
+              "sqrt"
+            ],
+            "description": "Amplitude scale: lin (default), log or sqrt — log/sqrt lift quiet passages"
+          },
+          "split_channels": {
+            "type": "boolean",
+            "description": "Draw one lane per channel instead of the mono mix (default false)"
+          },
+          "start": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Window start in seconds or MM:SS (default: file start)"
+          },
+          "end": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Window end in seconds or MM:SS (default: file end)"
+          },
+          "include_base64": {
+            "type": "boolean",
+            "description": "Return the PNG base64 inline (default false; skipped with a note past the 2 MB cap)"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Print the exact ffmpeg command and write no file (default false)"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     }
   ],
-  "spec_hash": "c60d7db4bcea9b37760d12a0446a7d232748c2367bcb8e7878d9fc3724ee7646"
+  "spec_hash": "a1169e9ea7e216712cab7fc5d0bc35f9c92951b1a333c2012bd2fe2bc83ae7cc"
 }

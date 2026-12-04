@@ -17,7 +17,7 @@ import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, applySnappedBoundariesToPlan, assembleShotTimeoutMs, assembleTimeoutBlock, audioCreditsForFilm, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildHookSliceBed, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, computePlanAssumptions, computePlanQuestion, correctDuckThreshold, countClippedRuns, cutFingerprint, cutSheetRows, detectContent, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, deriveCutPlan, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, errorRetryInfo, escapeHtml, escapeFilterPath, escapeMoviePath, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, lightCutPlan, listSceneTemplates, localTempoCurve, meanAbsDiffGray, normalizeAudioProvenance, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, pickLocalizedCut, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, setAbortSignal, getAbortSignal, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quantizeHookSliceToBeats, quietestWindow, recommendAudio, resnapRecommendedSfx, resolveFilmAudioForRender, resolveFilmCut, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, rebaseCaptionsForCut, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreBeatGrid, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapFilmBoundariesToBeat, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, applySnappedBoundariesToPlan, assembleShotTimeoutMs, assembleTimeoutBlock, audioCreditsForFilm, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildHookSliceBed, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, computePlanAssumptions, computePlanQuestion, correctDuckThreshold, countClippedRuns, cutFingerprint, cutSheetRows, detectContent, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, deriveCutPlan, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, errorRetryInfo, escapeHtml, escapeFilterPath, escapeMoviePath, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, lightCutPlan, listSceneTemplates, localTempoCurve, meanAbsDiffGray, normalizeAudioProvenance, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, pickLocalizedCut, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, setAbortSignal, getAbortSignal, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quantizeHookSliceToBeats, quietestWindow, recommendAudio, resnapRecommendedSfx, resolveFilmAudioForRender, resolveFilmCut, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, rebaseCaptionsForCut, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectWindowsDrivePath, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreBeatGrid, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapFilmBoundariesToBeat, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, waveform, waveformDrawStats, parseWaveformColor, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
 import { createHttpServer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -224,17 +224,17 @@ const names = tools.tools.map((t) => t.name);
 console.log("tools/list:", names.join(", "));
 const expected = ["probe", "trim", "crop", "resize", "extract_audio", "extract_frame", "thumbnail", "loudness", "concat", "burn_captions", "convert", "normalize", "reframe", "check", "silence", "doctor", "cropdetect", "package", "mix", "frames", "overlay", "scenes", "keyframes", "fit", "pip", "magnify", "broll", "titlecard", "intro", "social", "convert_captions", "generate_srt", "find", "svg_animate", "compress", "receipt", "mux", "export_gif", "transcribe", "grade", "reverse", "rotate", "make_loopable", "freeze", "fastforward", "boomerang", "batch", "interpolate", "denoise", "stabilize", "sharpness", "segment", "publish_kit", "qa_report", "manifest", "determinism", "chroma_key", "zoom_pan", "image_to_video", "cut_words", "assemble", "slideshow", "remove_retakes", "job", "download", "audit", "motion", "verify", "verify_cuts", "review", "review_ui", "critic", "diagnose", "chapters", "hook", "apply_hook", "bpm", "beat_grid", "tempo_drift", "transitions", "init_project", "patch_manifest", "export_timeline", "extract_frames", "audio_levels", "search_words", "smart_cut", "clean_voice", "measure_pace", "highlights", "align_voice", "safety", "estimate_conversion", "release_checkpoint", "list_operations", "describe_operation", "list_templates", "validate_template_package", "chunk_captions", "validate_shot_spec", "lease", "project_summary", "preview_compare", "propose_edit", "edit_session", "demo_frames", "clean_temp", "brief", "compose", "preview_shot", "gate", "snap_beats", "recommend_audio"];
 const missing = expected.filter((n) => !names.includes(n));
-console.log(missing.length ? `MISSING: ${missing.join(", ")}` : "all 113 tools present");
-checkOk(missing.length === 0, "tools/list has all 113 tools", `missing: ${missing.join(", ")}`);
+console.log(missing.length ? `MISSING: ${missing.join(", ")}` : "all 114 tools present");
+checkOk(missing.length === 0, "tools/list has all 114 tools", `missing: ${missing.join(", ")}`);
 
 // Progressive discovery (lượt 147, idea: KyaniteLabs/kinocut):
 // the compact catalog first, full schema only on demand.
 const discAll = listOperations({});
 console.log("list_operations:", discAll.tools.length, "tools | families", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
-checkOk(discAll.total_tools === 113 && discAll.tools.length === 113 && discAll.profile === "full" && discAll.visible_tools === 113, "list_operations (pure) lists all 113 tools in full profile", JSON.stringify({ total: discAll.total_tools, visible: discAll.visible_tools, profile: discAll.profile }));
-checkOk(discAll.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:34 edit:39 text:7 image:9 assemble:22 meta:2", "list_operations families split 34/39/7/9/22/2", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
+checkOk(discAll.total_tools === 114 && discAll.tools.length === 114 && discAll.profile === "full" && discAll.visible_tools === 114, "list_operations (pure) lists all 114 tools in full profile", JSON.stringify({ total: discAll.total_tools, visible: discAll.visible_tools, profile: discAll.profile }));
+checkOk(discAll.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:34 edit:39 text:7 image:10 assemble:22 meta:2", "list_operations families split 34/39/7/10/22/2", discAll.families.map((f) => `${f.name}:${f.count}`).join(" "));
 checkOk(discAll.tools.every((t) => typeof t.name === "string" && ["inspect", "edit", "text", "image", "assemble", "meta"].includes(t.family) && ["READ", "PLAN", "WRITE", "DESTRUCTIVE"].includes(t.tier) && typeof t.summary === "string" && t.summary.length > 10 && t.summary.length <= 161 && (t.summary.endsWith(".") || t.summary.endsWith("…"))), "every list_operations entry has a known family, a tier and a one-sentence summary (<=160 chars, ends . or …)", discAll.tools.filter((t) => !(t.summary.endsWith(".") || t.summary.endsWith("…"))).map((t) => t.name).join(","));
-checkOk(Object.keys(TOOL_FAMILY_OF).length === 113 && TOOL_DEFS.every((t) => TOOL_FAMILY_OF[t.name] !== undefined) && new Set(Object.values(TOOL_FAMILY_OF)).size === 6, "TOOL_FAMILY_OF covers every TOOL_DEFS entry exactly once, in 6 families", `map=${Object.keys(TOOL_FAMILY_OF).length} defs=${TOOL_DEFS.length}`);
+checkOk(Object.keys(TOOL_FAMILY_OF).length === 114 && TOOL_DEFS.every((t) => TOOL_FAMILY_OF[t.name] !== undefined) && new Set(Object.values(TOOL_FAMILY_OF)).size === 6, "TOOL_FAMILY_OF covers every TOOL_DEFS entry exactly once, in 6 families", `map=${Object.keys(TOOL_FAMILY_OF).length} defs=${TOOL_DEFS.length}`);
 const discEdit = listOperations({ family: "edit" });
 checkOk(discEdit.tools.length === 39 && discEdit.tools.every((t) => t.family === "edit"), "list_operations family=edit narrows to the 39 edit tools", `got ${discEdit.tools.length}`);
 let discBadFamily = null;
@@ -340,12 +340,12 @@ const mismatchCatalogPath = path.join(root, "outputs/recommend-audio-mismatch-ca
 await writeFile(mismatchCatalogPath, JSON.stringify({ version: 1, assets: [{ id: "wrong-dur", title: "Wrong duration bed", role: "music", path: "../test/mix-music.mp3", duration_seconds: 9.5, tags: [], categories: [], beats: [], style_hint: [], license: "CC0", author: "MediaKit" }] }));
 const recMismatch = await recommendAudio({ catalog: mismatchCatalogPath });
 checkOk(recMismatch.recommendations.length === 1 && recMismatch.recommendations[0].duration_seconds === 9 && recMismatch.recommendations[0].duration_catalog_seconds === 9.5 && recMismatch.recommendations[0].duration_delta_seconds === -0.5 && recMismatch.recommendations[0].duration_mismatch === true, "recommendAudio flags a catalog duration off by 0.5s (measured 9 vs catalog 9.5, delta -0.5, mismatch true)", JSON.stringify(recMismatch.recommendations[0]));
-checkOk(toolProfile() === "full" && visibleTools().length === 113 && HOT_TOOLS.length === 18 && HOT_TOOLS.every((n) => TOOL_DEFS.some((t) => t.name === n)), "default profile is full (113 visible) and the 18 hot tools all exist", `profile=${toolProfile()} hot=${HOT_TOOLS.length}`);
+checkOk(toolProfile() === "full" && visibleTools().length === 114 && HOT_TOOLS.length === 18 && HOT_TOOLS.every((n) => TOOL_DEFS.some((t) => t.name === n)), "default profile is full (114 visible) and the 18 hot tools all exist", `profile=${toolProfile()} hot=${HOT_TOOLS.length}`);
 process.env.MEDIAKIT_TOOL_PROFILE = "hot";
 checkOk(toolProfile() === "hot" && visibleTools().length === 20 && visibleTools().some((t) => t.name === "list_operations") && visibleTools().some((t) => t.name === "describe_operation") && !visibleTools().some((t) => t.name === "chroma_key"), "hot profile narrows tools/list to 20 (18 hot + 2 discovery), chroma_key hidden", `visible=${visibleTools().length}`);
-checkOk(listOperations({}).tools.length === 113 && listOperations({}).visible_tools === 20, "list_operations still reports the FULL 113-tool catalog in hot profile (visible_tools 20)", JSON.stringify({ tools: listOperations({}).tools.length, visible: listOperations({}).visible_tools }));
+checkOk(listOperations({}).tools.length === 114 && listOperations({}).visible_tools === 20, "list_operations still reports the FULL 114-tool catalog in hot profile (visible_tools 20)", JSON.stringify({ tools: listOperations({}).tools.length, visible: listOperations({}).visible_tools }));
 process.env.MEDIAKIT_TOOL_PROFILE = "bogus";
-checkOk(toolProfile() === "full" && visibleTools().length === 113, "an unknown MEDIAKIT_TOOL_PROFILE value falls back to full (113 visible)", `profile=${toolProfile()}`);
+checkOk(toolProfile() === "full" && visibleTools().length === 114, "an unknown MEDIAKIT_TOOL_PROFILE value falls back to full (114 visible)", `profile=${toolProfile()}`);
 delete process.env.MEDIAKIT_TOOL_PROFILE;
 // Machine-readable contract (lượt 149): SPEC.json is generated from
 // the same TOOL_DEFS registry — the committed file must equal a
@@ -358,10 +358,10 @@ const specFresh = await buildSpec();
 checkOk(specOnDisk.spec_version === SPEC_VERSION && specFresh.spec_version === SPEC_VERSION, "SPEC.json carries spec_version 1", `on-disk=${specOnDisk.spec_version} fresh=${specFresh.spec_version}`);
 const pkgJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 checkOk(specOnDisk.mediakit_version === pkgJson.version && specFresh.mediakit_version === pkgJson.version, "SPEC.json mediakit_version matches package.json", `spec=${specOnDisk.mediakit_version} pkg=${pkgJson.version}`);
-checkOk(specOnDisk.tool_count === 113 && specFresh.tool_count === 113 && specOnDisk.tools.length === 113, "SPEC.json lists all 113 tools", `on-disk=${specOnDisk.tool_count} fresh=${specFresh.tool_count}`);
+checkOk(specOnDisk.tool_count === 114 && specFresh.tool_count === 114 && specOnDisk.tools.length === 114, "SPEC.json lists all 114 tools", `on-disk=${specOnDisk.tool_count} fresh=${specFresh.tool_count}`);
 checkOk(specText(specOnDisk) === specText(specFresh), "committed SPEC.json equals a fresh build byte for byte (regenerate with `npm run spec` when it drifts)", `hash on-disk=${specOnDisk.spec_hash?.slice(0, 12)} fresh=${specFresh.spec_hash.slice(0, 12)}`);
 checkOk(specOnDisk.spec_hash === specHash(specOnDisk.tools) && specFresh.spec_hash === specHash(specFresh.tools), "SPEC spec_hash is the sha256 of its own tools array", `hash=${specOnDisk.spec_hash.slice(0, 12)}…`);
-checkOk(specOnDisk.transports.join(",") === "stdio,http" && specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:34 edit:39 text:7 image:9 assemble:22 meta:2" && specOnDisk.families.reduce((n, f) => n + f.count, 0) === 113, "SPEC families split 34/39/7/9/22/2, sum to 113, transports stdio+http", specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" "));
+checkOk(specOnDisk.transports.join(",") === "stdio,http" && specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" ") === "inspect:34 edit:39 text:7 image:10 assemble:22 meta:2" && specOnDisk.families.reduce((n, f) => n + f.count, 0) === 114, "SPEC families split 34/39/7/10/22/2, sum to 114, transports stdio+http", specOnDisk.families.map((f) => `${f.name}:${f.count}`).join(" "));
 checkOk(specOnDisk.tools.every((t) => typeof t.name === "string" && ["inspect", "edit", "text", "image", "assemble", "meta"].includes(t.family) && ["READ", "PLAN", "WRITE", "DESTRUCTIVE"].includes(t.tier) && typeof t.summary === "string" && t.summary.length > 10 && t.summary.length <= 161 && typeof t.description === "string" && t.description.length > t.summary.length && t.inputSchema?.type === "object" && typeof t.inputSchema.properties === "object" && (t.inputSchema.required === undefined || Array.isArray(t.inputSchema.required))), "every SPEC tool entry has a known family/tier, a one-sentence summary, a longer description and an object JSON Schema with properties (required present only when the tool has required params — an all-optional schema has none)", specOnDisk.tools.filter((t) => !(t.inputSchema?.type === "object")).map((t) => t.name).join(","));
 checkOk(JSON.stringify(specOnDisk.tools.map((t) => t.name)) === JSON.stringify(TOOL_DEFS.map((t) => t.name)), "SPEC tool order follows the TOOL_DEFS registry order", `first=${specOnDisk.tools[0].name} last=${specOnDisk.tools.at(-1).name}`);
 checkOk(specOnDisk.tools.find((t) => t.name === "probe")?.inputSchema.properties.input?.type === "string" && specOnDisk.tools.find((t) => t.name === "trim")?.inputSchema.properties.stream_copy?.type === "boolean" && specOnDisk.tools.find((t) => t.name === "patch_manifest")?.tier === "DESTRUCTIVE", "SPEC schemas carry real parameter types (probe.input string, trim.stream_copy boolean) and patch_manifest stays DESTRUCTIVE", "");
@@ -4991,10 +4991,10 @@ checkOk(dedupCliJson.frame_count === 1 && dedupCliJson.dedup?.dropped === 19, "C
 // list_operations / describe_operation over MCP (lượt 147).
 const listOpsRes = await client.callTool({ name: "list_operations", arguments: {} });
 const listOpsJson = JSON.parse(listOpsRes.content[0].text);
-checkOk(listOpsJson.total_tools === 113 && listOpsJson.tools?.length === 113 && listOpsJson.families?.find((f) => f.name === "edit")?.count === 39 && listOpsJson.tools?.every((t) => typeof t.summary === "string"), "MCP list_operations lists 113 tools with families (edit 39) and summaries", `total=${listOpsJson.total_tools}`);
+checkOk(listOpsJson.total_tools === 114 && listOpsJson.tools?.length === 114 && listOpsJson.families?.find((f) => f.name === "edit")?.count === 39 && listOpsJson.tools?.every((t) => typeof t.summary === "string"), "MCP list_operations lists 114 tools with families (edit 39) and summaries", `total=${listOpsJson.total_tools}`);
 const listOpsEditRes = await client.callTool({ name: "list_operations", arguments: { family: "image" } });
 const listOpsEditJson = JSON.parse(listOpsEditRes.content[0].text);
-checkOk(listOpsEditJson.tools?.length === 9 && listOpsEditJson.tools?.every((t) => t.family === "image"), "MCP list_operations family=image returns the 9 image tools", `got ${listOpsEditJson.tools?.length}`);
+checkOk(listOpsEditJson.tools?.length === 10 && listOpsEditJson.tools?.every((t) => t.family === "image"), "MCP list_operations family=image returns the 10 image tools", `got ${listOpsEditJson.tools?.length}`);
 const descOpRes = await client.callTool({ name: "describe_operation", arguments: { name: "trim" } });
 const descOpJson = JSON.parse(descOpRes.content[0].text);
 checkOk(descOpJson.family === "edit" && descOpJson.tier === "WRITE" && descOpJson.inputSchema?.properties?.start?.type === "number", "MCP describe_operation trim returns the full schema over the wire", JSON.stringify(Object.keys(descOpJson.inputSchema?.properties ?? {})));
@@ -5047,6 +5047,83 @@ checkOk(recCliJson.recommendations?.length === 1 && recCliJson.recommendations[0
 let recCliBad = null;
 try { await execFileAsync(process.execPath, [path.join(root, "bin/mediakit.js"), "recommend-audio", "--beat", "nope"]); } catch (e) { recCliBad = e; }
 checkOk(recCliBad !== null && recCliBad.code !== 0 && /unknown beat "nope"/.test((recCliBad.stdout ?? "") + (recCliBad.stderr ?? "")), "CLI recommend-audio --beat nope exits non-zero naming the unknown beat", String(recCliBad?.code ?? "no throw"));
+
+// waveform over MCP + CLI (lượt 244, idea: Ashutos1997/
+// ffmpeg-mcp-server's generate_waveform): the PNG is probed for
+// its exact dims and decoded to count lit pixels — a tone draws,
+// silence draws nothing. Fixtures: test/mix-music.mp3 (9s tone,
+// calibrated: 21,391 wave px, mean 17.826px at 1200x280 lin) and
+// test/silence-12s.wav (12s digital silence, added this round:
+// 0 wave px). Pure helpers first, then MCP, CLI, batch, manifest.
+checkOk(parseWaveformColor("#6366f1") === "0x6366F1" && parseWaveformColor("0xff0000") === "0xFF0000" && parseWaveformColor("#00FF00") === "0x00FF00", "parseWaveformColor normalizes #rrggbb / 0xrrggbb to 0xRRGGBB", JSON.stringify([parseWaveformColor("#6366f1"), parseWaveformColor("0xff0000")]));
+let waveColorBad = null;
+try { parseWaveformColor("red"); } catch (e) { waveColorBad = e; }
+checkOk(waveColorBad !== null && /hex color/.test(waveColorBad.message ?? ""), "parseWaveformColor refuses a color name (red is not hex)", String(waveColorBad?.message ?? "no throw"));
+const waveStatsBuf = Buffer.from([
+  0, 0, 0, 99, 102, 241, 99, 102, 241, 0, 0, 0,
+  0, 0, 0, 99, 102, 241, 0, 0, 0, 99, 102, 241,
+]);
+const waveStats = waveformDrawStats(waveStatsBuf, 4, 2);
+checkOk(waveStats.wave_pixels === 4 && waveStats.mean_wave_height_px === 1 && waveStats.columns_with_wave === 3 && waveStats.max_column_height_px === 2 && waveStats.wave_pixel_fraction === 0.5, "waveformDrawStats on a 4x2 synthetic frame counts 4 lit pixels over 3 columns (max 2)", JSON.stringify(waveStats));
+const waveToneRes = await client.callTool({ name: "waveform", arguments: { input: path.join(root, "test/mix-music.mp3"), output: path.join(root, "outputs/mcp-wave-tone.png") } });
+const waveToneJson = JSON.parse(waveToneRes.content[0].text);
+checkOk(waveToneJson.operation === "waveform" && waveToneJson.width === 1200 && waveToneJson.height === 280 && waveToneJson.window_seconds === 9 && waveToneJson.drawn?.wave_pixels === 21391 && waveToneJson.drawn?.mean_wave_height_px === 17.826 && waveToneJson.drawn?.columns_fraction === 1 && waveToneJson.size_bytes === 2674 && waveToneJson.image_included === false, "MCP waveform on the 9s tone renders 1200x280 with 21,391 wave pixels (mean 17.826px, every column lit), 2,674 bytes on disk", JSON.stringify(waveToneJson.drawn));
+const waveToneProbe = await probeStreams(path.join(root, "outputs/mcp-wave-tone.png"));
+checkOk(waveToneProbe?.streams?.[0]?.width === 1200 && waveToneProbe?.streams?.[0]?.height === 280, "ffprobe on the waveform PNG reads 1200x280 independently of the tool's own report", JSON.stringify(waveToneProbe?.streams?.[0]));
+const waveSilRes = await client.callTool({ name: "waveform", arguments: { input: path.join(root, "test/silence-12s.wav"), output: path.join(root, "outputs/mcp-wave-silence.png") } });
+const waveSilJson = JSON.parse(waveSilRes.content[0].text);
+checkOk(waveSilJson.drawn?.wave_pixels === 0 && waveSilJson.drawn?.mean_wave_height_px === 0 && waveSilJson.drawn?.columns_with_wave === 0 && waveSilJson.size_bytes > 0, "MCP waveform on 12s of silence draws 0 wave pixels (a real PNG, not a failed render)", JSON.stringify(waveSilJson.drawn));
+const waveLogRes = await client.callTool({ name: "waveform", arguments: { input: path.join(root, "test/mix-music.mp3"), output: path.join(root, "outputs/mcp-wave-log.png"), scale: "log" } });
+const waveLogJson = JSON.parse(waveLogRes.content[0].text);
+checkOk(waveLogJson.drawn?.mean_wave_height_px === 205.294 && waveLogJson.drawn?.mean_wave_height_px > waveToneJson.drawn?.mean_wave_height_px, "MCP waveform --scale log lifts the quiet tone to 205.294px mean height (vs 17.826 lin)", JSON.stringify(waveLogJson.drawn));
+const waveSplitRes = await client.callTool({ name: "waveform", arguments: { input: path.join(root, "test/mix-music.mp3"), output: path.join(root, "outputs/mcp-wave-split.png"), split_channels: true } });
+const waveSplitJson = JSON.parse(waveSplitRes.content[0].text);
+checkOk(waveSplitJson.drawn?.wave_pixels === waveToneJson.drawn?.wave_pixels && waveSplitJson.split_channels === true, "MCP waveform --split-channels on the mono tone draws exactly the lin picture (21,391 px)", JSON.stringify(waveSplitJson.drawn));
+const waveWinRes = await client.callTool({ name: "waveform", arguments: { input: path.join(root, "test/mix-music.mp3"), output: path.join(root, "outputs/mcp-wave-window.png"), start: 2, end: 5 } });
+const waveWinJson = JSON.parse(waveWinRes.content[0].text);
+checkOk(waveWinJson.start_seconds === 2 && waveWinJson.end_seconds === 5 && waveWinJson.window_seconds === 3 && waveWinJson.drawn?.mean_wave_height_px === 16.929 && waveWinJson.drawn?.columns_fraction === 0.9508, "MCP waveform --start 2 --end 5 renders the 3s window (mean 16.929px, 1,141/1,200 columns lit)", JSON.stringify(waveWinJson.drawn));
+const waveB64Res = await client.callTool({ name: "waveform", arguments: { input: path.join(root, "test/mix-music.mp3"), output: path.join(root, "outputs/mcp-wave-b64.png"), include_base64: true } });
+const waveB64Json = JSON.parse(waveB64Res.content[0].text);
+checkOk(waveB64Json.image_included === true && typeof waveB64Json.image_base64 === "string" && waveB64Json.image_base64.startsWith("iVBOR") && Buffer.from(waveB64Json.image_base64, "base64").length === waveB64Json.size_bytes, "MCP waveform --include-base64 inlines the PNG (iVBOR magic, decoded bytes == size_bytes)", `b64_len=${waveB64Json.image_base64?.length} size=${waveB64Json.size_bytes}`);
+const waveDryRes = await client.callTool({ name: "waveform", arguments: { input: path.join(root, "test/mix-music.mp3"), output: path.join(root, "outputs/mcp-wave-dry.png"), dry_run: true } });
+const waveDryJson = JSON.parse(waveDryRes.content[0].text);
+checkOk(waveDryJson.dry_run === true && waveDryJson.drawn === null && /showwavespic=s=1200x280:colors=0x6366F1:scale=lin/.test(waveDryJson.commands?.[0] ?? "") && existsSync(path.join(root, "outputs/mcp-wave-dry.png")) === false, "MCP waveform --dry-run prints the exact showwavespic command and writes no file", JSON.stringify(waveDryJson.commands));
+const waveDefaultRes = await client.callTool({ name: "waveform", arguments: { input: path.join(root, "test/mix-music.mp3") } });
+const waveDefaultJson = JSON.parse(waveDefaultRes.content[0].text);
+checkOk(waveDefaultJson.output === path.join(root, "test/mix-music_waveform.png") && existsSync(waveDefaultJson.output), "MCP waveform with no output defaults to <stem>_waveform.png next to the input", waveDefaultJson.output);
+await rm(path.join(root, "test/mix-music_waveform.png"), { force: true });
+const waveNoAudio = await callExpectThrow("waveform", { input: path.join(root, "test/kenburns.png"), output: path.join(root, "outputs/mcp-wave-noaudio.png") });
+checkOk(/needs an input with an audio stream/.test(waveNoAudio), "MCP waveform on a still image refuses: no audio stream", waveNoAudio.slice(0, 160));
+const waveBadColor = await callExpectThrow("waveform", { input: path.join(root, "test/mix-music.mp3"), output: path.join(root, "outputs/mcp-wave-badcolor.png"), color: "red" });
+checkOk(/hex color/.test(waveBadColor), "MCP waveform with color red refuses: hex only", waveBadColor.slice(0, 160));
+const waveBadStart = await callExpectThrow("waveform", { input: path.join(root, "test/mix-music.mp3"), output: path.join(root, "outputs/mcp-wave-badstart.png"), start: 99 });
+checkOk(/past the end/.test(waveBadStart), "MCP waveform with start past the end refuses", waveBadStart.slice(0, 160));
+const waveBadExt = await callExpectThrow("waveform", { input: path.join(root, "test/mix-music.mp3"), output: path.join(root, "outputs/mcp-wave-badext.jpg") });
+checkOk(/must end in \.png/.test(waveBadExt), "MCP waveform with a .jpg output refuses: .png only", waveBadExt.slice(0, 160));
+const waveCliOut = await execFileAsync(process.execPath, [path.join(root, "bin/mediakit.js"), "waveform", path.join(root, "test/mix-music.mp3"), "-o", path.join(root, "outputs/cli-wave.png")]);
+const waveCliJson = JSON.parse(waveCliOut.stdout);
+checkOk(waveCliJson.operation === "waveform" && waveCliJson.drawn?.wave_pixels === 21391 && waveCliJson.width === 1200, "CLI waveform renders the same 21,391-pixel picture as MCP", JSON.stringify(waveCliJson.drawn));
+const waveCliDry = await execFileAsync(process.execPath, [path.join(root, "bin/mediakit.js"), "waveform", path.join(root, "test/mix-music.mp3"), "--dry-run", "-o", path.join(root, "outputs/cli-wave-dry.png")]);
+const waveCliDryJson = JSON.parse(waveCliDry.stdout);
+checkOk(waveCliDryJson.dry_run === true && /showwavespic/.test(waveCliDryJson.commands?.[0] ?? "") && existsSync(path.join(root, "outputs/cli-wave-dry.png")) === false, "CLI waveform --dry-run prints the command and writes no file", JSON.stringify(waveCliDryJson.commands));
+await rm(path.join(root, "outputs/mcp-batch-wave-in"), { recursive: true, force: true });
+await rm(path.join(root, "outputs/mcp-batch-wave-out"), { recursive: true, force: true });
+await mkdir(path.join(root, "outputs/mcp-batch-wave-in"), { recursive: true });
+await copyFile(path.join(root, "test/mix-music.mp3"), path.join(root, "outputs/mcp-batch-wave-in/a-tone.mp3"));
+await copyFile(path.join(root, "test/silence-12s.wav"), path.join(root, "outputs/mcp-batch-wave-in/b-silence.wav"));
+const batchWaveRes = await client.callTool({
+  name: "batch",
+  arguments: { operation: "waveform", pattern: "*.*", input_dir: path.join(root, "outputs/mcp-batch-wave-in"), output_dir: path.join(root, "outputs/mcp-batch-wave-out"), args: { width: 640, height: 140 } },
+});
+const batchWaveJson = JSON.parse(batchWaveRes.content[0].text);
+checkOk(batchWaveJson.succeeded === 2 && batchWaveJson.results.every((r) => r.output.endsWith("-waveform.png")), "batch waveform writes .png outputs for both takes (tone + silence)", JSON.stringify(batchWaveJson.results.map((r) => r.output)));
+const batchWaveRow = batchWaveJson.results.find((r) => r.input.endsWith("a-tone.mp3"));
+checkOk(batchWaveRow?.result?.drawn?.wave_pixels > 0 && batchWaveRow?.result?.width === 640 && batchWaveRow?.result?.height === 140, "batch waveform row carries the drawn measurement at the requested 640x140", JSON.stringify(batchWaveRow?.result?.drawn));
+const manifestWaveRes = await client.callTool({ name: "manifest", arguments: { manifest_path: path.join(root, "test/manifest-waveform.json") } });
+const manifestWaveJson = JSON.parse(manifestWaveRes.content[0].text);
+checkOk(manifestWaveJson.steps_run === 1 && manifestWaveJson.steps.every((s) => s.status === "ok"), "manifest with one waveform step runs (640x140)", JSON.stringify(manifestWaveJson.steps));
+const manifestWaveProbe = await probeStreams(path.join(root, "outputs/mcp-manifest-waveform.png"));
+checkOk(manifestWaveProbe?.streams?.[0]?.width === 640 && manifestWaveProbe?.streams?.[0]?.height === 140, "manifest waveform output on disk is 640x140", JSON.stringify(manifestWaveProbe?.streams?.[0]));
 const listTplTitleRes = await client.callTool({ name: "list_templates", arguments: { template: "title-card" } });
 const listTplTitleJson = JSON.parse(listTplTitleRes.content[0].text);
 checkOk(listTplTitleJson.template?.id === "title-card" && listTplTitleJson.template?.readiness === "ready", "MCP list_templates template=title-card detail carries readiness ready (promoted luot 226: its cuts were verified in the report film)", JSON.stringify(listTplTitleJson.template?.readiness));
@@ -12621,7 +12698,7 @@ const metaNestedJson = JSON.parse(metaNested.contents[0].text);
 checkOk(metaNestedJson.relative_path === "test/nested/deep-clip.mp4" && near(metaNestedJson.duration_seconds, 10, 0.05), "videos://{+filename}/metadata reaches a nested path (reserved expansion)", JSON.stringify(metaNestedJson).slice(0, 160));
 const infoRes = await client.readResource({ uri: "videos://workspace/info" });
 const infoJson = JSON.parse(infoRes.contents[0].text);
-checkOk(infoJson.root === root && infoJson.tools_total === 113 && infoJson.tools_available >= 48 && typeof infoJson.ffmpeg_version === "string" && infoJson.media_files === listJson.total_files, "videos://workspace/info reports root, 113 tools, ffmpeg version, media count matching the list", JSON.stringify(infoJson).slice(0, 300));
+checkOk(infoJson.root === root && infoJson.tools_total === 114 && infoJson.tools_available >= 48 && typeof infoJson.ffmpeg_version === "string" && infoJson.media_files === listJson.total_files, "videos://workspace/info reports root, 114 tools, ffmpeg version, media count matching the list", JSON.stringify(infoJson).slice(0, 300));
 const escText = await readResourceExpectError(client, "videos://../package.json/metadata");
 checkOk(/escapes the workspace root/.test(escText), "videos://../package.json/metadata is refused as a workspace escape", escText.slice(0, 200));
 const notMediaText = await readResourceExpectError(client, "videos://package.json/metadata");
@@ -16698,7 +16775,7 @@ checkOk(explainSynth("REVISION_MISMATCH", "revision mismatch").kind === "fix-arg
 // the tier table, the MCP annotations, and the measured estimate.
 const safetyRes = await client.callTool({ name: "safety", arguments: {} });
 const safetyJson = JSON.parse(safetyRes.content[0].text);
-checkOk(safetyJson.total_tools === 113 && safetyJson.counts.READ === 35 && safetyJson.counts.PLAN === 5 && safetyJson.counts.WRITE === 71 && safetyJson.counts.DESTRUCTIVE === 2, "safety counts the tiers: 35 READ / 5 PLAN / 70 WRITE / 2 DESTRUCTIVE of 113 tools", JSON.stringify(safetyJson.counts));
+checkOk(safetyJson.total_tools === 114 && safetyJson.counts.READ === 35 && safetyJson.counts.PLAN === 5 && safetyJson.counts.WRITE === 72 && safetyJson.counts.DESTRUCTIVE === 2, "safety counts the tiers: 35 READ / 5 PLAN / 72 WRITE / 2 DESTRUCTIVE of 114 tools", JSON.stringify(safetyJson.counts));
 checkOk(JSON.stringify(safetyJson.tiers.DESTRUCTIVE.tools) === JSON.stringify(["patch_manifest", "edit_session"]), "DESTRUCTIVE is a closed set of two guarded in-place writers: patch_manifest + edit_session", JSON.stringify(safetyJson.tiers.DESTRUCTIVE.tools));
 const tierOf = {};
 for (const [tier, v] of Object.entries(safetyJson.tiers)) for (const n of v.tools) tierOf[n] = tier;
@@ -16871,7 +16948,7 @@ await checkBitrate("extract_audio", "extract_audio", { input: richSrc, output: p
 await checkBitrate("convert", "convert", { input: richSrc, output: path.join(root, "outputs/mcp-bitrate-convert.mp4"), video_codec: "libx264", audio_codec: "aac" }, path.join(root, "outputs/mcp-bitrate-convert.mp4"));
 await checkBitrate("pip mix", "pip", { input: richSrc, pip: path.join(root, "test/source2.mp4"), output: path.join(root, "outputs/mcp-bitrate-pip.mp4"), audio: "mix" }, path.join(root, "outputs/mcp-bitrate-pip.mp4"));
 
-// HTTP mode (turn 53): the same 113 tools over REST + JSON-RPC on an
+// HTTP mode (turn 53): the same 114 tools over REST + JSON-RPC on an
 // ephemeral loopback port — no network, no real server process. The
 // probe call goes through the HTTP dispatch, not the stdio client,
 // so a divergence between the two transports fails here.
@@ -16931,11 +17008,11 @@ async function readSse(url, { maxMs = 120000 } = {}) {
   }
   return { status: res.status, contentType, events, timedOut };
 }
-checkOk(httpMeta.status === 200 && httpMeta.json?.name === "mediakit-for-agents" && httpMeta.json?.version === "0.1.0" && httpMeta.json?.transport === "http" && httpMeta.json?.tools === 113, "GET /mcp reports name/version/transport and 113 tools", JSON.stringify(httpMeta.json));
+checkOk(httpMeta.status === 200 && httpMeta.json?.name === "mediakit-for-agents" && httpMeta.json?.version === "0.1.0" && httpMeta.json?.transport === "http" && httpMeta.json?.tools === 114, "GET /mcp reports name/version/transport and 114 tools", JSON.stringify(httpMeta.json));
 const httpRoot = await httpCall("GET", "/");
 checkOk(httpRoot.status === 200 && httpRoot.json?.name === "mediakit-for-agents", "GET / returns the same metadata as GET /mcp", JSON.stringify(httpRoot.json));
 const httpTools = await httpCall("GET", "/mcp/tools");
-checkOk(httpTools.status === 200 && httpTools.json?.tools?.length === 113 && httpTools.json.tools.every((t) => t.inputSchema?.type === "object" && typeof t.description === "string"), "GET /mcp/tools lists 113 tools, each with a JSON inputSchema object", `count=${httpTools.json?.tools?.length}`);
+checkOk(httpTools.status === 200 && httpTools.json?.tools?.length === 114 && httpTools.json.tools.every((t) => t.inputSchema?.type === "object" && typeof t.description === "string"), "GET /mcp/tools lists 114 tools, each with a JSON inputSchema object", `count=${httpTools.json?.tools?.length}`);
 // Progressive discovery over HTTP (lượt 147): hot profile narrows
 // tools/list on the wire too — listTools() reads the env per call,
 // so flipping it here changes the same in-process server, and the
@@ -16949,7 +17026,7 @@ const httpRpcHot = await httpCall("POST", "/", { jsonrpc: "2.0", id: 7, method: 
 checkOk(httpRpcHot.status === 200 && httpRpcHot.json?.result?.tools?.length === 20, "JSON-RPC tools/list in hot profile also returns 20 tools", `count=${httpRpcHot.json?.result?.tools?.length}`);
 delete process.env.MEDIAKIT_TOOL_PROFILE;
 const httpToolsFull = await httpCall("GET", "/mcp/tools");
-checkOk(httpToolsFull.json?.tools?.length === 113, "clearing MEDIAKIT_TOOL_PROFILE restores the full 113-tool list", `count=${httpToolsFull.json?.tools?.length}`);
+checkOk(httpToolsFull.json?.tools?.length === 114, "clearing MEDIAKIT_TOOL_PROFILE restores the full 114-tool list", `count=${httpToolsFull.json?.tools?.length}`);
 const httpProbeSchema = httpTools.json?.tools?.find((t) => t.name === "probe");
 checkOk(httpProbeSchema?.inputSchema?.properties?.input?.type === "string" && (httpProbeSchema.inputSchema.required ?? []).includes("input"), "probe's HTTP inputSchema requires a string input (zod -> JSON schema conversion is faithful)", JSON.stringify(httpProbeSchema?.inputSchema).slice(0, 200));
 const httpProbe = await httpCall("POST", "/mcp/tools/probe/invoke", { arguments: { input: path.join(root, "test/source.mp4") } });
@@ -17064,7 +17141,7 @@ checkOk(httpRpcInit.status === 200 && typeof httpRpcInit.json?.result?.protocolV
 const httpRpcPing = await httpCall("POST", "/", { jsonrpc: "2.0", id: 2, method: "ping" });
 checkOk(httpRpcPing.status === 200 && JSON.stringify(httpRpcPing.json?.result) === "{}", "JSON-RPC ping returns an empty result", JSON.stringify(httpRpcPing.json));
 const httpRpcList = await httpCall("POST", "/", { jsonrpc: "2.0", id: 3, method: "tools/list" });
-checkOk(httpRpcList.status === 200 && httpRpcList.json?.result?.tools?.length === 113, "JSON-RPC tools/list returns the same 113 tools as stdio", `count=${httpRpcList.json?.result?.tools?.length}`);
+checkOk(httpRpcList.status === 200 && httpRpcList.json?.result?.tools?.length === 114, "JSON-RPC tools/list returns the same 114 tools as stdio", `count=${httpRpcList.json?.result?.tools?.length}`);
 const httpRpcCall = await httpCall("POST", "/", { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "probe", arguments: { input: path.join(root, "test/source.mp4") } } });
 const httpRpcCallBody = JSON.parse(httpRpcCall.json?.result?.content?.[0]?.text ?? "{}");
 checkOk(httpRpcCall.status === 200 && near(httpRpcCallBody.duration_seconds, 10, 0.1) && httpRpcCallBody.video?.width === 1280, "JSON-RPC tools/call probe returns the same 10s/1280 result as stdio", JSON.stringify(httpRpcCallBody).slice(0, 200));

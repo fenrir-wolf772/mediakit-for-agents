@@ -3650,6 +3650,148 @@ export async function exportGif({ input, output, start = null, end = null, fps =
   };
 }
 
+// ---------------------------------------------------------------- waveform
+// Render the sound as a picture (Ashutos1997/ffmpeg-mcp-server's
+// generate_waveform idea, re-implemented for MediaKit): one PNG from
+// showwavespic, so the director can SEE a voice/music bed in one
+// glance instead of reading audio_levels numbers. Differences from
+// theirs: include_base64 defaults OFF (stdout stays small, the
+// demo_frames rule) with a 2 MB inline cap instead of 4 MB; the
+// drawing is MEASURED on disk (probe dims + a raw-RGB count of lit
+// pixels — they verify nothing); plus a start/end window,
+// split_channels and dry_run. Color is hex only (#RRGGBB /
+// 0xRRGGBB), never a name, so the same call always draws the same
+// color. The background showwavespic paints is black; the wave color
+// defaults to the same indigo (#6366F1) their tool uses.
+export const WAVEFORM_DEFAULT_WIDTH = 1200;
+export const WAVEFORM_DEFAULT_HEIGHT = 280;
+export const WAVEFORM_DEFAULT_COLOR = "#6366F1";
+export const WAVEFORM_BASE64_MAX_BYTES = 2 * 1024 * 1024;
+
+export function parseWaveformColor(value) {
+  if (typeof value !== "string") {
+    throw new MediaKitError(`waveform color must be a hex color (#RRGGBB or 0xRRGGBB), got: ${value}`, "INVALID_ARG");
+  }
+  const m = /^(?:#|0x)?([0-9A-Fa-f]{6})$/.exec(value.trim());
+  if (!m) {
+    throw new MediaKitError(`waveform color must be a hex color (#RRGGBB or 0xRRGGBB), got: ${value}`, "INVALID_ARG");
+  }
+  return `0x${m[1].toUpperCase()}`;
+}
+
+// Count the drawn wave in a raw RGB24 frame: the background
+// showwavespic paints is black, so every non-black pixel is wave.
+// Pure — unit-tested without spawning ffmpeg.
+export function waveformDrawStats(rgb, width, height) {
+  if (!rgb || rgb.length !== width * height * 3) {
+    throw new MediaKitError(`waveformDrawStats needs a ${width}x${height} RGB24 buffer (${width * height * 3} bytes), got: ${rgb?.length ?? typeof rgb}`, "INVALID_ARG");
+  }
+  const colH = new Array(width).fill(0);
+  let wave = 0;
+  for (let i = 0; i < width * height; i++) {
+    if (rgb[i * 3] || rgb[i * 3 + 1] || rgb[i * 3 + 2]) { wave++; colH[i % width]++; }
+  }
+  const cols = colH.filter((h) => h > 0).length;
+  return {
+    wave_pixels: wave,
+    wave_pixel_fraction: +(wave / (width * height)).toFixed(6),
+    mean_wave_height_px: +(wave / width).toFixed(3),
+    columns_with_wave: cols,
+    columns_fraction: +(cols / width).toFixed(4),
+    max_column_height_px: Math.max(...colH),
+  };
+}
+
+export async function waveform({ input, output = null, width = WAVEFORM_DEFAULT_WIDTH, height = WAVEFORM_DEFAULT_HEIGHT, color = WAVEFORM_DEFAULT_COLOR, scale = "lin", splitChannels = false, start = null, end = null, includeBase64 = false, dryRun = false }) {
+  const inPath = await requireInput(input);
+  const w = width === null || width === undefined ? WAVEFORM_DEFAULT_WIDTH : num(width, "width", { min: 80, max: 3840, integer: true });
+  const h = height === null || height === undefined ? WAVEFORM_DEFAULT_HEIGHT : num(height, "height", { min: 40, max: 2160, integer: true });
+  const colorHex = parseWaveformColor(color === null || color === undefined ? WAVEFORM_DEFAULT_COLOR : color);
+  const scaleName = String(scale ?? "lin").toLowerCase();
+  if (!["lin", "log", "sqrt"].includes(scaleName)) {
+    throw new MediaKitError(`waveform scale must be lin/log/sqrt, got: ${scale}`, "INVALID_ARG");
+  }
+  const split = splitChannels === true;
+  // No output given: <stem>_waveform.png next to the input (the
+  // yuan66-hub/ffmpeg-mcp resolveOutputPath convention).
+  let outArg = output;
+  if (outArg === null || outArg === undefined || (typeof outArg === "string" && !outArg.trim())) {
+    const parsed = path.parse(inPath);
+    outArg = path.format({ dir: parsed.dir, name: `${parsed.name}_waveform`, ext: ".png" });
+  }
+  const outPath = await prepareOutput(outArg, [inPath]);
+  if (!/\.png$/i.test(outPath)) {
+    throw new MediaKitError(`waveform output must end in .png, got: ${output}`, "INVALID_ARG");
+  }
+  const meta = await probe(inPath);
+  if (!meta.audio) throw new MediaKitError("waveform needs an input with an audio stream", "INVALID_ARG");
+  const duration = meta.duration_seconds;
+  if (duration === null || duration <= 0) throw new MediaKitError("could not read input duration", "PROBE_FAILED");
+  const s = start === null || start === undefined ? 0 : parseTime(start, "start");
+  const e = end === null || end === undefined ? duration : parseTime(end, "end");
+  if (s >= duration) throw new MediaKitError(`start ${s}s is past the end of the file (${duration}s)`, "INVALID_ARG");
+  if (e <= s) throw new MediaKitError(`end (${e}s) must be after start (${s}s)`, "INVALID_ARG");
+  const clipEnd = Math.min(e, duration);
+  const clipLen = clipEnd - s;
+  // Mono downmix first (aformat), like the idea's source: a stereo
+  // bed draws one wave, not two competing ones, unless
+  // split_channels asks for a lane per channel.
+  const filter = `aformat=channel_layouts=mono,showwavespic=s=${w}x${h}:colors=${colorHex}:scale=${scaleName}${split ? ":split_channels=1" : ""}`;
+  const args = ["-y"];
+  if (s > 0) args.push("-ss", String(s));
+  args.push("-t", String(+clipLen.toFixed(3)));
+  args.push("-i", inPath, "-filter_complex", filter, "-frames:v", "1", outPath);
+  const before = await fileInfo(inPath);
+  if (dryRun) {
+    return {
+      operation: "waveform", dry_run: true, input: inPath, output: outPath,
+      start_seconds: s, end_seconds: clipEnd, window_seconds: +clipLen.toFixed(3),
+      width: w, height: h, color: colorHex, scale: scaleName, split_channels: split,
+      size_bytes: null, size_human: null,
+      size_before_bytes: before.size_bytes,
+      drawn: null, image_included: false, image_base64: null,
+      commands: [formatCommand(args)],
+      note: "Dry run: no file written. Size/drawn report null — they are measured on the real PNG.",
+    };
+  }
+  await run(FFMPEG, args);
+  const out = await probe(outPath);
+  const outW = out.video?.width ?? null;
+  const outH = out.video?.height ?? null;
+  if (outW !== w || outH !== h) {
+    throw new MediaKitError(`waveform rendered ${outW}x${outH}, expected ${w}x${h}`, "MEASURE_FAILED");
+  }
+  const info = await fileInfo(outPath);
+  // Measure the drawing itself, not just the file: decode to raw RGB
+  // and count lit pixels. Silence draws nothing at all (calibrated
+  // 2026-12-04: 0 wave pixels on a 12s silence file vs 21,391 on a
+  // 9s test tone at 1200x280), so drawn.wave_pixels == 0 means "the
+  // window is silent", not "the render failed".
+  const { stdout } = await runRaw(FFMPEG, ["-v", "error", "-i", outPath, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]);
+  const drawn = waveformDrawStats(stdout, w, h);
+  let imageBase64 = null;
+  let imageIncluded = false;
+  let imageNote = null;
+  if (includeBase64 === true) {
+    if (info.size_bytes <= WAVEFORM_BASE64_MAX_BYTES) {
+      imageBase64 = (await readFile(outPath)).toString("base64");
+      imageIncluded = true;
+    } else {
+      imageNote = `image not inlined: ${info.size_human} exceeds the 2 MB inline cap — open the PNG file instead`;
+    }
+  }
+  return {
+    operation: "waveform", input: inPath, output: outPath,
+    start_seconds: s, end_seconds: clipEnd, window_seconds: +clipLen.toFixed(3),
+    width: w, height: h, color: colorHex, scale: scaleName, split_channels: split,
+    size_bytes: info.size_bytes, size_human: info.size_human,
+    size_before_bytes: before.size_bytes,
+    drawn, image_included: imageIncluded,
+    ...(imageBase64 ? { image_base64: imageBase64 } : {}),
+    ...(imageNote ? { image_note: imageNote } : {}),
+  };
+}
+
 // ---------------------------------------------------------------- loudness
 
 // Video containers loudness can write: audio is re-encoded, video is
@@ -14943,6 +15085,7 @@ const DOCTOR_FILTERS = [
   // stabilize: two-pass vidstab (lượt 186).
   "vidstabdetect", "vidstabtransform",
   "chromakey", "zoompan",
+  "showwavespic",
   "afade",
   "tblend", "signalstats",
   "hstack",
@@ -15195,6 +15338,10 @@ const TOOL_REQUIREMENTS = {
   // project_summary is pure Node + ffprobe only (JSON parse,
   // validateAssembleManifest probes every media file) — no ffmpeg needed.
   project_summary: {},
+  // waveform renders one PNG with showwavespic — a single filter,
+  // no encoder beyond the PNG image writer (ffprobe-only, no
+  // encoder entry needed: PNG is written by the image2 muxer).
+  waveform: { filters: ["showwavespic"] },
 };
 
 async function listCapabilities(kind) {
@@ -21455,6 +21602,10 @@ export const BATCH_OPERATIONS = {
     args: ["format", "whisper", "channel"],
     run: (input, output, a) => extractAudio({ input, output, format: a.format ?? null, whisper: a.whisper ?? false, channel: a.channel ?? null }),
   },
+  waveform: {
+    args: ["width", "height", "color", "scale", "split_channels", "start", "end", "include_base64"],
+    run: (input, output, a) => waveform({ input, output, width: a.width ?? null, height: a.height ?? null, color: a.color ?? null, scale: a.scale ?? "lin", splitChannels: a.split_channels ?? false, start: a.start ?? null, end: a.end ?? null, includeBase64: a.include_base64 ?? false }),
+  },
   reverse: {
     args: ["audio", "crf"],
     run: (input, output, a) => reverseClip({ input, output, audio: a.audio ?? true, crf: a.crf ?? 23 }),
@@ -21773,6 +21924,9 @@ function batchOutputExt(operation, inputExt, args) {
     } catch { /* no usable URL: fall through to the input extension */ }
     return inputExt;
   }
+  // waveform renders a PNG still of the sound — the batch output
+  // must be .png, not the input's audio extension.
+  if (operation === "waveform") return "png";
   if (operation === "extract_audio") {
     if (args.whisper) return "wav";
     if (args.format) return String(args.format).toLowerCase().replace(/^\./, "");

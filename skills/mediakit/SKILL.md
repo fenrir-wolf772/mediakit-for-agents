@@ -1949,7 +1949,7 @@ exactly the unguarded pattern brookcs3/m3u8-mcp-server's
 verify) — MediaKit's `download` exists so the agent never has to.
 
 ### 52. Test a tool over HTTP before wiring up an MCP client — same tools, curl instead of stdio
-`mediakit mcp --http [--port 3000]` serves the same 113 tools over
+`mediakit mcp --http [--port 3000]` serves the same 114 tools over
 HTTP on `127.0.0.1`: `GET /mcp` (metadata), `GET /mcp/tools`
 (every tool + JSON input schema), `POST /mcp/tools/{name}/invoke`
 (`{"arguments": {...}}`), and `POST /` for JSON-RPC 2.0
@@ -2464,7 +2464,7 @@ review strips when `strips: true`), `estimate_conversion`
 sample-encodes to temp, `job` only reads/cancels job state,
 `propose_edit` validates options with the patch_manifest helpers
 and writes nothing; WRITE
-(71) produces a file the caller asked for and never overwrites its
+(72) produces a file the caller asked for and never overwrites its
 own input; DESTRUCTIVE (2 — `patch_manifest`, guarded by
 `expected_revision` plus a `.bak` backup, and the `edit_session`
 commit, guarded by a base sha256 + revision stale check plus a
@@ -2626,7 +2626,7 @@ read `sheet.jpg` and the strips with a human eye before shipping.
 
 ### 58i. Browse the catalog before you dump it — progressive discovery
 
-113 tools is too many schemas to pay for in every turn. Don't start
+114 tools is too many schemas to pay for in every turn. Don't start
 from `tools/list` — start from `list_operations`: one compact line
 per tool (name, family, tier, one-sentence summary), optionally
 narrowed with `family` (`inspect`, `edit`, `text`, `image`,
@@ -2933,6 +2933,28 @@ lines, music first) and `audio_provenance` (license/author/url +
 probed durations — an SFX carries its probed source duration, not
 its clamped slot). Snap follows the recommended bed
 only — a film with explicit `music.path` keeps its manifest cuts.
+
+### 58u. See the sound before you cut it — `waveform`
+
+`audio_levels` tells you WHERE a clip gets loud; `waveform` shows
+you what it looks like. One PNG from `showwavespic` (Ashutos1997's
+`generate_waveform` idea): mono-downmix first, one hex color on a
+black background, 1200x280 by default. The drawing is measured on
+disk, not trusted: the PNG is probed for its exact dimensions and
+decoded to raw RGB to count lit pixels — `drawn.wave_pixels`,
+`mean_wave_height_px`, `columns_with_wave`. Silence draws nothing
+at all (0 wave pixels on a 12s silence file vs 21,391 on a 9s test
+tone at 1200x280), so `wave_pixels == 0` means the window is
+silent, not that the render failed. `--start`/`--end` render one
+window of a longer take; `--split-channels` draws a lane per
+channel instead of the mono mix; `--scale log`/`sqrt` lifts quiet
+passages (a quiet tone reads 17.8px mean height on `lin`, 205.3px
+on `log`). `--include-base64` returns the PNG inline (off by
+default; skipped with a note past the 2 MB cap). No output given:
+`<stem>_waveform.png` next to the input. It refuses an input with
+no audio stream, a bad hex color, or a start past the end — and it
+is in `batch` and `manifest` too, so a whole folder of takes gets
+one waveform each.
 
 ## Workflow: vertical captioned clip from a landscape source
 

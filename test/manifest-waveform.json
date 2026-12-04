@@ -1,0 +1,1 @@
+{"input":"mix-music.mp3","output":"../outputs/mcp-manifest-waveform.png","steps":[{"args":{"height":140,"width":640},"tool":"waveform"}],"version":1}
