@@ -598,7 +598,7 @@ const COMMANDS = {
     ],
   },
   convert: {
-    usage: "mediakit convert <input> -o <output> [--video-codec <c>] [--audio-codec <c>] [--crf <n>] [--preset <p>] [--export-preset prores] [--gop <frames>] [--gop-seconds <s>] [--encoder <auto|name>] [--width <n>] [--height <n>] [--fps <n>] [--video-bitrate-kbps <n>] [--audio-bitrate-kbps <n>] [--audio-sample-rate <n>] [--audio-channels <n>] [--dry-run]",
+    usage: "mediakit convert <input> -o <output> [--video-codec <c>] [--audio-codec <c>] [--crf <n>] [--preset <p>] [--export-preset prores] [--gop <frames>] [--gop-seconds <s>] [--encoder <auto|name>] [--width <n>] [--height <n>] [--fps <n>] [--video-bitrate-kbps <n>] [--audio-bitrate-kbps <n>] [--audio-sample-rate <n>] [--audio-channels <n>] [--tone-map <auto|off|algorithm>] [--dry-run]",
     desc: "Change container or codec. Omit a codec to stream-copy that stream. --gop / --gop-seconds sets an exact keyframe interval on re-encode (measured on the output file). --encoder auto probes for the first working hardware encoder of the codec family and falls back to software when none works (the fallback is reported, never silent); a named hardware encoder (h264_nvenc, hevc_qsv, h264_vaapi, ...) must probe-usable or the call fails. --export-preset prores writes a ProRes HQ master (prores_ks, profile 3, yuv422p10le, pcm_s16le) to .mov and refuses every knob it owns (video/audio codec, crf, preset, gop, encoder, ABR bitrates). Multi-attribute: --width/--height/--fps/--video-bitrate-kbps/--audio-bitrate-kbps/--audio-sample-rate/--audio-channels set several properties in one call (each applies only when given; video properties need a video re-encode, audio properties an audio re-encode; --video-bitrate-kbps runs ABR and replaces --crf). --dry-run prints the exact ffmpeg command and writes no file.",
     args: [{ name: "input", required: true }],
     options: [
@@ -617,13 +617,14 @@ const COMMANDS = {
       ["--audio-bitrate-kbps", "Audio bitrate in kbps (needs an audio re-encode; codec defaults to the container's unless --audio-codec is given)"],
       ["--audio-sample-rate", "Audio sample rate in Hz (needs an audio re-encode)"],
       ["--audio-channels", "Audio channel count (needs an audio re-encode)"],
+      ["--tone-map", "HDR tone-map on a video re-encode: auto (default, maps PQ/HLG to BT.709), off, or linear/gamma/clip/reinhard/hable/mobius (refuses SDR input); stream-copy never maps; hardware encoder path skips it and reports tone_map_skipped"],
       ["--dry-run", "Print the exact ffmpeg command and write no file"],
       ["-o, --output", "Output file (required)"],
     ],
   },
   normalize: {
-    usage: "mediakit normalize <input> -o <output.mp4> [--width <n>] [--height <n>] [--fps <n>] [--crf <n>] [--preset <p>] [--target-lufs <n>] [--dry-run]",
-    desc: "Bring a clip to the canonical pipeline profile in one call: libx264 + yuv420p + even dims + CFR (source fps or --fps), AAC 192k at 48 kHz, +faststart for MP4; --width/--height fits inside that box (aspect kept, must be even); --target-lufs also normalizes loudness (two-pass loudnorm). Video inputs must write .mp4/.mov/.m4v. --dry-run prints the exact ffmpeg command and writes no file.",
+    usage: "mediakit normalize <input> -o <output.mp4> [--width <n>] [--height <n>] [--fps <n>] [--crf <n>] [--preset <p>] [--target-lufs <n>] [--tone-map <auto|off|algorithm>] [--dry-run]",
+    desc: "Bring a clip to the canonical pipeline profile in one call: libx264 + yuv420p + even dims + CFR (source fps or --fps), AAC 192k at 48 kHz, +faststart for MP4; --width/--height fits inside that box (aspect kept, must be even); --target-lufs also normalizes loudness (two-pass loudnorm). HDR inputs (PQ/HLG) are tone-mapped to BT.709 by default (--tone-map auto/off/algorithm). Video inputs must write .mp4/.mov/.m4v. --dry-run prints the exact ffmpeg command and writes no file.",
     args: [{ name: "input", required: true }],
     options: [
       ["--width", "Fit inside this width, aspect kept (must be even)"],
@@ -632,6 +633,7 @@ const COMMANDS = {
       ["--crf", "Quality 0-51, lower is better (default 23)"],
       ["--preset", "Encoding preset (default medium)"],
       ["--target-lufs", "Also normalize loudness to this target (two-pass loudnorm)"],
+      ["--tone-map", "HDR tone-map: auto (default, maps PQ/HLG to BT.709 with mobius), off, or linear/gamma/clip/reinhard/hable/mobius (refuses SDR input)"],
       ["--dry-run", "Print the exact ffmpeg command and write no file"],
       ["-o, --output", "Output file (required)"],
     ],
@@ -2046,6 +2048,7 @@ async function main() {
           audioBitrateKbps: numOpt(opts, "audio_bitrate_kbps") ?? null,
           audioSampleRate: numOpt(opts, "audio_sample_rate") ?? null,
           audioChannels: numOpt(opts, "audio_channels") ?? null,
+          toneMap: opts.tone_map ?? "auto",
         });
         break;
       case "normalize":
@@ -2058,6 +2061,7 @@ async function main() {
           preset: opts.preset ?? "medium",
           targetLufs: numOpt(opts, "target_lufs") ?? null,
           dryRun: opts.dry_run === true,
+          toneMap: opts.tone_map ?? "auto",
         });
         break;
       case "grade": {

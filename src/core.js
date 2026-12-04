@@ -1270,6 +1270,13 @@ export async function probe(input) {
       pixel_format: video.pix_fmt ?? null,
       profile: video.profile ?? null,
       time_base: video.time_base ?? null,
+      // Colour description (lượt 249): ffprobe reports these when the
+      // container carries them — the HDR tone-map decision reads
+      // color_transfer (smpte2084 = PQ, arib-std-b67 = HLG). SDR files
+      // report bt709 (or null when untagged); never guessed, only read.
+      color_transfer: video.color_transfer ?? null,
+      color_primaries: video.color_primaries ?? null,
+      color_space: video.color_space ?? null,
       bit_rate: numOrNull(video.bit_rate),
       // Per-stream duration (null when the container does not carry
       // one): check's audio_sync rule compares video vs audio stream
@@ -5759,6 +5766,54 @@ export async function burnCaptions({ input, output, captions = null, wordsFile =
     await cleanupTmp();
   }
   return result;
+}
+
+// ---------------------------------------------------------------- HDR tone-map
+// Footage HDR (iPhone PQ/HLG) fed into the SDR pipeline comes out
+// dark and washed — the transfer curve is wrong, not the exposure
+// (ý oh-my-cassette prepare.py, lượt 245; làm lượt 249). Detect it
+// from the probe's color_transfer and map it to BT.709 with zscale +
+// tonemap before anything else touches the pixels.
+export const HDR_TRANSFERS = { smpte2084: "PQ", "arib-std-b67": "HLG" };
+export const TONEMAP_ALGORITHMS = ["linear", "gamma", "clip", "reinhard", "hable", "mobius"];
+export const TONEMAP_DEFAULT_ALGORITHM = "mobius";
+export function isHdrTransfer(transfer) {
+  return typeof transfer === "string" && transfer in HDR_TRANSFERS;
+}
+// Pure: the zscale → tonemap → zscale chain that maps HDR linear
+// light to BT.709 SDR. Measured on ffmpeg 8.1.2 (lượt 249): an
+// SDR → PQ → SDR round-trip on testsrc2 keeps mean luma closest with
+// mobius (115.2 vs SDR ref 125.3; reinhard 107.4, hable 86.8, gamma
+// 85.1, linear 59.4). The final zscale pins primaries too — without
+// p=bt709 the encoder kept bt2020 primaries on the output. bt2390 is
+// NOT in the list: ffmpeg 8.1.2's tonemap filter has no such
+// algorithm (only linear/gamma/clip/reinhard/hable/mobius).
+export function hdrToneMapFilter(algorithm = TONEMAP_DEFAULT_ALGORITHM) {
+  if (!TONEMAP_ALGORITHMS.includes(algorithm)) {
+    throw new MediaKitError(`unknown tonemap algorithm: ${algorithm} (known: ${TONEMAP_ALGORITHMS.join(", ")})`, "INVALID_ARG");
+  }
+  return `zscale=t=linear:npl=100,tonemap=${algorithm},zscale=t=bt709:m=bt709:p=bt709:r=tv`;
+}
+// Pure: decide whether a tone-map applies. toneMap: "auto" (default)
+// maps HDR only, "off" never maps, an algorithm name maps HDR with
+// that algorithm and refuses SDR input — a forced tonemap on SDR
+// would silently re-grade footage that is already right.
+export function resolveToneMap({ colorTransfer = null, toneMap = "auto" } = {}) {
+  const mode = toneMap ?? "auto";
+  const hdr = isHdrTransfer(colorTransfer);
+  if (mode === "off") return { apply: false, algorithm: null, transfer: colorTransfer ?? null, hdr };
+  if (mode === "auto") {
+    return hdr
+      ? { apply: true, algorithm: TONEMAP_DEFAULT_ALGORITHM, transfer: colorTransfer, hdr }
+      : { apply: false, algorithm: null, transfer: colorTransfer ?? null, hdr };
+  }
+  if (!TONEMAP_ALGORITHMS.includes(mode)) {
+    throw new MediaKitError(`tone_map must be "auto", "off", or one of ${TONEMAP_ALGORITHMS.join(", ")} — got: ${mode}`, "INVALID_ARG");
+  }
+  if (!hdr) {
+    throw new MediaKitError(`tone_map ${mode} needs HDR input (color_transfer PQ smpte2084 or HLG arib-std-b67) — got: ${colorTransfer ?? "unknown"}; use "auto" to map only when the input is HDR`, "INVALID_ARG");
+  }
+  return { apply: true, algorithm: mode, transfer: colorTransfer, hdr };
 }
 
 // ---------------------------------------------------------------- convert_captions
@@ -12408,7 +12463,7 @@ const EXPORT_PRESETS = {
 // so the GOP there is a maximum, not an exact spacing. The result
 // measures the keyframes on the output file (count + gap stats), so
 // the spacing is verified, not assumed.
-export async function convert({ input, output, videoCodec = null, audioCodec = null, crf = 23, preset = "medium", gop = null, gopSeconds = null, dryRun = false, encoder = null, width = null, height = null, fps = null, videoBitrateKbps = null, audioBitrateKbps = null, audioSampleRate = null, audioChannels = null, exportPreset = null }) {
+export async function convert({ input, output, videoCodec = null, audioCodec = null, crf = 23, preset = "medium", gop = null, gopSeconds = null, dryRun = false, encoder = null, width = null, height = null, fps = null, videoBitrateKbps = null, audioBitrateKbps = null, audioSampleRate = null, audioChannels = null, exportPreset = null, toneMap = "auto" }) {
   const inPath = await requireInput(input);
   const outPath = await prepareOutput(output, [inPath]);
   const c = num(crf, "crf", { min: 0, max: 51, integer: true });
@@ -12535,11 +12590,37 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
     }
   }
   const hwEncoder = hwArgs ? resolved.used : null;
+  // HDR tone-map (lượt 249): only on a software video re-encode —
+  // the zscale chain runs on software frames, and stream-copy cannot
+  // re-grade anything. A hardware path with HDR input skips the map
+  // and says so (tone_map_skipped) instead of failing a previously
+  // working command; an explicit algorithm on SDR input still refuses
+  // (resolveToneMap throws) so a mistyped --tone-map never silently
+  // passes through.
+  const toneMapMode = toneMap ?? "auto";
+  const videoReencodes = Boolean(videoCodec && videoCodec !== "copy");
+  let toneMapPlan = { apply: false, algorithm: null, transfer: null, hdr: false };
+  let toneMapSkipped = null;
+  let toneMapInputTransfer = null;
+  if (toneMapMode !== "off" && videoReencodes) {
+    // The meta probe may not have run (plain convert with a codec but
+    // no resize/gop/encoder knobs): probe once for the decision only.
+    // `before` stays null for a plain convert — this probe is not the
+    // before/after measurement, it only answers "is this HDR?".
+    const decisionMeta = meta ?? await probe(inPath);
+    toneMapInputTransfer = decisionMeta.video?.color_transfer ?? null;
+    toneMapPlan = resolveToneMap({ colorTransfer: toneMapInputTransfer, toneMap: toneMapMode });
+    if (toneMapPlan.apply && hwEncoder) {
+      toneMapSkipped = "hardware encoder path cannot tone-map (zscale runs on software frames) — drop --encoder or pass --tone-map off to silence this";
+      toneMapPlan = { ...toneMapPlan, apply: false };
+    }
+  }
   // Scale + fps ride on one -vf chain with the hardware filter (if
   // any). The scale is exact (the caller asked for these dims; a
   // missing side is -2: keep aspect, stay even); the fps filter caps
   // the rate at a constant frame rate.
   const vfParts = [];
+  if (toneMapPlan.apply) vfParts.push(hdrToneMapFilter(toneMapPlan.algorithm));
   if (hwArgs?.videoFilter) vfParts.push(hwArgs.videoFilter);
   if (wReq !== null || hReq !== null) vfParts.push(`scale=${wReq ?? -2}:${hReq ?? -2}:flags=lanczos`);
   if (fpsReq !== null) vfParts.push(`fps=${fpsReq}`);
@@ -12626,6 +12707,9 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
       export_preset: exportPresetApplied?.preset ?? null,
       export_preset_applied: exportPresetApplied,
       before, after: null, changes: null, requested,
+      tone_mapped: toneMapPlan.apply, tone_map_algorithm: toneMapPlan.algorithm,
+      input_color_transfer: toneMapInputTransfer, output_color_transfer: null,
+      ...(toneMapSkipped ? { tone_map_skipped: toneMapSkipped } : {}),
       ...encoderFields,
       commands: [formatCommand(args)],
       note: "Dry run: no file written. The keyframe spacing is measured on the real output, so it reports null here.",
@@ -12677,6 +12761,7 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
     if (before.audio_sample_rate !== after.audio_sample_rate) changes.push(`audio sample rate: ${before.audio_sample_rate} → ${after.audio_sample_rate} Hz`);
     if (before.audio_channels !== after.audio_channels) changes.push(`audio channels: ${before.audio_channels} → ${after.audio_channels}`);
   }
+  if (toneMapPlan.apply) changes.push(`tone map: ${toneMapPlan.transfer} → BT.709 (${toneMapPlan.algorithm})`);
   return {
     operation: "convert", input: inPath, output: outPath,
     video_codec: videoCodecUsed, audio_codec: audioCodecUsed ?? "copy",
@@ -12686,6 +12771,10 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
     export_preset: exportPresetApplied?.preset ?? null,
     export_preset_applied: exportPresetApplied,
     before, after, changes, requested,
+    tone_mapped: toneMapPlan.apply, tone_map_algorithm: toneMapPlan.algorithm,
+    input_color_transfer: toneMapInputTransfer,
+    output_color_transfer: out.video?.color_transfer ?? null,
+    ...(toneMapSkipped ? { tone_map_skipped: toneMapSkipped } : {}),
     ...encoderFields,
     ...info, duration_seconds: out.duration_seconds,
     dimensions: out.video ? `${out.video.width}x${out.video.height}` : null,
@@ -12707,7 +12796,7 @@ export async function convert({ input, output, videoCodec = null, audioCodec = n
 // Always re-encodes: a normalize step that sometimes stream-copied
 // would leave rotation metadata / odd dims / a VFR timebase in the
 // chain, which is exactly what the step exists to remove.
-export async function normalize({ input, output, width = null, height = null, fps = null, crf = 23, preset = "medium", targetLufs = null, dryRun = false }) {
+export async function normalize({ input, output, width = null, height = null, fps = null, crf = 23, preset = "medium", targetLufs = null, dryRun = false, toneMap = "auto" }) {
   const inPath = await requireInput(input);
   const outPath = await prepareOutput(output, [inPath]);
   const c = num(crf, "crf", { min: 0, max: 51, integer: true });
@@ -12734,6 +12823,11 @@ export async function normalize({ input, output, width = null, height = null, fp
   // 720x1280 and the rotation metadata is gone with the re-encode.
   const vf = [];
   if (fpsReq !== null) vf.push(`fps=${fpsReq}`);
+  // HDR tone-map (lượt 249): runs on full-res frames, before the box
+  // fit — mapping the transfer first keeps the scale from baking the
+  // washed-out HDR curve into smaller pixels.
+  const toneMapPlan = meta.video ? resolveToneMap({ colorTransfer: meta.video.color_transfer, toneMap }) : { apply: false, algorithm: null, transfer: null, hdr: false };
+  if (toneMapPlan.apply) vf.push(hdrToneMapFilter(toneMapPlan.algorithm));
   if (wReq !== null && hReq !== null) vf.push(`scale=${wReq}:${hReq}:force_original_aspect_ratio=decrease:flags=lanczos`);
   else if (wReq !== null) vf.push(`scale=${wReq}:-2:flags=lanczos`);
   else if (hReq !== null) vf.push(`scale=-2:${hReq}:flags=lanczos`);
@@ -12775,6 +12869,8 @@ export async function normalize({ input, output, width = null, height = null, fp
       before, after: null, changes: null, faststart: null, codec_verified: null,
       target_lufs: target, input_lufs: measured?.i ?? null, output_lufs: null,
       output_true_peak_db: null, two_pass: measured !== null,
+      tone_mapped: toneMapPlan.apply, tone_map_algorithm: toneMapPlan.algorithm,
+      input_color_transfer: meta.video?.color_transfer ?? null, output_color_transfer: null,
       commands: [formatCommand(args)],
       note: "Dry run: no file written. The after/verification fields are measured on the real output, so they report null here.",
     };
@@ -12804,6 +12900,7 @@ export async function normalize({ input, output, width = null, height = null, fp
   if (before.audio_codec && after.audio_codec && before.audio_codec !== after.audio_codec) changes.push(`audio codec: ${before.audio_codec} → ${after.audio_codec}`);
   if (before.audio_bitrate_kbps !== null && after.audio_bitrate_kbps !== null && before.audio_bitrate_kbps !== after.audio_bitrate_kbps) changes.push(`audio bitrate: ${before.audio_bitrate_kbps} → ${after.audio_bitrate_kbps} kbps`);
   if (before.lufs !== null && after.lufs !== null && Math.abs(before.lufs - after.lufs) > 0.05) changes.push(`loudness: ${before.lufs} → ${after.lufs} LUFS`);
+  if (toneMapPlan.apply) changes.push(`tone map: ${toneMapPlan.transfer} → BT.709 (${toneMapPlan.algorithm})`);
   const warnings = [];
   if (target !== null && outputLufs !== null && Math.abs(outputLufs - target) > 0.5) {
     warnings.push(`reached ${outputLufs} LUFS, ${Math.abs(+(outputLufs - target).toFixed(1))} LUFS ${outputLufs < target ? "below" : "above"} target — input is peak-limited (true peak caps the gain); high-pass sub-bass or compress first, then normalize again`);
@@ -12816,6 +12913,9 @@ export async function normalize({ input, output, width = null, height = null, fp
     before, after, changes, faststart: fs?.faststart ?? null, codec_verified: codecVerified,
     target_lufs: target, input_lufs: measured?.i ?? null, output_lufs: outputLufs,
     output_true_peak_db: outputTp, two_pass: measured !== null,
+    tone_mapped: toneMapPlan.apply, tone_map_algorithm: toneMapPlan.algorithm,
+    input_color_transfer: meta.video?.color_transfer ?? null,
+    output_color_transfer: out.video?.color_transfer ?? null,
     ...(warnings.length ? { warning: warnings.join("; ") } : {}),
     ...info, duration_seconds: out.duration_seconds,
   };
@@ -15218,6 +15318,8 @@ const DOCTOR_FILTERS = [
   "fade", "asplit",
   "vstack",
   "loop",
+  // HDR tone-map (lượt 249): zscale + tonemap for PQ/HLG → BT.709.
+  "zscale", "tonemap",
   // clean_voice: the EQ/compressor/limiter chain + the two
   // pre-steps (declip, dehum) — all plain ffmpeg audio filters.
   "adeclip", "bandreject", "alimiter", "equalizer", "highpass",
@@ -16034,6 +16136,14 @@ export async function doctor({ smoke = false, minFreeBytes = DOCTOR_MIN_FREE_BYT
     // A long-lived MCP server that never probes the same file twice
     // will show hits 0 — that is normal, not a broken cache.
     probe_cache: probeCacheStats(),
+    // HDR tone-map capability (lượt 249): zscale + tonemap filters.
+    // Optional, never fails ok — SDR normalize/convert work without
+    // them; only HDR inputs need the map.
+    tone_map: {
+      available: Boolean(filters.zscale && filters.tonemap),
+      filters: { zscale: Boolean(filters.zscale), tonemap: Boolean(filters.tonemap) },
+      default_algorithm: TONEMAP_DEFAULT_ALGORITHM,
+    },
     // Encoder probe cache counters (lượt 194): same shape as
     // probe_cache — hits/misses since this process started, plus
     // entries. Env MEDIAKIT_ENCODER_CACHE=0 disables it.
@@ -21714,12 +21824,12 @@ export const BATCH_OPERATIONS = {
     run: (input, output, a) => compress({ input, output, quality: a.quality ?? "medium", maxWidth: a.max_width ?? null, crf: a.crf ?? null, preset: a.preset ?? null, targetSizeMb: a.target_size_mb ?? null, resolutionLadder: a.resolution_ladder ?? true, qualityProof: a.quality_proof ?? true }),
   },
   convert: {
-    args: ["video_codec", "audio_codec", "crf", "preset", "export_preset", "gop", "gop_seconds", "encoder", "width", "height", "fps", "video_bitrate_kbps", "audio_bitrate_kbps", "audio_sample_rate", "audio_channels"],
-    run: (input, output, a) => convert({ input, output, videoCodec: a.video_codec ?? null, audioCodec: a.audio_codec ?? null, crf: a.crf ?? 23, preset: a.preset ?? "medium", exportPreset: a.export_preset ?? null, gop: a.gop ?? null, gopSeconds: a.gop_seconds ?? null, encoder: a.encoder ?? null, width: a.width ?? null, height: a.height ?? null, fps: a.fps ?? null, videoBitrateKbps: a.video_bitrate_kbps ?? null, audioBitrateKbps: a.audio_bitrate_kbps ?? null, audioSampleRate: a.audio_sample_rate ?? null, audioChannels: a.audio_channels ?? null }),
+    args: ["video_codec", "audio_codec", "crf", "preset", "export_preset", "gop", "gop_seconds", "encoder", "width", "height", "fps", "video_bitrate_kbps", "audio_bitrate_kbps", "audio_sample_rate", "audio_channels", "tone_map"],
+    run: (input, output, a) => convert({ input, output, videoCodec: a.video_codec ?? null, audioCodec: a.audio_codec ?? null, crf: a.crf ?? 23, preset: a.preset ?? "medium", exportPreset: a.export_preset ?? null, gop: a.gop ?? null, gopSeconds: a.gop_seconds ?? null, encoder: a.encoder ?? null, width: a.width ?? null, height: a.height ?? null, fps: a.fps ?? null, videoBitrateKbps: a.video_bitrate_kbps ?? null, audioBitrateKbps: a.audio_bitrate_kbps ?? null, audioSampleRate: a.audio_sample_rate ?? null, audioChannels: a.audio_channels ?? null, toneMap: a.tone_map ?? "auto" }),
   },
   normalize: {
-    args: ["width", "height", "fps", "crf", "preset", "target_lufs"],
-    run: (input, output, a) => normalize({ input, output, width: a.width ?? null, height: a.height ?? null, fps: a.fps ?? null, crf: a.crf ?? 23, preset: a.preset ?? "medium", targetLufs: a.target_lufs ?? null }),
+    args: ["width", "height", "fps", "crf", "preset", "target_lufs", "tone_map"],
+    run: (input, output, a) => normalize({ input, output, width: a.width ?? null, height: a.height ?? null, fps: a.fps ?? null, crf: a.crf ?? 23, preset: a.preset ?? "medium", targetLufs: a.target_lufs ?? null, toneMap: a.tone_map ?? "auto" }),
   },
   extract_audio: {
     args: ["format", "whisper", "channel"],

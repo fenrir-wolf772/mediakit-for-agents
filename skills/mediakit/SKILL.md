@@ -337,6 +337,10 @@ reports probe-measured `before`/`after` (dimensions, fps, bitrates,
 sample rate, channels) and a `changes` list — measure against those,
 never against the request alone; ABR on easy content undershoots the
 target, so allow a wide tolerance (50–150%) when you assert a bitrate.
+HDR inputs (PQ/HLG) are tone-mapped to BT.709 on a video re-encode by
+default (`--tone-map` auto/off/algorithm — see §58k); stream-copy
+never maps, and a hardware encoder path skips the map and reports
+`tone_map_skipped`.
 For a master file, name the preset instead of assembling knobs:
 `convert --export-preset prores` writes ProRes HQ (`prores_ks`,
 profile 3, `yuv422p10le`, `pcm_s16le`) to `.mov` and refuses every knob
@@ -2710,6 +2714,26 @@ remove. Video inputs must write .mp4/.mov/.m4v (use `convert` for
 other containers); audio-only inputs write an audio format. Also a
 batch operation and a manifest step — put it first in a manifest, so
 every later step works on a known profile.
+
+HDR in, SDR out: footage shot in HDR (iPhone PQ/HLG) fed straight
+into the SDR pipeline comes out dark and washed — the transfer curve
+is wrong, not the exposure. `normalize` (and `convert` on a video
+re-encode) tone-maps it to BT.709 by default: `probe` reads
+`color_transfer` (`smpte2084` = PQ, `arib-std-b67` = HLG) and the
+encode runs `zscale=t=linear:npl=100,tonemap=mobius,zscale=t=bt709:m=bt709:p=bt709:r=tv`
+before anything else touches the pixels — mobius is the default
+because it kept mean luma closest on a measured SDR→PQ→SDR round-trip
+(115.2 vs the 125.3 SDR reference; reinhard 107.4, hable 86.8, gamma
+85.1, linear 59.4; bt2390 is not a `tonemap` algorithm on ffmpeg
+8.1.2). `tone_map` takes `auto` (default — map HDR only, leave SDR
+untouched), `off` (never map), or an algorithm name (maps HDR with
+that algorithm, refuses SDR input instead of silently re-grading it).
+The result reports `tone_mapped`, `tone_map_algorithm`, input/output
+`color_transfer`, and a `changes` entry (`tone map: smpte2084 →
+BT.709 (mobius)`). Stream-copy never maps; a hardware encoder path
+skips the map and reports `tone_map_skipped`. `doctor` reports the
+capability in `tone_map` (zscale + tonemap filters present) — optional,
+never fails `ok`.
 
 ### 58l. Validate one shot-spec before it enters the film
 

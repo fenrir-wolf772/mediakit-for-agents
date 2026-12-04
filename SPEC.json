@@ -2540,6 +2540,11 @@
             "maximum": 8,
             "description": "Audio channel count (needs an audio re-encode)"
           },
+          "tone_map": {
+            "type": "string",
+            "default": "auto",
+            "description": "HDR tone-map on a video re-encode: \"auto\" (default) maps PQ (smpte2084) / HLG (arib-std-b67) to BT.709 with zscale + tonemap (mobius, the closest round-trip measured on ffmpeg 8.1.2) and leaves SDR untouched; \"off\" never maps; an algorithm name (linear/gamma/clip/reinhard/hable/mobius) maps HDR with that algorithm and refuses SDR input. Stream-copy never maps; a hardware encoder path skips the map and reports tone_map_skipped."
+          },
           "dry_run": {
             "type": "boolean",
             "default": false,
@@ -2559,7 +2564,7 @@
       "family": "edit",
       "tier": "WRITE",
       "summary": "Bring a clip to the canonical pipeline profile in one call — the reusable pre-assemble step (yubraaj11/ffmpeg-mcp's normalize-then-join idea): video becomes…",
-      "description": "Bring a clip to the canonical pipeline profile in one call — the reusable pre-assemble step (yubraaj11/ffmpeg-mcp's normalize-then-join idea): video becomes libx264 + yuv420p + even dimensions + CFR at the source frame rate (or fps), audio becomes AAC 192k at 48 kHz, and MP4 outputs get +faststart, so assemble/concat never have to guess what a clip is. Optional width/height fits the frame inside that box (aspect kept, dims forced even — odd values are refused); optional fps caps the frame rate; optional target_lufs runs the same two-pass loudnorm loudness() uses (measured on the input first). Decode autorotates, so a phone clip stored 1280x720 with rotation 90 normalizes to 720x1280 and the rotation metadata is gone with the re-encode. Always re-encodes — a normalize that sometimes stream-copied would leave odd dims / a VFR timebase in the chain. The result reports before/after (probe-measured) plus a changes list in words, and verifies the output codec + faststart on disk. Video inputs must write .mp4/.mov/.m4v (use convert for other containers); audio-only inputs write an audio format. Set dry_run=true to print the exact ffmpeg command and write no file.",
+      "description": "Bring a clip to the canonical pipeline profile in one call — the reusable pre-assemble step (yubraaj11/ffmpeg-mcp's normalize-then-join idea): video becomes libx264 + yuv420p + even dimensions + CFR at the source frame rate (or fps), audio becomes AAC 192k at 48 kHz, and MP4 outputs get +faststart, so assemble/concat never have to guess what a clip is. Optional width/height fits the frame inside that box (aspect kept, dims forced even — odd values are refused); optional fps caps the frame rate; optional target_lufs runs the same two-pass loudnorm loudness() uses (measured on the input first). Decode autorotates, so a phone clip stored 1280x720 with rotation 90 normalizes to 720x1280 and the rotation metadata is gone with the re-encode. Always re-encodes — a normalize that sometimes stream-copied would leave odd dims / a VFR timebase in the chain. HDR inputs (PQ/HLG) are tone-mapped to BT.709 by default (tone_map: auto/off/algorithm — see the tone_map parameter). The result reports before/after (probe-measured) plus a changes list in words, and verifies the output codec + faststart on disk. Video inputs must write .mp4/.mov/.m4v (use convert for other containers); audio-only inputs write an audio format. Set dry_run=true to print the exact ffmpeg command and write no file.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2604,6 +2609,11 @@
             "minimum": -70,
             "maximum": 0,
             "description": "Also normalize loudness to this target (two-pass loudnorm, default off)"
+          },
+          "tone_map": {
+            "type": "string",
+            "default": "auto",
+            "description": "HDR tone-map: \"auto\" (default) maps PQ (smpte2084) / HLG (arib-std-b67) to BT.709 with zscale + tonemap (mobius, the closest round-trip measured on ffmpeg 8.1.2) and leaves SDR untouched; \"off\" never maps; an algorithm name (linear/gamma/clip/reinhard/hable/mobius) maps HDR with that algorithm and refuses SDR input. The result reports tone_mapped, tone_map_algorithm, input/output color_transfer, and a changes entry."
           },
           "dry_run": {
             "type": "boolean",
@@ -8113,5 +8123,5 @@
       }
     }
   ],
-  "spec_hash": "a1169e9ea7e216712cab7fc5d0bc35f9c92951b1a333c2012bd2fe2bc83ae7cc"
+  "spec_hash": "e9866508c799eb3190480025da43e201641095d667f6fa450b0b150e7389b414"
 }

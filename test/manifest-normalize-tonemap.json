@@ -1,0 +1,1 @@
+{"input":"hdr-pq.mp4","output":"../outputs/mcp-manifest-normalize-tonemap.mp4","steps":[{"args":{"tone_map":"off"},"tool":"normalize"}],"version":1}

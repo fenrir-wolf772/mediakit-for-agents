@@ -1050,6 +1050,7 @@ export const TOOL_DEFS = [
     audio_bitrate_kbps: z.number().int().min(8).max(3200).optional().describe("Audio bitrate in kbps (needs an audio re-encode; the codec defaults to the container's — aac for mp4, libopus for webm — unless audio_codec is given)"),
     audio_sample_rate: z.number().int().min(8000).max(192000).optional().describe("Audio sample rate in Hz (needs an audio re-encode)"),
     audio_channels: z.number().int().min(1).max(8).optional().describe("Audio channel count (needs an audio re-encode)"),
+    tone_map: z.string().default("auto").describe("HDR tone-map on a video re-encode: \"auto\" (default) maps PQ (smpte2084) / HLG (arib-std-b67) to BT.709 with zscale + tonemap (mobius, the closest round-trip measured on ffmpeg 8.1.2) and leaves SDR untouched; \"off\" never maps; an algorithm name (linear/gamma/clip/reinhard/hable/mobius) maps HDR with that algorithm and refuses SDR input. Stream-copy never maps; a hardware encoder path skips the map and reports tone_map_skipped."),
     dry_run: z.boolean().default(false).describe("Print the exact ffmpeg command and write no file (keyframes report null — they are measured on the real output)"),
   },
     handler: async (a) => safe(() => core.convert({
@@ -1071,6 +1072,7 @@ export const TOOL_DEFS = [
     audioBitrateKbps: a.audio_bitrate_kbps ?? null,
     audioSampleRate: a.audio_sample_rate ?? null,
     audioChannels: a.audio_channels ?? null,
+    toneMap: a.tone_map ?? "auto",
   })),
   },
 
@@ -1078,7 +1080,7 @@ export const TOOL_DEFS = [
   {
     name: "normalize",
     tier: "WRITE",
-    description: "Bring a clip to the canonical pipeline profile in one call — the reusable pre-assemble step (yubraaj11/ffmpeg-mcp's normalize-then-join idea): video becomes libx264 + yuv420p + even dimensions + CFR at the source frame rate (or fps), audio becomes AAC 192k at 48 kHz, and MP4 outputs get +faststart, so assemble/concat never have to guess what a clip is. Optional width/height fits the frame inside that box (aspect kept, dims forced even — odd values are refused); optional fps caps the frame rate; optional target_lufs runs the same two-pass loudnorm loudness() uses (measured on the input first). Decode autorotates, so a phone clip stored 1280x720 with rotation 90 normalizes to 720x1280 and the rotation metadata is gone with the re-encode. Always re-encodes — a normalize that sometimes stream-copied would leave odd dims / a VFR timebase in the chain. The result reports before/after (probe-measured) plus a changes list in words, and verifies the output codec + faststart on disk. Video inputs must write .mp4/.mov/.m4v (use convert for other containers); audio-only inputs write an audio format. Set dry_run=true to print the exact ffmpeg command and write no file.",
+    description: "Bring a clip to the canonical pipeline profile in one call — the reusable pre-assemble step (yubraaj11/ffmpeg-mcp's normalize-then-join idea): video becomes libx264 + yuv420p + even dimensions + CFR at the source frame rate (or fps), audio becomes AAC 192k at 48 kHz, and MP4 outputs get +faststart, so assemble/concat never have to guess what a clip is. Optional width/height fits the frame inside that box (aspect kept, dims forced even — odd values are refused); optional fps caps the frame rate; optional target_lufs runs the same two-pass loudnorm loudness() uses (measured on the input first). Decode autorotates, so a phone clip stored 1280x720 with rotation 90 normalizes to 720x1280 and the rotation metadata is gone with the re-encode. Always re-encodes — a normalize that sometimes stream-copied would leave odd dims / a VFR timebase in the chain. HDR inputs (PQ/HLG) are tone-mapped to BT.709 by default (tone_map: auto/off/algorithm — see the tone_map parameter). The result reports before/after (probe-measured) plus a changes list in words, and verifies the output codec + faststart on disk. Video inputs must write .mp4/.mov/.m4v (use convert for other containers); audio-only inputs write an audio format. Set dry_run=true to print the exact ffmpeg command and write no file.",
     schema: {
     input: pathSchema,
     output: pathSchema,
@@ -1088,6 +1090,7 @@ export const TOOL_DEFS = [
     crf: z.number().int().min(0).max(51).default(23),
     preset: z.string().default("medium"),
     target_lufs: z.number().min(-70).max(0).optional().describe("Also normalize loudness to this target (two-pass loudnorm, default off)"),
+    tone_map: z.string().default("auto").describe("HDR tone-map: \"auto\" (default) maps PQ (smpte2084) / HLG (arib-std-b67) to BT.709 with zscale + tonemap (mobius, the closest round-trip measured on ffmpeg 8.1.2) and leaves SDR untouched; \"off\" never maps; an algorithm name (linear/gamma/clip/reinhard/hable/mobius) maps HDR with that algorithm and refuses SDR input. The result reports tone_mapped, tone_map_algorithm, input/output color_transfer, and a changes entry."),
     dry_run: z.boolean().default(false).describe("Print the exact ffmpeg command and write no file (before/after report null — measured on the real output)"),
   },
     handler: async (a) => safe(() => core.normalize({
@@ -1100,6 +1103,7 @@ export const TOOL_DEFS = [
     preset: a.preset,
     targetLufs: a.target_lufs ?? null,
     dryRun: a.dry_run,
+    toneMap: a.tone_map ?? "auto",
   })),
   },
 
