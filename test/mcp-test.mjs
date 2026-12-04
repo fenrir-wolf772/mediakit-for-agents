@@ -17,7 +17,7 @@ import os from "node:os";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
-import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, applySnappedBoundariesToPlan, assembleShotTimeoutMs, assembleTimeoutBlock, audioCreditsForFilm, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildHookSliceBed, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, computePlanAssumptions, computePlanQuestion, correctDuckThreshold, countClippedRuns, cutFingerprint, cutSheetRows, detectContent, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, deriveCutPlan, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, errorRetryInfo, escapeHtml, escapeFilterPath, escapeMoviePath, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, lightCutPlan, listSceneTemplates, localTempoCurve, meanAbsDiffGray, normalizeAudioProvenance, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseTime, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, pickLocalizedCut, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, setAbortSignal, getAbortSignal, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quantizeHookSliceToBeats, quietestWindow, recommendAudio, resnapRecommendedSfx, resolveFilmAudioForRender, resolveFilmCut, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, rebaseCaptionsForCut, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectUnsafeInputPath, rejectWindowsDrivePath, withProtocolWhitelist, FFMPEG_INPUT_PROTOCOL_WHITELIST, FFMPEG, FFPROBE, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreBeatGrid, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapFilmBoundariesToBeat, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, waveform, waveformDrawStats, parseWaveformColor, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
+import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, applySnappedBoundariesToPlan, assembleShotTimeoutMs, assembleTimeoutBlock, audioCreditsForFilm, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildHookSliceBed, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, computePlanAssumptions, computePlanQuestion, correctDuckThreshold, countClippedRuns, cutFingerprint, cutSheetRows, detectContent, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, deriveCutPlan, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, errorRetryInfo, escapeHtml, escapeFilterPath, escapeMoviePath, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, lightCutPlan, listSceneTemplates, localTempoCurve, meanAbsDiffGray, normalizeAudioProvenance, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseRetryAfterMs, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseTime, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, pickLocalizedCut, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, setAbortSignal, getAbortSignal, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quantizeHookSliceToBeats, quietestWindow, recommendAudio, resnapRecommendedSfx, resolveFilmAudioForRender, resolveFilmCut, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, rebaseCaptionsForCut, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectUnsafeInputPath, rejectWindowsDrivePath, withProtocolWhitelist, FFMPEG_INPUT_PROTOCOL_WHITELIST, FFMPEG, FFPROBE, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreBeatGrid, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapFilmBoundariesToBeat, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, waveform, waveformDrawStats, parseWaveformColor, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
 import { createHttpServer, isLoopbackOrigin, expectedHttpBearer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
@@ -16537,7 +16537,18 @@ checkOk(formatRatchetReport(ratchetSurvivor).includes("FAILED") && formatRatchet
 // 127.0.0.1, so the sandbox proxy is bypassed for these calls.
 const downloadFixture = await readFile(path.join(root, "test/source.mp4"));
 // Hit counters for the retry/cache endpoints below (lượt 85).
-const dlHits = { flaky: 0, always503: 0, always429: 0, cacheable: 0, counted: 0 };
+const dlHits = { flaky: 0, always503: 0, always429: 0, cacheable: 0, counted: 0, hlsFlakyPlaylist: 0, hlsAlways429Playlist: 0 };
+// parseRetryAfterMs, pure (lượt 248): seconds and HTTP-date forms,
+// capped at 60s, garbage/missing -> null. One assert for the whole
+// table so a wrong row cannot hide behind a passing neighbour.
+const retryAfterCases = [
+  ["7", 7000], ["0", 0], [" 5 ", 5000], ["120", 60000],
+  ["abc", null], ["", null], [null, null],
+];
+const retryAfterBad = retryAfterCases.filter(([raw, want]) => parseRetryAfterMs({ headers: { get: () => raw } }) !== want);
+const retryAfterFuture = parseRetryAfterMs({ headers: { get: () => new Date(Date.now() + 30000).toUTCString() } });
+const retryAfterPast = parseRetryAfterMs({ headers: { get: () => new Date(Date.now() - 60000).toUTCString() } });
+checkOk(retryAfterBad.length === 0 && retryAfterFuture !== null && retryAfterFuture >= 25000 && retryAfterFuture <= 30000 && retryAfterPast === 0, "parseRetryAfterMs: seconds (capped 60s) + HTTP-date future/past, garbage/missing -> null", JSON.stringify({ bad: retryAfterBad, future: retryAfterFuture, past: retryAfterPast }));
 // HLS/DASH fixtures, generated on the fly from the same source clip
 // (stream copy, so the segments carry the source's own streams —
 // no re-encode, and the suite stays network-free).
@@ -16638,6 +16649,37 @@ const downloadServer = createServer(async (req, res) => {
   } else if (req.url === "/trav-redir") {
     res.writeHead(302, { location: "/..%2f..%2fevil.mp4" });
     res.end();
+  } else if (req.url.startsWith("/hls-flaky/") || req.url.startsWith("/hls-always429/")) {
+    // Flaky playlist (lượt 248): the playlist itself is rate-limited.
+    // Files are served from the /hls/ fixture dir by basename (the
+    // playlist's segment URLs are relative, so they resolve under
+    // this prefix), but the playlist answers 429 + Retry-After first:
+    // twice for the flaky prefix (then the fixture), always for the
+    // always429 prefix. Only playlist hits are counted — segment hits
+    // would swamp the counter and hide whether the probe ran.
+    const base = path.basename(req.url);
+    const isPlaylist = base === "stream.m3u8";
+    if (isPlaylist) {
+      if (req.url.startsWith("/hls-flaky/")) dlHits.hlsFlakyPlaylist++;
+      else dlHits.hlsAlways429Playlist++;
+    }
+    if (req.url.startsWith("/hls-always429/")) {
+      res.writeHead(429, { "retry-after": "7" }); res.end();
+    } else if (isPlaylist && dlHits.hlsFlakyPlaylist <= 2) {
+      res.writeHead(429, { "retry-after": "1" }); res.end();
+    } else {
+      const file = path.join(root, "outputs", "hls-test", base);
+      const ext = path.extname(file).slice(1).toLowerCase();
+      const types = { m3u8: "application/vnd.apple.mpegurl", ts: "video/mp2t" };
+      try {
+        const body = await readFile(file);
+        res.writeHead(200, { "content-type": types[ext] ?? "application/octet-stream", "content-length": body.length });
+        res.end(body);
+      } catch {
+        res.writeHead(404);
+        res.end();
+      }
+    }
   } else if (req.url.startsWith("/hls/") || req.url.startsWith("/dash/")) {
     // A generated playlist fixture: the playlist, its segments and
     // init files, with the content-type a real CDN would send
@@ -16695,6 +16737,20 @@ const dlHlsRes = await client.callTool({ name: "download", arguments: { url: `${
 const dlHls = JSON.parse(dlHlsRes.content[0].text);
 checkOk(dlHls.playlist === "m3u8" && dlHls.redirects === null && near(dlHls.media?.duration_seconds, 10, 0.1) && dlHls.media?.video?.width === 1280 && dlHls.media?.video?.codec === "h264", "download fetches an HLS playlist with ffmpeg -c copy: 10s, 1280 wide, h264, playlist=m3u8", JSON.stringify(dlHls).slice(0, 300));
 checkOk(existsSync(path.join(root, "outputs/mcp-download-hls.mp4")) && !existsSync(path.join(root, "outputs/mcp-download-hls.mp4.partial")), "HLS download leaves the file and no .partial", `exists=${existsSync(path.join(root, "outputs/mcp-download-hls.mp4"))}`);
+// Playlist Retry-After (lượt 248): ffmpeg fetches the playlist, so
+// the server's Retry-After never reaches the retry loop without a
+// probe — the flaky playlist answers 429 + Retry-After 1 twice, then
+// serves. 3 playlist hits = ffmpeg fail + probe + ffmpeg success:
+// the counter proves the probe ran (without it there would be 2).
+const dlHlsFlakyRes = await client.callTool({ name: "download", arguments: { url: `${dlBase}/hls-flaky/stream.m3u8`, output: path.join(root, "outputs/mcp-download-hls-flaky.mp4") } });
+const dlHlsFlaky = JSON.parse(dlHlsFlakyRes.content[0].text);
+checkOk(dlHlsFlaky.playlist === "m3u8" && dlHlsFlaky.attempts === 2 && dlHlsFlaky.retries === 1 && dlHlsFlaky.retry_wait_ms >= 900 && dlHlsFlaky.retry_wait_ms <= 3000 && near(dlHlsFlaky.media?.duration_seconds, 10, 0.1) && dlHits.hlsFlakyPlaylist === 3, "a rate-limited HLS playlist is retried after the server's Retry-After 1s (not a guessed backoff): 2 attempts, ~1s wait, 10s media, 3 playlist hits", JSON.stringify({ attempts: dlHlsFlaky.attempts, retries: dlHlsFlaky.retries, wait: dlHlsFlaky.retry_wait_ms, hits: dlHits.hlsFlakyPlaylist }));
+// A playlist that never stops rate-limiting names the wait in the
+// error envelope, on the first attempt (max_retries 0).
+const dlHlsA429Text = await callExpectThrow("download", { url: `${dlBase}/hls-always429/stream.m3u8`, output: path.join(root, "outputs/mcp-download-hls-a429.mp4"), max_retries: 0 });
+const dlHlsA429Json = JSON.parse(dlHlsA429Text ?? "{}");
+checkOk(dlHlsA429Json.code === "DOWNLOAD_FAILED" && dlHlsA429Json.retryable === true && dlHlsA429Json.retry_after_seconds === 7 && dlHits.hlsAlways429Playlist === 2, "an always-429 HLS playlist reports retryable=true + retry_after_seconds=7 (2 playlist hits: ffmpeg + probe)", dlHlsA429Text ?? "");
+checkOk(dlHlsA429Json.explain?.kind === "retry" && dlHlsA429Json.explain?.fixes?.[0]?.tool === "download" && dlHlsA429Json.explain?.fixes?.[0]?.retry_after_seconds === 7, "an always-429 HLS playlist explains itself: retry the identical download call after ~7s", JSON.stringify(dlHlsA429Json.explain ?? {}));
 // Whitelist override (lượt 246): a LATER -protocol_whitelist wins
 // (measured on ffmpeg 8.1.2), so the central file,lavfi gate that
 // run() prepends must not break downloadPlaylistMedia, whose own

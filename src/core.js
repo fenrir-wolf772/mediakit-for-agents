@@ -10960,7 +10960,7 @@ export function checkLicenseGate(label, policy) {
   return { label, policy_source: policy.source, decision: "allowed" };
 }
 
-function parseRetryAfterMs(res) {
+export function parseRetryAfterMs(res) {
   const raw = res.headers?.get?.("retry-after");
   if (!raw) return null;
   const secs = Number(raw.trim());
@@ -11286,6 +11286,34 @@ async function fetchDirectOnce({ u, output, requestedExt, maxBytes, maxMb, timeo
 // an over-cap file is deleted and reported, never left as a success.
 const DOWNLOAD_PLAYLIST_CONTAINER_EXTS = ["mp4", "mov", "mkv", "webm", "m4v", "avi", "mp3", "m4a", "wav", "flac", "ogg", "opus"];
 
+// Playlist Retry-After probe (lượt 248): ffmpeg fetches HLS/DASH
+// itself, so the server's Retry-After never reaches the retry loop
+// — the direct path has read it from the fetch response since lượt
+// 85, but the playlist path retried on fixed backoff and the final
+// error named no wait. After an ffmpeg playlist failure, ask the
+// playlist URL once (5s timeout) and honour the Retry-After it
+// returns (seconds or HTTP-date, capped 60s by parseRetryAfterMs).
+// Best effort only: any failure returns null, and the probe never
+// changes whether the download is retried — it only supplies the
+// wait. The body is cancelled after the headers are read, never
+// consumed: a playlist body is small, but the probe must not
+// download.
+const PLAYLIST_RETRY_AFTER_PROBE_TIMEOUT_MS = 5000;
+async function probePlaylistRetryAfter(url) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), PLAYLIST_RETRY_AFTER_PROBE_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    try { await res.body?.cancel?.(); } catch { /* body already gone — the headers are what matter */ }
+    if (!DOWNLOAD_RETRYABLE_STATUS.has(res.status)) return null;
+    return parseRetryAfterMs(res);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function downloadPlaylistMedia({ url, urlExt, output, maxBytes, maxMb, timeoutS, requestedExt, maxRetries = DOWNLOAD_DEFAULT_MAX_RETRIES, license = null, policy = null }) {
   const ext = requestedExt || "mp4";
   if (!DOWNLOAD_PLAYLIST_CONTAINER_EXTS.includes(ext)) {
@@ -11313,6 +11341,10 @@ async function downloadPlaylistMedia({ url, urlExt, output, maxBytes, maxMb, tim
   // playlist is transient; the post-fetch cap below is not — it is a
   // deterministic refusal). Timeouts are never retried.
   let attempts = 0, retries = 0, retryWaitMs = 0;
+  // The server's own wait, when a probe observed one (null until
+  // then — a playlist that never said Retry-After keeps the fixed
+  // exponential backoff and the final error names no wait).
+  let lastRetryAfterMs = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     attempts++;
     try {
@@ -11323,12 +11355,23 @@ async function downloadPlaylistMedia({ url, urlExt, output, maxBytes, maxMb, tim
       if (err instanceof MediaKitError && /timed out/i.test(err.message)) {
         throw new MediaKitError(`download timed out after ${timeoutS}s`, "DOWNLOAD_TIMEOUT");
       }
+      // Ask the playlist URL what the server wants: ffmpeg's stderr
+      // does not carry Retry-After, so without this probe the wait
+      // is a guess and the final error names none.
+      const probed = await probePlaylistRetryAfter(url);
+      if (probed != null) lastRetryAfterMs = probed;
       if (attempt >= maxRetries) {
-        if (retries > 0 && err instanceof MediaKitError) throw new MediaKitError(`download failed fetching the playlist: ${err.message} (after ${attempts} attempts)`, "DOWNLOAD_FAILED");
-        if (err instanceof MediaKitError) throw new MediaKitError(`download failed fetching the playlist: ${err.message}`, "DOWNLOAD_FAILED");
+        // A server that said "retry after N" makes the failure
+        // retryable with a real wait; anything else keeps today's
+        // shape (a 404 playlist must NOT become retryable).
+        const retryOpts = lastRetryAfterMs != null
+          ? { retryable: true, retryAfterSeconds: Math.ceil(lastRetryAfterMs / 1000) }
+          : {};
+        if (retries > 0 && err instanceof MediaKitError) throw new MediaKitError(`download failed fetching the playlist: ${err.message} (after ${attempts} attempts)`, "DOWNLOAD_FAILED", retryOpts);
+        if (err instanceof MediaKitError) throw new MediaKitError(`download failed fetching the playlist: ${err.message}`, "DOWNLOAD_FAILED", retryOpts);
         throw err;
       }
-      const waitMs = downloadBackoffMs(attempt, null);
+      const waitMs = downloadBackoffMs(attempt, lastRetryAfterMs);
       retries++;
       retryWaitMs += waitMs;
       await new Promise((r) => setTimeout(r, waitMs));

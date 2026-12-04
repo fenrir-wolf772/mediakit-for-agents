@@ -1923,7 +1923,12 @@ refused rather than mislabelled. Transient failures (HTTP 429/5xx,
 network errors) are retried with exponential backoff 1s/2s/4s
 honouring `Retry-After` (default `--max-retries 3`; timeouts and
 deterministic refusals — 404, bad content-type, over the size cap —
-are never retried, and the final error names the attempt count).
+are never retried, and the final error names the attempt count). A
+playlist fetch cannot read `Retry-After` from ffmpeg's stderr, so
+after a failed fetch MediaKit probes the playlist URL once (5s
+timeout) and honours the `Retry-After` it returns (seconds or
+HTTP-date, capped 60s) — the final error then carries
+`retry_after_seconds`.
 `--cache` reuses a verified per-URL disk cache
 (`MEDIAKIT_DOWNLOAD_CACHE_DIR` or `~/.cache/mediakit/downloads`,
 keyed by sha256(url), trusted only after size + sha256 still match
