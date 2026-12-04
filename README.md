@@ -93,8 +93,17 @@ HTTP sync endpoints have no client-cancel signal.
 `mediakit mcp --http [--port 3000] [--host 127.0.0.1]` serves the
 exact same 114 tools over HTTP (REST + JSON-RPC 2.0), for hand-testing
 and for agents that can only speak HTTP. It binds `127.0.0.1` by
-default — there is no auth, so only bind elsewhere on a network you
-trust. Request bodies are capped at 1 MB.
+default. Two guards sit in front of every route: a state-changing
+request (`POST`/`PUT`/`PATCH`/`DELETE`) that carries an `Origin`
+header must come from a loopback host (`localhost`, `127.0.0.0/8`,
+`::1`, `*.localhost`) — a cross-site browser page cannot drive the
+tools, while curl (no `Origin` header) passes through; and when
+`MEDIAKIT_HTTP_TOKEN` is set, every request must carry
+`Authorization: Bearer <token>` (constant-time compare) or it is a
+`401 UNAUTHORIZED`. Without the token there is no auth, so only bind
+elsewhere on a network you trust. `GET /mcp` reports `auth: "bearer"`
+or `"none"` so a caller can see which mode the server is in.
+Request bodies are capped at 1 MB.
 
 ```bash
 curl http://127.0.0.1:3000/mcp                        # server metadata
@@ -102,6 +111,9 @@ curl http://127.0.0.1:3000/mcp/tools                 # every tool + JSON input s
 curl -X POST http://127.0.0.1:3000/mcp/tools/probe/invoke \
   -H 'content-type: application/json' \
   -d '{"arguments": {"input": "clip.mp4"}}'
+# with a token configured (MEDIAKIT_HTTP_TOKEN on the server), add:
+#   -H 'Authorization: Bearer <token>'   # to every request, GET included
+# a cross-site Origin on a POST is refused 403 ORIGIN_NOT_ALLOWED
 curl http://127.0.0.1:3000/mcp/jobs                 # async render jobs, newest first
 curl http://127.0.0.1:3000/mcp/jobs/<job_id>        # one job: status + stage/percent progress
 curl -N http://127.0.0.1:3000/mcp/jobs/<job_id>/events   # live progress as SSE (see below)
@@ -114,7 +126,10 @@ curl -X POST http://127.0.0.1:3000/ \
 ```
 
 Errors are JSON (`{error, code, timing?, retryable, retry_after_seconds?, retry, explain}`) with an HTTP status that
-matches the failure — `400` for bad arguments, `404` for an unknown
+matches the failure — `400` for bad arguments, `401` for a missing or
+wrong Bearer token (only when `MEDIAKIT_HTTP_TOKEN` is set), `403`
+for a cross-site `Origin` on a state-changing request
+(`ORIGIN_NOT_ALLOWED`), `404` for an unknown
 tool or job, `429` for a refused job start (`JOB_ADMISSION_LIMIT` — the render-job gate: 2 active jobs / 10 starts per minute by default), `500` for a failed run — and `retry: {tool, arguments}` on
 every tool error, so a caller can re-issue the identical call.
 `timing` is present when the failure came from an ffmpeg/ffprobe

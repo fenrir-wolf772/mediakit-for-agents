@@ -18,7 +18,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { TOOL_DEFS, TOOL_FAMILY_OF, HOT_TOOLS, describeOperation, listOperations, toolProfile, visibleTools } from "../src/tools.js";
 import { acquireEditLease, acquireDirLock, analyzeHookMove, analyzeSeamSamples, applyContentBaseline, applyHook, applySnappedBoundariesToPlan, assembleShotTimeoutMs, assembleTimeoutBlock, audioCreditsForFilm, averageHash, briefFile, briefToFilm, buildComposeCheckpoint, buildCriticAxes, buildHookSliceBed, buildReviewUiPage, buildZoomChains, canonicalJsonStringify, checkCheckpoint, checkFilmAgainstBrief, checkMotionExpectation, chunkCaptions, clearProbeCache, cleanTemp, commitEditSession, compactManifestOps, compareDeterminismRuns, composeDocSha256, composeEnsemble, composeFile, computeAssembleJobFingerprint, computePlanAssumptions, computePlanQuestion, correctDuckThreshold, countClippedRuns, cutFingerprint, cutSheetRows, detectContent, detectVfr, detectVfrFromFrameTimes, detectVoiceVenv, demoFrames, deriveCutPlan, diagnoseVoice, dialogueKeyForShots, diffManifestDocs, duckParamsFor, editLeaseStatus, editListStartSnapped, editSessionStatus, endInPause, errorRetryInfo, escapeHtml, escapeFilterPath, escapeMoviePath, estimateDecodedWork, estimateFfmpegTimeoutMs, estimateJobRemaining, estimateTempo, estimateVoiceAlignment, evaluateGateAssertion, expandSlideshowGlob, explainError, ffmpegThreads, findAttachableJob, findDensestSpeechWindow, findHighlightSpans, findHighlights, findHook, findPauses, findPhraseMatches, findQuietSnap, fixForMissing, flickerMaskIoU, getSceneTemplates, getShortsStyles, groupWords, hammingDistanceHex, hookDuplicateOf, hookMotionCalibration, hookOverlapSeconds, hookSliceForTrack, hookVisualScore, inlineSheetImage, inspectPacing, inspectionPointTimestamps, isCheckpointLockStale, isPidAlive, lightCutPlan, listSceneTemplates, localTempoCurve, meanAbsDiffGray, normalizeAudioProvenance, orderHookRanges, paceNumbers, parseAudioCatalog, parseCleanVoiceSteps, parseContentBaseline, parseFfmpegProgress, parsePreviewCompareTimestamps, parseRangeHeader, parseReviewDecision, parseSmartCutFillers, parseSpeechLevels, parseStabTrfMotion, parseStyleFile, parseTemplateCatalogMeta, parseTemplateReadiness, parseTemplateSlotMeta, parseTime, parseZoomChainEvents, patchManifest, pauseAt, peakEnergyWindow, pickFarthestThumbnails, pickLocalizedCut, planCleanVoice, planSmartCuts, probeEncoderCached, probeEncoderDetail, probeAudioEncoderDetail, checkOutputDirWritable, checkCaptionFont, canonicalLicense, checkLicenseGate, probeFailureReason, encoderProbeCacheStats, clearEncoderProbeCache, classifyPanTravel, setProgressSink, getProgressSink, setAbortSignal, getAbortSignal, TRIPOD_SLOW_PX_PER_S, TRIPOD_FAST_PX_PER_S, TRIPOD_SAFE_ZONE_FRACTION, TRIPOD_PAN_MAX_PX, TRIPOD_CUT_MIN_PX, projectSummary, proposeEdit, probe, probeCacheStats, quantizeHookSliceToBeats, quietestWindow, recommendAudio, resnapRecommendedSfx, resolveFilmAudioForRender, resolveFilmCut, reviewUiDecisionRecord, scanTempDir, tempHygieneStatus, windowScoreAt, workspaceDiskInfo, readCheckpointLockOwner, rebaseCaptionsForCut, releaseEditLease, renewEditLease, resolvePreviewShot, resolveQcPolicy, resolveSilenceProfile, listSilenceProfiles, loadAudioCatalog, makeTempDir, rejectUnsafeInputPath, rejectWindowsDrivePath, withProtocolWhitelist, FFMPEG_INPUT_PROTOCOL_WHITELIST, FFMPEG, FFPROBE, restoreEditSessionCheckpoint, resumeEditSession, parseReviewRecipe, reviewAspectOf, reviewRecipeChecks, reviewRecipeFromPlatform, reviewSafeZoneFilters, reviewSafeZoneFractions, reviewSampleTimes, reviewTopDefects, REVIEW_SAFE_ZONE_COMBINED, robustZMotionScore, run, runCapture, runRaw, runFfmpegWithProgress, scoreAudioAssets, scoreBeatGrid, scoreCriticCaptions, scoreCriticCuts, scoreCriticLoudness, scoreCriticMotion, scoreCriticPacing, scoreCriticSafeZone, scoreFlicker, scoreStylePace, secondsToFrames, segmentWordIndices, sentenceBoundaries, sensitivityToSilence, sharpnessVerdict, snapBeats, snapBeatsToGrid, snapFilmBoundariesToBeat, snapHookToWords, snapKeepSegmentsToPauses, snapRangeToSentences, snapRangeEdgesToSentences, snapRangeEdgesToPauses, smoothKeepSegments, spectralFluxOnset, stabilizeVerdict, startEditSession, startInPause, stepFallbackConfirmed, stopAfterNoImprovement, stretchFilmToVoice, suggestSeamFix, summarizeProject, textLayerSafeZoneY, timingForRun, trackBeatsDP, validateBrief, validateGateAssertions, validateOtioTimeline, validateSceneTemplateEntry, validateShotSpec, validateTemplatePackage, waveform, waveformDrawStats, parseWaveformColor, voiceEnvelopeDb, voiceSyncMs, abortEditSession, SHORTS_STYLE_IDS, isNonCommercialLicense, diffFingerprintParts } from "../src/core.js";
-import { createHttpServer } from "../src/http.js";
+import { createHttpServer, isLoopbackOrigin, expectedHttpBearer } from "../src/http.js";
 import { buildBaseline, evaluateRatchet, formatRatchetReport } from "../scripts/mutation-ratchet.mjs";
 import { buildSpec, specDiff, specHash, specText, SPEC_VERSION } from "../scripts/generate-spec.mjs";
 import bounceTpl from "../src/canvas-scene-lib/templates/bounce.cjs";
@@ -17043,10 +17043,10 @@ await checkBitrate("pip mix", "pip", { input: richSrc, pip: path.join(root, "tes
 const httpServer = createHttpServer();
 await new Promise((r) => httpServer.listen(0, "127.0.0.1", r));
 const httpBase = `http://127.0.0.1:${httpServer.address().port}`;
-const httpCall = async (method, p, body) => {
+const httpCall = async (method, p, body, extraHeaders = {}) => {
   const res = await fetch(`${httpBase}${p}`, {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...extraHeaders },
     body: body === undefined ? undefined : (typeof body === "string" ? body : JSON.stringify(body)),
   });
   const text = await res.text();
@@ -17145,6 +17145,49 @@ const httpBadArgs = await httpCall("POST", "/mcp/tools/probe/invoke", { argument
 checkOk(httpBadArgs.status === 400 && httpBadArgs.json?.code === "INVALID_ARG" && httpBadArgs.json?.retry?.tool === "probe", "POST invoke with missing required args is a 400 with code INVALID_ARG and a retry", JSON.stringify(httpBadArgs.json));
 const httpWrongType = await httpCall("POST", "/mcp/tools/probe/invoke", { arguments: { input: 123 } });
 checkOk(httpWrongType.status === 400 && httpWrongType.json?.code === "INVALID_ARG", "POST invoke with a wrong-typed arg is a 400 (zod validates on the HTTP path too)", JSON.stringify(httpWrongType.json));
+// HTTP guards (lượt 247, ý bili-transcriber mcp_http.py): Origin
+// check on mutating methods + optional Bearer token. Pure helper
+// first — the table is the contract, one assert for the whole table
+// so a wrong row cannot hide behind a passing neighbour.
+const originCases = [
+  ["http://localhost:3000", true], ["https://localhost", true],
+  ["http://127.0.0.1:9", true], ["http://127.0.0.2", true],
+  ["http://[::1]:3000", true], ["http://app.localhost:8080", true],
+  ["https://evil.example.com", false], ["http://192.168.1.5", false],
+  ["http://10.0.0.1", false], ["null", false], ["not a url", false],
+  ["file:///etc/passwd", false], ["", false],
+];
+const originBad = originCases.filter(([o, want]) => isLoopbackOrigin(o) !== want);
+checkOk(originBad.length === 0, "isLoopbackOrigin: localhost/127.0.0.0/8/::1/*.localhost pass, everything else (incl. opaque 'null' and file://) fails", JSON.stringify(originBad));
+checkOk(expectedHttpBearer() === null, "no MEDIAKIT_HTTP_TOKEN configured in the suite: bearer is off (null)", String(expectedHttpBearer()));
+checkOk(httpMeta.json?.auth === "none", "GET /mcp reports auth 'none' when no token is configured", JSON.stringify({ auth: httpMeta.json?.auth }));
+const httpEvilOrigin = await httpCall("POST", "/mcp/tools/probe/invoke", { arguments: { input: path.join(root, "test/source.mp4") } }, { Origin: "https://evil.example.com" });
+checkOk(httpEvilOrigin.status === 403 && httpEvilOrigin.json?.code === "ORIGIN_NOT_ALLOWED", "POST invoke with a cross-site Origin is refused 403 ORIGIN_NOT_ALLOWED before any tool runs", JSON.stringify(httpEvilOrigin.json));
+const httpLocalOrigin = await httpCall("POST", "/mcp/tools/probe/invoke", { arguments: { input: path.join(root, "test/source.mp4") } }, { Origin: "http://localhost:3000" });
+checkOk(httpLocalOrigin.status === 200 && near(httpLocalOrigin.json?.duration_seconds, 10, 0.1), "POST invoke with a loopback Origin passes through (same probe result as without Origin)", JSON.stringify({ status: httpLocalOrigin.status, dur: httpLocalOrigin.json?.duration_seconds }));
+const httpEvilGet = await httpCall("GET", "/mcp", undefined, { Origin: "https://evil.example.com" });
+checkOk(httpEvilGet.status === 200, "GET /mcp with a cross-site Origin still answers 200: reads are not Origin-checked", String(httpEvilGet.status));
+const httpEvilDelete = await httpCall("DELETE", "/mcp/tools/probe/invoke", undefined, { Origin: "https://evil.example.com" });
+checkOk(httpEvilDelete.status === 403 && httpEvilDelete.json?.code === "ORIGIN_NOT_ALLOWED", "DELETE with a cross-site Origin is refused 403 too: the guard covers every mutating method, not just POST", JSON.stringify(httpEvilDelete.json));
+const httpEvilRpc = await httpCall("POST", "/", { jsonrpc: "2.0", id: 99, method: "tools/call", params: { name: "probe", arguments: { input: path.join(root, "test/source.mp4") } } }, { Origin: "https://evil.example.com" });
+checkOk(httpEvilRpc.status === 403 && httpEvilRpc.json?.code === "ORIGIN_NOT_ALLOWED", "JSON-RPC tools/call with a cross-site Origin is refused 403 at the HTTP layer, never reaching the dispatcher", JSON.stringify(httpEvilRpc.json));
+// Bearer mode, flipped in-process (the server reads the env per
+// request, so no restart is needed) and cleared right after, so the
+// later HTTP asserts still run with no auth.
+process.env.MEDIAKIT_HTTP_TOKEN = "luot247-test-token";
+const httpNoToken = await httpCall("GET", "/mcp");
+const httpWrongToken = await httpCall("GET", "/mcp", undefined, { Authorization: "Bearer wrong-token" });
+const httpBasicToken = await httpCall("GET", "/mcp", undefined, { Authorization: "Basic bHVvdDI0NzogdGVzdA==" });
+checkOk(httpNoToken.status === 401 && httpNoToken.json?.code === "UNAUTHORIZED" && httpWrongToken.status === 401 && httpWrongToken.json?.code === "UNAUTHORIZED" && httpBasicToken.status === 401, "with MEDIAKIT_HTTP_TOKEN set: no token, a wrong Bearer, and a Basic header are all 401 UNAUTHORIZED", JSON.stringify({ no: httpNoToken.status, wrong: httpWrongToken.status, basic: httpBasicToken.status }));
+const httpRightToken = await httpCall("GET", "/mcp", undefined, { Authorization: "Bearer luot247-test-token" });
+checkOk(httpRightToken.status === 200 && httpRightToken.json?.auth === "bearer", "with the right Bearer token GET /mcp answers 200 and reports auth 'bearer'", JSON.stringify({ status: httpRightToken.status, auth: httpRightToken.json?.auth }));
+const httpTokenEvilOrigin = await httpCall("POST", "/mcp/tools/probe/invoke", { arguments: { input: path.join(root, "test/source.mp4") } }, { Authorization: "Bearer luot247-test-token", Origin: "https://evil.example.com" });
+checkOk(httpTokenEvilOrigin.status === 403 && httpTokenEvilOrigin.json?.code === "ORIGIN_NOT_ALLOWED", "a valid Bearer token does not bypass the Origin check: both guards must pass", JSON.stringify(httpTokenEvilOrigin.json));
+const httpTokenLocalOrigin = await httpCall("POST", "/mcp/tools/probe/invoke", { arguments: { input: path.join(root, "test/source.mp4") } }, { Authorization: "Bearer luot247-test-token", Origin: "http://127.0.0.1:3000" });
+checkOk(httpTokenLocalOrigin.status === 200 && near(httpTokenLocalOrigin.json?.duration_seconds, 10, 0.1), "valid Bearer + loopback Origin: the probe runs (both guards pass)", JSON.stringify({ status: httpTokenLocalOrigin.status }));
+delete process.env.MEDIAKIT_HTTP_TOKEN;
+const httpTokenCleared = await httpCall("GET", "/mcp");
+checkOk(httpTokenCleared.status === 200 && httpTokenCleared.json?.auth === "none", "clearing MEDIAKIT_HTTP_TOKEN restores no-auth mode immediately (auth 'none')", JSON.stringify({ status: httpTokenCleared.status, auth: httpTokenCleared.json?.auth }));
 // Lượt 122: estimate_remaining on the read paths. A fake running
 // job record is written straight into the hermetic jobs dir (the
 // record a worker would have written): 50% done, history 10% ->

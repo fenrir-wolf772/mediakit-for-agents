@@ -46,11 +46,27 @@
  *
  * Safety: binds 127.0.0.1 by default — this is a local debug/agent
  * surface, not a public service. Pass --host explicitly to bind
- * elsewhere, and only on a network you trust: there is no auth, and
- * the tools read/write files in the workspace. Request bodies are
- * capped at 1 MB.
+ * elsewhere, and only on a network you trust: the tools read/write
+ * files in the workspace. Request bodies are capped at 1 MB.
+ *
+ * Two guards sit in front of every route (lượt 247, ý
+ * Asaceoo/bili-transcriber `mcp_http.py`):
+ * 1. Origin check on state-changing methods (POST/PUT/PATCH/DELETE):
+ *    a request that carries an Origin header must come from a
+ *    loopback host (localhost, 127.0.0.0/8, ::1, *.localhost); a
+ *    cross-site browser page therefore cannot drive the tools, while
+ *    curl and same-origin callers (no Origin header) pass through.
+ *    GET/HEAD are read-only and are not Origin-checked.
+ * 2. Optional Bearer token: when MEDIAKIT_HTTP_TOKEN is set
+ *    (non-empty), EVERY request must carry
+ *    `Authorization: Bearer <token>` (constant-time compare); a
+ *    missing or wrong token is 401 UNAUTHORIZED. Unset means no auth,
+ *    as before — the /mcp metadata reports `auth: "bearer" | "none"`
+ *    so a caller can see which mode the server is in. The token
+ *    value is never logged.
  */
 import { createServer } from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { TOOL_DEFS, toolAnnotations, visibleTools } from "./tools.js";
@@ -71,6 +87,82 @@ const SSE_HEARTBEAT_MS = 15000;
 const SSE_DEFAULT_TIMEOUT_S = 600;
 const SSE_MAX_TIMEOUT_S = 3600;
 const JOB_TERMINAL_STATUSES = new Set(["done", "failed", "cancelled"]);
+
+// --- HTTP guards (lượt 247) -------------------------------------------
+// Pure helpers, exported so the suite can unit-test them without a
+// live server. The Origin check is deliberately narrow: only a
+// loopback host counts, and anything unparseable (including the
+// opaque Origin "null" a file:// page sends) is not loopback.
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+const LOOPBACK_V4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+
+export function isLoopbackHostname(hostname) {
+  if (typeof hostname !== "string") return false;
+  const host = hostname.toLowerCase();
+  return LOOPBACK_HOSTNAMES.has(host) || host.endsWith(".localhost") || LOOPBACK_V4.test(host);
+}
+
+export function isLoopbackOrigin(origin) {
+  if (typeof origin !== "string" || origin === "") return false;
+  let url;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  return isLoopbackHostname(url.hostname);
+}
+
+// The Bearer token is read per request (not cached at import), so a
+// test — or an operator who restarts nothing — can flip
+// MEDIAKIT_HTTP_TOKEN and the next request follows it. An empty or
+// whitespace-only value means "no auth", exactly like unset.
+export function expectedHttpBearer() {
+  const token = process.env.MEDIAKIT_HTTP_TOKEN;
+  if (typeof token !== "string") return null;
+  const trimmed = token.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+export function isAuthorizedBearer(req) {
+  const expected = expectedHttpBearer();
+  if (expected === null) return true;
+  const header = req.headers?.authorization;
+  if (typeof header !== "string") return false;
+  const match = /^Bearer (.+)$/.exec(header);
+  if (!match) return false;
+  const given = Buffer.from(match[1], "utf8");
+  const want = Buffer.from(expected, "utf8");
+  // timingSafeEqual throws on length mismatch, so compare lengths
+  // first and only call it on equal lengths.
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+// Returns null when the request may proceed, else an error object
+// the handler reports through sendError (401/403, JSON, with the
+// same `explain` envelope as every other HTTP error). Bearer runs
+// first: when a token is configured, even a read must prove it.
+// The Origin check then applies to state-changing methods only.
+export function authorizeHttpRequest(req) {
+  if (!isAuthorizedBearer(req)) {
+    const err = new Error("missing or invalid Authorization Bearer token (set MEDIAKIT_HTTP_TOKEN on the server to require one)");
+    err.code = "UNAUTHORIZED";
+    err.status = 401;
+    return err;
+  }
+  if (MUTATING_METHODS.has(req.method ?? "")) {
+    const origin = req.headers?.origin;
+    if (typeof origin === "string" && origin !== "" && !isLoopbackOrigin(origin)) {
+      const err = new Error(`cross-origin request refused: Origin ${origin} is not a loopback host`);
+      err.code = "ORIGIN_NOT_ALLOWED";
+      err.status = 403;
+      return err;
+    }
+  }
+  return null;
+}
 
 function sseEvent(res, name, obj) {
   res.write(`event: ${name}\n`);
@@ -192,6 +284,8 @@ const STATUS_BY_CODE = {
   JOB_ADMISSION_LIMIT: 429,
   SANDBOX_ESCAPE: 403,
   RESOURCE_ESCAPE: 403,
+  ORIGIN_NOT_ALLOWED: 403,
+  UNAUTHORIZED: 401,
   SIZE_LIMIT: 413,
   DOWNLOAD_TIMEOUT: 408,
 };
@@ -406,13 +500,20 @@ async function handleJsonRpc(body) {
 export function createHttpServer() {
   return createServer(async (req, res) => {
     try {
+      const guardErr = authorizeHttpRequest(req);
+      if (guardErr) {
+        sendError(res, guardErr);
+        return;
+      }
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname;
       if (req.method === "GET" && (path === "/" || path === "/mcp")) {
         // The tool count is read per request, not frozen in METADATA:
         // a server started with MEDIAKIT_TOOL_PROFILE=hot advertises
-        // 20 here, a full-profile server 89.
-        sendJson(res, 200, { ...METADATA, tools: visibleTools().length });
+        // 20 here, a full-profile server 89. The auth mode is read
+        // per request the same way, so flipping MEDIAKIT_HTTP_TOKEN
+        // shows up here without a restart.
+        sendJson(res, 200, { ...METADATA, tools: visibleTools().length, auth: expectedHttpBearer() === null ? "none" : "bearer" });
         return;
       }
       if (req.method === "GET" && path === "/mcp/tools") {
@@ -528,7 +629,7 @@ if (isMain) {
     const addr = server.address();
     console.log(`mediakit MCP over HTTP on http://${addr.address}:${addr.port} (${visibleTools().length} tools)`);
     if (addr.address !== "127.0.0.1" && addr.address !== "::1") {
-      console.error(`warning: bound to ${addr.address} — no auth on this server, only bind it on a trusted network`);
+      console.error(`warning: bound to ${addr.address} — ${expectedHttpBearer() === null ? "no auth on this server (set MEDIAKIT_HTTP_TOKEN to require a Bearer token)" : "Bearer auth is on"}, only bind it on a trusted network`);
     }
   });
 }

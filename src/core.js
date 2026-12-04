@@ -412,6 +412,12 @@ export function explainError(err, { tool = null, args = null } = {}) {
     case "NOT_FOUND":
       fixes.push({ kind: "fix-arg", label: "No match — broaden the name/query, check the spelling, or search a wider directory" });
       break;
+    case "UNAUTHORIZED":
+      fixes.push({ kind: "fix-arg", label: "Send the server's Bearer token (Authorization: Bearer <MEDIAKIT_HTTP_TOKEN>), or unset MEDIAKIT_HTTP_TOKEN on the server to run without auth" });
+      break;
+    case "ORIGIN_NOT_ALLOWED":
+      fixes.push({ kind: "fix-arg", label: "Call from a loopback origin (localhost / 127.0.0.1) or without an Origin header (curl) — a cross-site browser page cannot drive the tools" });
+      break;
     case "ASR_NOT_INSTALLED":
       fixes.push({ kind: "check-env", tool: "doctor", label: "Run doctor to see ASR engine status and install hints (faster-whisper or whisper.cpp)" });
       break;

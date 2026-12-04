@@ -1966,11 +1966,19 @@ HTTP on `127.0.0.1`: `GET /mcp` (metadata), `GET /mcp/tools`
 registry (`src/tools.js`) is the single source of truth for both
 transports — a tool cannot exist on one and differ on the other, and
 `check-docs` fails CI if either transport stops importing it. HTTP
-errors are JSON with a matching status (`400` bad arguments, `404`
+errors are JSON with a matching status (`400` bad arguments, `401`
+missing/wrong Bearer token when `MEDIAKIT_HTTP_TOKEN` is set, `403`
+cross-site `Origin` on a state-changing request, `404`
 unknown tool, `500` failed run) and the same `retry:
 {tool, arguments}` the stdio server attaches, so a failed curl can
-be re-issued verbatim. Never bind `--host 0.0.0.0` on an untrusted
-network: there is no auth, and the tools read/write workspace files.
+be re-issued verbatim. A state-changing request (`POST`/`PUT`/`PATCH`
+/`DELETE`) that carries an `Origin` header must come from a loopback
+host (`localhost`, `127.0.0.0/8`, `::1`, `*.localhost`); reads are not
+Origin-checked, and curl (no `Origin` header) passes through. When
+`MEDIAKIT_HTTP_TOKEN` is set, every request needs
+`Authorization: Bearer <token>`; `GET /mcp` reports `auth: "bearer"`
+or `"none"`. Never bind `--host 0.0.0.0` on an untrusted
+network without a token: the tools read/write workspace files.
 
 ### 53. When a render is disputed, read the audit log — don't re-argue it
 Every tool call on every transport is recorded in
