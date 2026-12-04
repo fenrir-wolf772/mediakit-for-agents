@@ -455,7 +455,13 @@ is usually 0.00s). `--max-fps` caps the output frame rate (1–120) —
 it only ever lowers fps, never raises it by duplicating frames, and it
 is measured against the *effective* fps: a 2x speed-up turns a 30fps
 source into 60fps, so `--max-fps 30` still caps it. Times everywhere accept seconds or `MM:SS`
-(`--duration 0:30`, `trim --start 1:30`).
+(`--duration 0:30`, `trim --start 1:30`). Colon times are bounded:
+seconds are always < 60 and minutes are < 60 in `HH:MM:SS` — `1:90`
+is refused (almost always a typo for 90s or `1:30`); in `MM:SS` the
+leading field is total minutes, so `90:00` means 90 minutes, as ffmpeg
+reads it. A path starting with `-` or carrying an ffmpeg protocol
+prefix (`concat:`, `http(s):`, `lavfi:`, …) is refused up front as
+`INVALID_INPUT` — local inputs must be plain file paths.
 `silence` cuts dead air out of speech/video (detects with `silencedetect`,
 keeps a 0.2s margin around speech so words are never clipped);
 `--detect-only` reports the silence/kept segments without writing a file,

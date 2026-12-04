@@ -745,8 +745,13 @@ Windows drive paths (`D:/clip.mp4`, `d:\foo\x.mp4`, even
 drive-relative `E:foo.mp4`) are refused up front with
 `INVALID_INPUT` / `INVALID_OUTPUT` — this host is Linux and cannot
 read drive letters; copy the file into the workspace and use its
-workspace path instead. A URL (`https://…`) is not a drive path and
-still fails as `INPUT_NOT_FOUND` when passed as a file path.
+workspace path instead. A path starting with `-` is refused the same
+way (it would be read as an ffmpeg flag), as is any ffmpeg input
+protocol prefix (`concat:`, `subfile:`, `file:`, `lavfi:`, `pipe:`,
+`http(s):`, …) — local inputs must be plain file paths; use the
+`download` tool for remote media. A URL (`https://…`) is not a drive
+path; it is refused as `INVALID_INPUT` by the protocol guard above,
+not as `INPUT_NOT_FOUND`.
 
 Temp hygiene: every throwaway dir MediaKit creates is mode 0o700
 (`makeTempDir`), and a killed process leaves stale `mediakit-*` dirs

@@ -789,12 +789,43 @@ export function rejectWindowsDrivePath(p, label = "path", code = "INVALID_ARG") 
   }
 }
 
+// ffmpeg input protocols that must never be smuggled in as a "local
+// file" path (alanveloper-epam/ffmpeg-mcp-server idea, lượt 241; the
+// same instinct as oh-my-cassette preparing local files with
+// `-protocol_whitelist file`, lượt 245): a `concat:` / `subfile:` /
+// `lavfi:` / URL-looking string reaching ffmpeg as `-i` would make
+// ffmpeg read something other than the named file — a playlist, a
+// pipe, the network. A denylist of known ffmpeg protocols, not every
+// `scheme:` — an unknown scheme (e.g. a filename that happens to
+// contain a colon) still fails later as INPUT_NOT_FOUND on disk.
+// Runs on the RAW string, before path.resolve (resolve would mangle
+// `http://…` into a cwd-relative path and hide the protocol).
+const FFMPEG_INPUT_PROTOCOLS = new Set([
+  "amqp", "async", "bluray", "cache", "concat", "crypto", "data", "fd",
+  "ffrtmpcrypt", "ffrtmphttp", "file", "ftp", "ftps", "gopher", "http",
+  "https", "icecast", "lavfi", "md5", "mmsh", "mmst", "pipe", "prompeg",
+  "rist", "rtmp", "rtmpe", "rtmps", "rtmpt", "rtmpte", "rtp", "sftp",
+  "srt", "srtp", "subfile", "tcp", "tls", "udp", "udplite", "unix", "zmq",
+]);
+export function rejectUnsafeInputPath(p, label = "input") {
+  if (typeof p !== "string") return;
+  const t = p.trim();
+  if (t.startsWith("-")) {
+    throw new MediaKitError(`${label} must be a file path, not a flag: ${p} — a path starting with '-' would be read as an ffmpeg option; rename the file or pass its absolute path`, "INVALID_INPUT");
+  }
+  const m = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(t);
+  if (m && FFMPEG_INPUT_PROTOCOLS.has(m[1].toLowerCase())) {
+    throw new MediaKitError(`${label} uses an ffmpeg input protocol (${m[1]}:) — local inputs must be plain file paths, not ${m[1]}: URLs; use the download tool for remote media`, "INVALID_INPUT");
+  }
+}
+
 /** Resolve a path, require it to exist, and return the absolute path. */
 export async function requireInput(p, label = "input") {
   if (typeof p !== "string" || !p.trim()) {
     throw new MediaKitError(`${label} path is required`, "INVALID_INPUT");
   }
   rejectWindowsDrivePath(p, label, "INVALID_INPUT");
+  rejectUnsafeInputPath(p, label);
   const abs = path.resolve(p);
   await assertInsideWorkdir(abs, label);
   try {
@@ -1083,8 +1114,23 @@ export function parseTime(v, label) {
   if (parts.length > 3 || parts.some((p) => p === "" || !/^\d+(\.\d+)?$/.test(p))) {
     throw new MediaKitError(`${label} must be seconds or MM:SS / HH:MM:SS, got: ${v}`, "INVALID_ARG");
   }
+  const nums = parts.map(Number);
+  // Colon fields are bounded (alanveloper-epam parse_timestamp, lượt 241;
+  // siết lượt 245): seconds are always < 60, and minutes are < 60 when an
+  // hours field bounds them (HH:MM:SS). In MM:SS the leading field is
+  // total minutes and may exceed 59 — ffmpeg accepts "90:00" as 90
+  // minutes, and agents write it for long clips — so only seconds are
+  // bounded there. "1:90" (= 150s by arithmetic) is refused: it is almost
+  // always a typo for 90s or 1:30, and silently accepting it hides the
+  // mistake. Bare seconds ("90") stay unbounded, as before.
+  if (parts.length > 1 && nums[nums.length - 1] >= 60) {
+    throw new MediaKitError(`${label} seconds must be < 60 in MM:SS / HH:MM:SS, got: ${v}`, "INVALID_ARG");
+  }
+  if (parts.length === 3 && nums[1] >= 60) {
+    throw new MediaKitError(`${label} minutes must be < 60 in HH:MM:SS, got: ${v}`, "INVALID_ARG");
+  }
   let s = 0;
-  for (const n of parts.map(Number)) s = s * 60 + n;
+  for (const n of nums) s = s * 60 + n;
   if (!Number.isFinite(s) || s < 0) throw new MediaKitError(`${label} must be >= 0, got: ${v}`, "INVALID_ARG");
   return s;
 }
