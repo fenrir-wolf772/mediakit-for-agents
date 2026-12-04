@@ -461,7 +461,13 @@ is refused (almost always a typo for 90s or `1:30`); in `MM:SS` the
 leading field is total minutes, so `90:00` means 90 minutes, as ffmpeg
 reads it. A path starting with `-` or carrying an ffmpeg protocol
 prefix (`concat:`, `http(s):`, `lavfi:`, …) is refused up front as
-`INVALID_INPUT` — local inputs must be plain file paths.
+`INVALID_INPUT` — local inputs must be plain file paths. As a second
+layer, every ffmpeg call that opens an input also carries
+`-protocol_whitelist file,lavfi`, so even a protocol string that slips
+past validation cannot make ffmpeg fetch the network or a pipe; the
+`download` tool's HLS/DASH fetch keeps its own
+`http,https,tcp,tls,crypto` whitelist, which overrides it (a later
+whitelist in the same argv wins).
 `silence` cuts dead air out of speech/video (detects with `silencedetect`,
 keeps a 0.2s margin around speech so words are never clipped);
 `--detect-only` reports the silence/kept segments without writing a file,

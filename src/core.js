@@ -62,6 +62,34 @@ function withFfmpegThreads(args) {
   return n === null ? args : ["-threads", String(n), ...args];
 }
 
+// `-protocol_whitelist file,lavfi` on every ffmpeg invocation that
+// opens an input (lượt 246, ý Cassette-Editor/oh-my-cassette
+// `prepare.py` LOCAL_INPUT). ffmpeg must only open local files —
+// plus `lavfi:` sources MediaKit builds itself (color / nullsrc /
+// testsrc / sine / anoisesrc / testsrc2 for intro, titlecard, doctor
+// probes, cut-sheet headers). It is the SECOND layer after
+// `requireInput`: a user-supplied `http://…` / `concat:` / `subfile:`
+// string is refused by `rejectUnsafeInputPath` before it ever
+// reaches ffmpeg; the whitelist catches anything that slips past
+// validation, so ffmpeg can never be tricked into fetching the
+// network or a pipe as an "input file". Measured on ffmpeg 8.1.2:
+// lavfi inputs work; `-progress pipe:1` still streams blocks;
+// `-f null -` and `-f rawvideo -` pipe outputs work; the concat
+// demuxer (list file) and the `movie=` filter work; an http input
+// fails fast with `Protocol 'http' not on whitelist 'file,lavfi'!`
+// before any connection. A LATER `-protocol_whitelist` in the same
+// argv wins (measured: http fetch succeeds when a second whitelist
+// follows) — `downloadPlaylistMedia` keeps its own
+// `http,https,tcp,tls,crypto` after this one and still fetches
+// playlists. Only argv with an `-i` gets the flag: bare queries
+// (`-version`, `-encoders`) carry no input and ffmpeg warns about
+// trailing options there. Pure — unit-tested without spawning ffmpeg.
+export const FFMPEG_INPUT_PROTOCOL_WHITELIST = "file,lavfi";
+export function withProtocolWhitelist(args) {
+  if (!Array.isArray(args) || !args.includes("-i")) return args;
+  return ["-protocol_whitelist", FFMPEG_INPUT_PROTOCOL_WHITELIST, ...args];
+}
+
 // Adaptive ffmpeg timeout (lượt 182 — yolo-ffmpeg-mcp's idea that a
 // timeout should scale with duration × resolution × complexity, but
 // with coefficients CALIBRATED on this machine instead of their
@@ -495,7 +523,7 @@ export function run(cmd, args, { timeoutMs = ffmpegTimeoutMs(), signal = getAbor
     if (signal?.aborted) { reject(cancelledError(cmd, startedMs)); return; }
     // -threads is an ffmpeg-only knob (ffprobe rejects it): inject
     // only for the ffmpeg binary, never for ffprobe/ASR helpers.
-    const child = execFile(cmd, cmd === FFMPEG ? withFfmpegThreads(args) : args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, signal: signal ?? undefined }, (err, stdout, stderr) => {
+    const child = execFile(cmd, cmd === FFMPEG ? withFfmpegThreads(withProtocolWhitelist(args)) : args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, signal: signal ?? undefined }, (err, stdout, stderr) => {
       if (err) {
         if (spawnWasCancelled(signal, err)) {
           if (escalation.isAlive()) escalation.arm();
@@ -520,7 +548,7 @@ export function runRaw(cmd, args, { timeoutMs = ffmpegTimeoutMs(), signal = getA
   return new Promise((resolve, reject) => {
     const startedMs = Date.now();
     if (signal?.aborted) { reject(cancelledError(cmd, startedMs)); return; }
-    const child = execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, encoding: "buffer", signal: signal ?? undefined }, (err, stdout, stderr) => {
+    const child = execFile(cmd, cmd === FFMPEG ? withProtocolWhitelist(args) : args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, encoding: "buffer", signal: signal ?? undefined }, (err, stdout, stderr) => {
       if (err) {
         if (spawnWasCancelled(signal, err)) {
           if (escalation.isAlive()) escalation.arm();
@@ -645,7 +673,7 @@ export async function runFfmpegWithProgress(args, { totalSeconds = null, onProgr
   if (typeof last !== "string" || last.startsWith("-")) {
     throw new MediaKitError("runFfmpegWithProgress needs the output file as the last argument", "INVALID_ARG");
   }
-  const progressArgs = [...withFfmpegThreads(args.slice(0, -1)), "-progress", "pipe:1", "-nostats", last];
+  const progressArgs = [...withFfmpegThreads(withProtocolWhitelist(args.slice(0, -1))), "-progress", "pipe:1", "-nostats", last];
   if (signal?.aborted) {
     // Refuse before spawning: no child, no partial output.
     return Promise.reject(cancelledError("ffmpeg", Date.now()));
@@ -15460,7 +15488,7 @@ export async function probeEncoderDetail(encoder) {
   const args = ["-hide_banner", "-nostats", "-f", "lavfi", "-i", "testsrc=duration=0.2:size=64x64:rate=10", "-c:v", encoder, "-frames:v", "2", "-f", "null", "-"];
   try {
     await new Promise((resolve, reject) => {
-      execFile(FFMPEG, withFfmpegThreads(args), { timeout: 10_000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+      execFile(FFMPEG, withFfmpegThreads(withProtocolWhitelist(args)), { timeout: 10_000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
         if (err) reject(Object.assign(err, { stderr }));
         else resolve({ stdout, stderr });
       });
@@ -15481,7 +15509,7 @@ export async function probeAudioEncoderDetail(encoder) {
   const args = ["-hide_banner", "-nostats", "-f", "lavfi", "-i", "anoisesrc=duration=0.2:sample_rate=48000", "-c:a", encoder, "-frames:a", "2", "-f", "null", "-"];
   try {
     await new Promise((resolve, reject) => {
-      execFile(FFMPEG, withFfmpegThreads(args), { timeout: 10_000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+      execFile(FFMPEG, withFfmpegThreads(withProtocolWhitelist(args)), { timeout: 10_000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
         if (err) reject(Object.assign(err, { stderr }));
         else resolve({ stdout, stderr });
       });

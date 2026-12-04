@@ -751,7 +751,11 @@ protocol prefix (`concat:`, `subfile:`, `file:`, `lavfi:`, `pipe:`,
 `http(s):`, …) — local inputs must be plain file paths; use the
 `download` tool for remote media. A URL (`https://…`) is not a drive
 path; it is refused as `INVALID_INPUT` by the protocol guard above,
-not as `INPUT_NOT_FOUND`.
+not as `INPUT_NOT_FOUND`. Second layer: every ffmpeg invocation that
+opens an input carries `-protocol_whitelist file,lavfi` (local files
+plus MediaKit's own `lavfi:` sources such as `color`/`testsrc`); a
+later whitelist in the same argv wins, so `download`'s HLS/DASH fetch
+keeps its own `http,https,tcp,tls,crypto` list.
 
 Temp hygiene: every throwaway dir MediaKit creates is mode 0o700
 (`makeTempDir`), and a killed process leaves stale `mediakit-*` dirs
